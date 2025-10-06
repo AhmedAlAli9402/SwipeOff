@@ -1,0 +1,1134 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  FlatList,
+  Share,
+  StyleSheet,
+  Linking,
+  Text,
+  TouchableOpacity,
+  Vibration,
+  View,
+} from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  API_BASE_URL,
+  ApiError,
+  BattleCandidates,
+  BattleResponse,
+  ChoiceItem,
+  Domain,
+  SessionMember,
+  buildWsUrl,
+  finishBattle,
+} from '@/lib/api';
+
+const FALLBACK_TIMER = 10;
+const MIN_TIMER = 3;
+const MAX_TIMER = 60;
+
+type BattleParams = {
+  sessionId?: string | string[];
+  domain?: string | string[];
+  timer?: string | string[];
+  initialBattle?: string | string[];
+  questionCount?: string | string[];
+  memberId?: string | string[];
+  inviteUrl?: string | string[];
+  isGroup?: string | string[];
+  isHost?: string | string[];
+};
+
+function toSingle(value: string | string[] | undefined): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && value.length > 0) return value[0];
+  return undefined;
+}
+
+function clampTimerValue(raw: string | undefined): number {
+  const parsed = raw ? Number(raw) : NaN;
+  if (!Number.isFinite(parsed) || parsed <= 0) return FALLBACK_TIMER;
+  return Math.min(MAX_TIMER, Math.max(MIN_TIMER, Math.round(parsed)));
+}
+
+function clampQuestionValue(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return Math.max(1, Math.round(parsed));
+}
+
+export default function BattleScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<BattleParams>();
+
+  const sessionId = toSingle(params.sessionId);
+  const domainParam = toSingle(params.domain);
+  const domain: Domain | undefined = domainParam === 'restaurants' || domainParam === 'movies' ? domainParam : undefined;
+  const maxTime = clampTimerValue(toSingle(params.timer));
+  const initialQuestionTarget = clampQuestionValue(toSingle(params.questionCount));
+  const initialBattleParam = toSingle(params.initialBattle);
+  const memberId = toSingle(params.memberId);
+  const inviteUrl = toSingle(params.inviteUrl);
+  const isGroupParam = toSingle(params.isGroup);
+  const isGroupMode = Boolean(memberId || (isGroupParam && isGroupParam !== 'false'));
+  const isHostParam = toSingle(params.isHost);
+  const isHostMember = isHostParam === 'true';
+
+  const initialBattle = useMemo<BattleCandidates | null>(() => {
+    if (!initialBattleParam) return null;
+    try {
+      return JSON.parse(initialBattleParam) as BattleCandidates;
+    } catch (error) {
+      console.warn('Unable to parse initial battle payload', error);
+      return null;
+    }
+  }, [initialBattleParam]);
+
+  const [currentBattle, setCurrentBattle] = useState<BattleCandidates | null>(initialBattle);
+  const [finalChoice, setFinalChoice] = useState<ChoiceItem | null>(null);
+  const [countdown, setCountdown] = useState(maxTime);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastWinnerId, setLastWinnerId] = useState<string | null>(null);
+  const [questionLimit, setQuestionLimit] = useState<number | null>(initialQuestionTarget);
+  const [battlesPlayed, setBattlesPlayed] = useState(0);
+  const [members, setMembers] = useState<SessionMember[]>([]);
+  const [tally, setTally] = useState({ leftVotes: 0, rightVotes: 0, total: 0 });
+  const [phase, setPhase] = useState('idle');
+  const [hasVoted, setHasVoted] = useState(false);
+  const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
+  const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
+
+  const countdownAnim = useRef(new Animated.Value(1)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const roundStartRef = useRef(Date.now());
+  const autoPickTriggeredRef = useRef(false);
+  const wsRef = useRef<WebSocket | null>(null);
+  const deadlineRef = useRef<number | null>(null);
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastWinnerIdRef = useRef<string | null>(lastWinnerId);
+  const stickyWinnerRef = useRef<{ id: string; side: 'left' | 'right' } | null>(null);
+
+  const updateCountdownFromDeadline = useCallback((deadlineMs: number | null) => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    deadlineRef.current = deadlineMs;
+    if (!deadlineMs) return;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setCountdown(remaining);
+      if (remaining <= 0 && countdownTimerRef.current) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+      }
+    };
+    tick();
+    countdownTimerRef.current = setInterval(tick, 1000);
+  }, []);
+
+  useEffect(() => {
+    if (!currentBattle) return;
+    autoPickTriggeredRef.current = false;
+    setLastWinnerId(null);
+    setHasVoted(false);
+    if (!isGroupMode) {
+      setCountdown(maxTime);
+      roundStartRef.current = Date.now();
+    }
+  }, [currentBattle, maxTime, isGroupMode]);
+
+  useEffect(() => {
+    if (!isGroupMode || !memberId || isHostMember || hasBattleBegun) {
+      setWaitingForHost(false);
+    }
+  }, [isGroupMode, memberId, isHostMember, hasBattleBegun]);
+
+  useEffect(() => {
+    setBattlesPlayed(0);
+    setQuestionLimit(initialQuestionTarget);
+  }, [sessionId, initialQuestionTarget]);
+
+  useEffect(() => {
+    lastWinnerIdRef.current = lastWinnerId;
+  }, [lastWinnerId]);
+
+  useEffect(() => () => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+  }, []);
+
+  const submitSelection = useCallback(async (winner: ChoiceItem, autoTimeout: boolean) => {
+    if (!currentBattle || !sessionId || !domain) return;
+    if (waitingForHost && !isHostMember) return;
+
+    if (isGroupMode) {
+      if (hasVoted) { return; }
+      const ws = wsRef.current;
+      if (!ws) { return; }
+      const choice = winner.itemId === currentBattle.left.itemId ? 'left' : 'right';
+      stickyWinnerRef.current = { id: winner.itemId, side: choice };
+      try {
+        ws.send(JSON.stringify({ type: 'vote.cast', data: { choice } }));
+        setHasVoted(true);
+        setLastWinnerId(winner.itemId);
+        lastWinnerIdRef.current = winner.itemId;
+        Vibration.vibrate(60);
+      } catch (error) {
+        console.warn('vote error', error);
+        setError('Unable to send your vote.');
+      }
+      return;
+    }
+
+    Vibration.vibrate(80);
+    setLastWinnerId(winner.itemId);
+    lastWinnerIdRef.current = winner.itemId;
+    setError(null);
+    setIsLoading(true);
+    stickyWinnerRef.current = {
+      id: winner.itemId,
+      side: winner.itemId === currentBattle.left.itemId ? 'left' : 'right',
+    };
+
+    pulseAnim.setValue(1);
+    Animated.sequence([
+      Animated.timing(pulseAnim, {
+        toValue: 1.15,
+        duration: 160,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(pulseAnim, {
+        toValue: 1,
+        duration: 140,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const snapshot = currentBattle;
+
+    try {
+      const forceDone = Boolean(questionLimit && battlesPlayed + 1 >= questionLimit);
+
+      const response = await finishBattle({
+        sessionId,
+        domain,
+        leftId: snapshot.left.itemId,
+        rightId: snapshot.right.itemId,
+        winnerId: winner.itemId,
+        timeMs: Math.max(0, Math.round(Date.now() - roundStartRef.current)),
+        autoTimeout,
+        forceDone,
+      });
+
+      const finalCandidate = response.winner ?? winner;
+      const reachedLimit = forceDone;
+      setBattlesPlayed((prev) => prev + 1);
+
+      if (reachedLimit) {
+        setFinalChoice(finalCandidate);
+        setCurrentBattle(null);
+        setPhase('completed');
+        stickyWinnerRef.current = null;
+        updateCountdownFromDeadline(null);
+        return;
+      }
+
+      if (response.done && response.winner) {
+        setFinalChoice(response.winner);
+        setCurrentBattle(null);
+      } else if (response.nextBattle) {
+        const next = response.nextBattle;
+        const incomingWinnerId = response.winner?.itemId ?? winner.itemId;
+        const preserveWinnerOnRight = snapshot.right.itemId === incomingWinnerId;
+
+        if (preserveWinnerOnRight) {
+          setCurrentBattle({ left: next.right, right: next.left });
+        } else {
+          setCurrentBattle(next);
+        }
+      } else {
+        setFinalChoice(winner);
+        setCurrentBattle(null);
+      }
+    } catch (error) {
+      const message = error instanceof ApiError || error instanceof Error
+        ? error.message
+        : 'Failed to submit your choice.';
+      setError(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember]);
+
+  const handleOpenInvite = useCallback(() => {
+    if (!inviteUrl) return;
+    Linking.openURL(inviteUrl).catch(() => {
+      setError('Unable to open invite link.');
+    });
+  }, [inviteUrl]);
+
+  const handleShareInvite = useCallback(async () => {
+    if (!inviteUrl) return;
+    try {
+      await Share.share({ message: inviteUrl });
+    } catch (error) {
+      console.warn('share invite error', error);
+      setError('Sharing failed.');
+    }
+  }, [inviteUrl]);
+
+  const applyIncomingLimit = useCallback((value: unknown) => {
+    if (typeof value === 'number') {
+      setQuestionLimit(value > 0 ? value : null);
+    } else if (value === null) {
+      setQuestionLimit(null);
+    }
+  }, []);
+
+  const evaluateWaiting = useCallback((list: SessionMember[]): boolean => {
+    if (!isGroupMode || !memberId || isHostMember || hasBattleBegun) {
+      setWaitingForHost(false);
+      return false;
+    }
+    const shouldWait = !list.some((m) => m.id !== memberId);
+    setWaitingForHost(shouldWait);
+    return shouldWait;
+  }, [isGroupMode, memberId, isHostMember, hasBattleBegun]);
+
+  const renderMember = useCallback(({ item }: { item: SessionMember }) => (
+    <View key={item.id} style={styles.memberChip}>
+      <Text style={styles.memberChipText}>{item.displayName}</Text>
+    </View>
+  ), []);
+
+  const phaseLabel = useMemo(() => {
+    switch (phase) {
+      case 'voting':
+        return 'Voting in progress';
+      case 'completed':
+        return 'Session completed';
+      case 'resolving':
+        return 'Resolving…';
+      case 'transition':
+        return 'Next battle loading';
+      default:
+        return 'Waiting to start';
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    if (!isGroupMode || !sessionId || !memberId) {
+      return undefined;
+    }
+    const wsUrl = buildWsUrl(`/ws?sessionId=${sessionId}&memberId=${memberId}`);
+    const ws = new WebSocket(wsUrl);
+    wsRef.current = ws;
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        const payload = msg.payload ?? {};
+        switch (msg.type) {
+          case 'room.state': {
+            const membersList = Array.isArray(payload.members) ? payload.members : [];
+            setMembers(membersList);
+            const willWait = evaluateWaiting(membersList);
+            const incomingPhase = payload.phase ? String(payload.phase) : undefined;
+            applyIncomingLimit(payload.maxBattles);
+            if (incomingPhase) {
+              setPhase(incomingPhase);
+            }
+            let deadlineMs: number | null = null;
+            if (payload.deadline) {
+              const parsed = new Date(payload.deadline).getTime();
+              deadlineMs = Number.isNaN(parsed) ? null : parsed;
+            }
+            if (typeof payload.timeLeft === 'number') {
+              setCountdown(Math.max(0, payload.timeLeft));
+            }
+            updateCountdownFromDeadline(deadlineMs);
+            if (payload.battle) {
+              const battleIndex = Number(payload.battle);
+              if (!Number.isNaN(battleIndex)) {
+                setBattlesPlayed(Math.max(0, battleIndex - 1));
+              }
+            }
+            if (willWait) {
+              setCurrentBattle(null);
+            } else if (incomingPhase === 'voting' && payload.left && payload.right) {
+              const baseBattle = {
+                left: payload.left as ChoiceItem,
+                right: payload.right as ChoiceItem,
+              };
+              setCurrentBattle(orientBattleWithSticky(baseBattle, stickyWinnerRef.current));
+            } else if (incomingPhase && incomingPhase !== 'voting') {
+              setCurrentBattle(null);
+            }
+            break;
+          }
+          case 'room.member_joined': {
+            if (payload.member) {
+              setMembers((prev) => {
+                const existing = prev.find((m) => m.id === payload.member.id);
+                let updated: SessionMember[];
+                if (existing) {
+                  updated = prev.map((m) => (m.id === payload.member.id ? payload.member : m));
+                } else {
+                  updated = [...prev, payload.member];
+                }
+                const becameWaiting = evaluateWaiting(updated);
+                if (becameWaiting) {
+                  setCurrentBattle(null);
+                }
+                return updated;
+              });
+            }
+            break;
+          }
+          case 'room.member_left': {
+            if (payload.memberId) {
+              setMembers((prev) => {
+                const updated = prev.filter((m) => m.id !== payload.memberId);
+                const becameWaiting = evaluateWaiting(updated);
+                if (becameWaiting) {
+                  setCurrentBattle(null);
+                }
+                return updated;
+              });
+            }
+            break;
+          }
+          case 'battle.started': {
+            applyIncomingLimit(payload.maxBattles);
+            if (payload.left && payload.right) {
+              const baseBattle: BattleCandidates = {
+                left: payload.left as ChoiceItem,
+                right: payload.right as ChoiceItem,
+              };
+              if (waitingForHost && !isHostMember) {
+                setCurrentBattle(null);
+              } else {
+                const oriented = orientBattleWithSticky(baseBattle, stickyWinnerRef.current);
+                setCurrentBattle(oriented);
+              }
+            }
+            setHasBattleBegun(true);
+            setPhase('voting');
+            setTally({ leftVotes: 0, rightVotes: 0, total: 0 });
+            setHasVoted(false);
+            if (payload.deadline) {
+              const deadline = new Date(payload.deadline).getTime();
+              updateCountdownFromDeadline(Number.isNaN(deadline) ? null : deadline);
+            }
+            if (payload.battleNumber) {
+              const index = Number(payload.battleNumber);
+              if (!Number.isNaN(index)) {
+                setBattlesPlayed(Math.max(0, index - 1));
+              }
+            }
+            stickyWinnerRef.current = null;
+            break;
+          }
+          case 'battle.tally': {
+            setTally({
+              leftVotes: payload.leftVotes ?? 0,
+              rightVotes: payload.rightVotes ?? 0,
+              total: payload.total ?? 0,
+            });
+            break;
+          }
+          case 'battle.resolved': {
+            applyIncomingLimit(payload.maxBattles);
+            updateCountdownFromDeadline(null);
+            setTally({
+              leftVotes: payload.leftVotes ?? 0,
+              rightVotes: payload.rightVotes ?? 0,
+              total: payload.total ?? 0,
+            });
+            setPhase('resolving');
+
+            const result = payload.result as BattleResponse | undefined;
+            const winnerSide = payload.winnerChoice === 'right'
+              ? 'right'
+              : payload.winnerChoice === 'left'
+                ? 'left'
+                : null;
+
+            if (result?.winner) {
+              setLastWinnerId(result.winner.itemId);
+              lastWinnerIdRef.current = result.winner.itemId;
+            }
+
+            if (result?.winner && winnerSide) {
+              stickyWinnerRef.current = { id: result.winner.itemId, side: winnerSide };
+            } else if (winnerSide && stickyWinnerRef.current) {
+              stickyWinnerRef.current = { id: stickyWinnerRef.current.id, side: winnerSide };
+            }
+
+            if (result) {
+              if (result.done && result.winner) {
+                setFinalChoice(result.winner);
+                setCurrentBattle(null);
+                setPhase('completed');
+                stickyWinnerRef.current = null;
+              } else if (result.nextBattle) {
+                setPhase('transition');
+              } else {
+                stickyWinnerRef.current = null;
+              }
+            } else {
+              setPhase('transition');
+              stickyWinnerRef.current = null;
+            }
+            break;
+          }
+          case 'room.deadline': {
+            if (payload.deadline) {
+              const deadline = new Date(payload.deadline).getTime();
+              updateCountdownFromDeadline(Number.isNaN(deadline) ? null : deadline);
+            }
+            break;
+          }
+        }
+      } catch (error) {
+        console.warn('WS message parse failed', error);
+      }
+    };
+
+    ws.onclose = () => {
+      if (wsRef.current === ws) {
+        wsRef.current = null;
+      }
+    };
+
+    return () => {
+      if (wsRef.current === ws) {
+        wsRef.current = null;
+      }
+      ws.close();
+    };
+  }, [isGroupMode, sessionId, memberId, updateCountdownFromDeadline, evaluateWaiting, applyIncomingLimit]);
+
+  useEffect(() => {
+    if (!currentBattle || isLoading) return;
+    if (isGroupMode) {
+      return;
+    }
+
+    if (countdown <= 0) {
+      if (!autoPickTriggeredRef.current) {
+        autoPickTriggeredRef.current = true;
+        const fallback = Math.random() < 0.5 ? currentBattle.left : currentBattle.right;
+        void submitSelection(fallback, true);
+      }
+      return;
+    }
+
+    autoPickTriggeredRef.current = false;
+    countdownAnim.setValue(1.25);
+    Animated.spring(countdownAnim, {
+      toValue: 1,
+      friction: 6,
+      useNativeDriver: true,
+    }).start();
+
+    const timeout = setTimeout(() => {
+      setCountdown((prev) => Math.max(prev - 1, 0));
+    }, 1000);
+
+    return () => clearTimeout(timeout);
+  }, [countdown, countdownAnim, currentBattle, isLoading, submitSelection, isGroupMode]);
+
+  if (!sessionId || !domain) {
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.fallbackText}>Battle session is missing required parameters.</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/') }>
+          <Text style={styles.backButtonText}>Back to start</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (finalChoice) {
+    return (
+      <View style={styles.finalContainer}>
+        <Text style={styles.finalTitle}>We have a winner!</Text>
+        <ChoiceCard choice={finalChoice} domain={domain} highlight />
+        {battlesPlayed > 0 ? (
+          <Text style={styles.progressSummary}>
+            {questionLimit
+              ? `Battles played: ${Math.min(battlesPlayed, questionLimit)} / ${questionLimit}`
+              : `Battles played: ${battlesPlayed}`}
+          </Text>
+        ) : null}
+        <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/') }>
+          <Text style={styles.backButtonText}>Start a new battle</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (waitingForHost && !currentBattle) {
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.fallbackTitle}>Waiting for the host…</Text>
+        <Text style={styles.waitingHint}>Hang tight! The battle will begin once the creator starts the first matchup.</Text>
+        <ActivityIndicator size="large" color="#8B0000" style={{ marginTop: 24 }} />
+        <TouchableOpacity style={[styles.backButton, { marginTop: 28 }]} onPress={() => router.replace('/') }>
+          <Text style={styles.backButtonText}>Leave session</Text>
+        </TouchableOpacity>
+        {error && <Text style={[styles.fallbackText, { marginTop: 18 }]}>{error}</Text>}
+      </View>
+    );
+  }
+
+  if (!currentBattle) {
+    if (isGroupMode && memberId) {
+      return (
+        <View style={styles.centeredContainer}>
+          <Text style={styles.fallbackTitle}>Waiting for the host…</Text>
+          <Text style={styles.waitingHint}>Hang tight! The battle will begin once the creator starts the first matchup.</Text>
+          <Text style={[styles.waitingHint, { marginTop: 8 }]}>Status: {phaseLabel}</Text>
+          <ActivityIndicator size="large" color="#8B0000" style={{ marginTop: 24 }} />
+          <TouchableOpacity style={[styles.backButton, { marginTop: 28 }]} onPress={() => router.replace('/') }>
+            <Text style={styles.backButtonText}>Leave session</Text>
+          </TouchableOpacity>
+          {error && <Text style={[styles.fallbackText, { marginTop: 18 }]}>{error}</Text>}
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.fallbackText}>Waiting for the next battle to load…</Text>
+        <ActivityIndicator size="large" color="#8B0000" style={{ marginTop: 18 }} />
+        {error && <Text style={[styles.fallbackText, { marginTop: 24 }]}>{error}</Text>}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.countdownBadge,
+          { transform: [{ scale: countdownAnim }] },
+        ]}
+      >
+        <Text style={styles.countdownText}>{Math.max(countdown, 0)}</Text>
+      </Animated.View>
+      {isGroupMode ? (
+        <View style={styles.groupActions}>
+          <View style={styles.groupInviteRow}>
+            <TouchableOpacity
+              style={[styles.inviteControl, styles.inviteControlSecondary]}
+              onPress={handleOpenInvite}
+              disabled={!inviteUrl}
+            >
+              <Text style={styles.inviteControlTextSecondary}>Open link</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.inviteControl, styles.inviteControlPrimary]}
+              onPress={handleShareInvite}
+              disabled={!inviteUrl}
+            >
+              <Text style={styles.inviteControlText}>Share</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.membersSection}>
+            <Text style={styles.membersTitle}>Players</Text>
+            <FlatList
+              horizontal
+              data={members}
+              keyExtractor={(item, index) => item.id ?? `${item.displayName}-${index}`}
+              renderItem={renderMember}
+              contentContainerStyle={styles.memberList}
+              showsHorizontalScrollIndicator={false}
+              ListEmptyComponent={<Text style={styles.memberEmpty}>Waiting for friends…</Text>}
+            />
+          </View>
+        </View>
+      ) : null}
+      <View style={styles.progressRow}>
+        <Text style={styles.progressText}>
+          {questionLimit
+            ? `${Math.min(battlesPlayed + 1, questionLimit)} / ${questionLimit}`
+            : `Battle ${battlesPlayed + 1}`}
+        </Text>
+        {isGroupMode ? <Text style={styles.phaseText}>{phaseLabel}</Text> : null}
+      </View>
+
+      <View style={styles.splitContainer}>
+        <TouchableOpacity
+          style={[styles.half, styles.left, (isGroupMode && hasVoted) ? styles.choiceDisabled : null]}
+          activeOpacity={0.9}
+          onPress={() => {
+            if (!isLoading) {
+              void submitSelection(currentBattle.left, false);
+            }
+          }}
+          disabled={isLoading || (isGroupMode && hasVoted)}
+        >
+          <Animated.View
+            style={[
+              styles.choiceWrapper,
+              lastWinnerId === currentBattle.left.itemId && { transform: [{ scale: pulseAnim }] },
+            ]}
+          >
+            <ChoiceCard choice={currentBattle.left} domain={domain} highlight={lastWinnerId === currentBattle.left.itemId} />
+          </Animated.View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.half, styles.right, (isGroupMode && hasVoted) ? styles.choiceDisabled : null]}
+          activeOpacity={0.9}
+          onPress={() => {
+            if (!isLoading) {
+              void submitSelection(currentBattle.right, false);
+            }
+          }}
+          disabled={isLoading || (isGroupMode && hasVoted)}
+        >
+          <Animated.View
+            style={[
+              styles.choiceWrapper,
+              lastWinnerId === currentBattle.right.itemId && { transform: [{ scale: pulseAnim }] },
+            ]}
+          >
+            <ChoiceCard choice={currentBattle.right} domain={domain} highlight={lastWinnerId === currentBattle.right.itemId} />
+          </Animated.View>
+        </TouchableOpacity>
+      </View>
+
+      {isGroupMode ? (
+        <View style={styles.tallyRow}>
+          <Text style={styles.tallyText}>Left votes: {tally.leftVotes}</Text>
+          <Text style={styles.tallyText}>Right votes: {tally.rightVotes}</Text>
+          <Text style={styles.tallyText}>Total: {tally.total}</Text>
+        </View>
+      ) : null}
+
+      {error && <Text style={styles.errorText}>{error}</Text>}
+
+      {isLoading && (
+        <View style={styles.loadingOverlay} pointerEvents="none">
+          <ActivityIndicator size="large" color="#FFF" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+type ChoiceCardProps = {
+  choice: ChoiceItem;
+  domain: Domain;
+  highlight?: boolean;
+};
+
+function ChoiceCard({ choice, domain, highlight }: ChoiceCardProps) {
+  const details = useMemo(() => describeChoice(choice), [choice]);
+  const mediaPrimary = useMemo(() => {
+    if (!choice.mediaPrimary) return null;
+    if (/^https?:/i.test(choice.mediaPrimary)) {
+      return choice.mediaPrimary;
+    }
+    if (choice.mediaPrimary.startsWith('/')) {
+      return `${API_BASE_URL}${choice.mediaPrimary}`;
+    }
+    return `${API_BASE_URL}/${choice.mediaPrimary}`;
+  }, [choice.mediaPrimary]);
+
+  if (mediaPrimary) {
+    return (
+      <View style={[styles.cardContainer, highlight && styles.cardHighlight]}>
+        <View style={styles.cardImageWrapper}>
+          <Image
+            source={{ uri: mediaPrimary }}
+            style={styles.cardImageContain}
+            contentFit="contain"
+          />
+        </View>
+        <View style={styles.cardMeta}>
+          <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
+          {details.length > 0 ? (
+            <View style={styles.cardDetailGroup}>
+              {details.map((line) => (
+                <Text key={line} style={styles.cardDetail} numberOfLines={1}>{line}</Text>
+              ))}
+            </View>
+          ) : null}
+          {domain === 'movies' && choice.mediaTrailer ? (
+            <Text style={styles.cardFooter}>🎬 Trailer ready</Text>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.cardFallback, highlight && styles.cardHighlight]}>
+      <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+      {details.map((line) => (
+        <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+      ))}
+      {domain === 'movies' && choice.mediaTrailer ? (
+        <Text style={[styles.cardFooter, styles.cardFallbackDetail]}>🎬 Trailer ready</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function describeChoice(choice: ChoiceItem): string[] {
+  const attrs = (choice.attributes ?? {}) as Record<string, unknown>;
+  const details: string[] = [];
+
+  if (choice.domain === 'restaurants') {
+    const price = attrs['price'];
+    const cuisines = attrs['cuisines'];
+    if (typeof price === 'string' && price.length > 0) {
+      details.push(`Price: ${price}`);
+    }
+    if (Array.isArray(cuisines)) {
+      const normalized = cuisines.filter((item): item is string => typeof item === 'string');
+      if (normalized.length > 0) {
+        details.push(normalized.join(' · '));
+      }
+    }
+  }
+
+  if (choice.domain === 'movies') {
+    const year = attrs['year'];
+    const rating = attrs['rating'];
+    const runtime = attrs['runtime_min'];
+    const genres = attrs['genres'];
+
+    if (typeof year === 'number') {
+      details.push(`Year: ${year}`);
+    }
+    if (typeof rating === 'number') {
+      details.push(`Rating: ${rating.toFixed(1)}`);
+    }
+    if (typeof runtime === 'number') {
+      details.push(`${runtime} min`);
+    }
+    if (Array.isArray(genres)) {
+      const normalized = genres.filter((item): item is string => typeof item === 'string');
+      if (normalized.length > 0) {
+        details.push(normalized.join(' · '));
+      }
+    }
+  }
+
+  return details;
+}
+
+function orientBattleWithSticky(
+  battle: BattleCandidates,
+  sticky: { id: string; side: 'left' | 'right' } | null,
+): BattleCandidates {
+  if (!sticky) {
+    return battle;
+  }
+  if (sticky.side === 'right' && battle.left.itemId === sticky.id) {
+    return { left: battle.right, right: battle.left };
+  }
+  if (sticky.side === 'left' && battle.right.itemId === sticky.id) {
+    return { left: battle.right, right: battle.left };
+  }
+  return battle;
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#FCEEE9',
+  },
+  splitContainer: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  half: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 12,
+  },
+  left: {
+    backgroundColor: '#B22222',
+  },
+  right: {
+    backgroundColor: '#00008B',
+  },
+  choiceWrapper: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  errorText: {
+    textAlign: 'center',
+    color: '#B00020',
+    fontSize: 14,
+    fontFamily: 'FredokaOne_400Regular',
+    paddingBottom: 12,
+  },
+  countdownBadge: {
+    position: 'absolute',
+    top: 60,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 10,
+    elevation: 4,
+  },
+  countdownText: {
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    color: 'white',
+    fontSize: 36,
+    fontFamily: 'FredokaOne_400Regular',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 32,
+  },
+  progressRow: {
+    marginTop: 12,
+    alignItems: 'center',
+  },
+  progressText: {
+    fontSize: 16,
+    color: '#333',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  phaseText: {
+    fontSize: 14,
+    color: '#555',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  cardContainer: {
+    flex: 1,
+    width: '100%',
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+  },
+  cardHighlight: {
+    borderWidth: 2,
+    borderColor: '#FFD700',
+    borderRadius: 18,
+  },
+  cardImageWrapper: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#000',
+  },
+  cardImageContain: {
+    width: '100%',
+    height: '100%',
+  },
+  cardMeta: {
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    width: '100%',
+  },
+  cardTitle: {
+    fontSize: 22,
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+  },
+  cardDetailGroup: {
+    marginTop: 8,
+    width: '100%',
+  },
+  cardDetail: {
+    fontSize: 14,
+    color: '#EEE',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  cardFallback: {
+    flex: 1,
+    width: '100%',
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardFallbackTitle: {
+    color: '#222',
+  },
+  cardFallbackDetail: {
+    color: '#333',
+  },
+  groupActions: {
+    marginTop: 12,
+    marginHorizontal: 16,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderRadius: 16,
+    padding: 12,
+  },
+  groupInviteRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  inviteControl: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  inviteControlPrimary: {
+    backgroundColor: '#8B0000',
+    marginLeft: 10,
+  },
+  inviteControlSecondary: {
+    backgroundColor: '#F3F3F3',
+  },
+  inviteControlText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: '#FFF',
+  },
+  inviteControlTextSecondary: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: '#333',
+  },
+  membersSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#EAEAEA',
+    paddingTop: 10,
+  },
+  membersTitle: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: '#555',
+    marginBottom: 6,
+  },
+  memberList: {
+    gap: 8,
+  },
+  memberChip: {
+    backgroundColor: '#FDEDEC',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
+  memberChipText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    color: '#8B0000',
+  },
+  memberEmpty: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    color: '#888',
+  },
+  choiceDisabled: {
+    opacity: 0.6,
+  },
+  tallyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginTop: 12,
+    paddingHorizontal: 16,
+  },
+  tallyText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: '#222',
+  },
+  cardFooter: {
+    marginTop: 10,
+    fontSize: 14,
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.15)',
+  },
+  centeredContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#FCEEE9',
+  },
+  fallbackTitle: {
+    fontSize: 24,
+    color: '#333',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+  },
+  fallbackText: {
+    fontSize: 18,
+    color: '#444',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+  },
+  waitingHint: {
+    fontSize: 16,
+    color: '#555',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  backButton: {
+    marginTop: 24,
+    backgroundColor: '#8B0000',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  backButtonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  finalContainer: {
+    flex: 1,
+    backgroundColor: '#FCEEE9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  finalTitle: {
+    fontSize: 28,
+    fontFamily: 'FredokaOne_400Regular',
+    color: '#333',
+    marginBottom: 24,
+  },
+  progressSummary: {
+    marginTop: 18,
+    fontSize: 16,
+    color: '#333',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+});

@@ -1,0 +1,169 @@
+export type Domain = 'restaurants' | 'movies';
+
+export interface ChoiceItem {
+  domain: Domain;
+  itemId: string;
+  title: string;
+  attributes?: Record<string, unknown>;
+  mediaPrimary?: string | null;
+  mediaTrailer?: string | null;
+}
+
+export interface BattleCandidates {
+  left: ChoiceItem;
+  right: ChoiceItem;
+}
+
+export interface SessionResponse {
+  sessionId: string;
+  inviteCode: string;
+  inviteUrl: string;
+  nextBattle: BattleCandidates;
+  timerSeconds: number;
+  maxBattles?: number;
+}
+
+export interface JoinSessionResponse {
+  sessionId: string;
+  memberId: string;
+  domain: Domain;
+  members: SessionMember[];
+  currentBattle?: BattleCandidates | null;
+  phase: string;
+  timeLeft: number;
+  timerSeconds: number;
+  isHost?: boolean;
+  maxBattles?: number;
+}
+
+export interface SessionMember {
+  id: string;
+  sessionId: string;
+  displayName: string;
+  joinedAt: string;
+}
+
+export interface BattleResponse {
+  done: boolean;
+  winner?: ChoiceItem;
+  nextBattle?: BattleCandidates;
+}
+
+export interface FinishBattlePayload {
+  sessionId: string;
+  domain: Domain;
+  leftId: string;
+  rightId: string;
+  winnerId: string;
+  timeMs: number;
+  autoTimeout: boolean;
+  forceDone?: boolean;
+}
+
+export interface RestaurantImage {
+  id: string;
+  url: string;
+  isPrimary: boolean;
+  order: number;
+}
+
+const DEFAULT_BASE_URL = 'http://localhost:8080';
+
+export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
+
+class ApiError extends Error {
+  response?: Response;
+
+  constructor(message: string, response?: Response) {
+    super(message);
+    this.name = 'ApiError';
+    this.response = response;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+    },
+    ...init,
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const data = await res.json();
+      if (typeof (data as Record<string, unknown>)?.error === 'string') {
+        detail = (data as { error: string }).error;
+      }
+    } catch (error) {
+      // ignore json errors; fall back to statusText
+      void error;
+    }
+    throw new ApiError(`Request failed: ${detail}`, res);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  return res.json() as Promise<T>;
+}
+
+type CreateSessionOptions = {
+  userId?: string;
+  timerSeconds?: number;
+  groupMode?: boolean;
+  questionCount?: number;
+};
+
+export async function createSession(domain: Domain, options: CreateSessionOptions = {}): Promise<SessionResponse> {
+  const payload: Record<string, unknown> = { domain };
+  if (options.userId) {
+    payload.userId = options.userId;
+  }
+  if (typeof options.timerSeconds === 'number') {
+    payload.timerSeconds = options.timerSeconds;
+  }
+  if (typeof options.groupMode === 'boolean') {
+    payload.groupMode = options.groupMode;
+  }
+  if (typeof options.questionCount === 'number') {
+    payload.questionCount = options.questionCount;
+  }
+  return request<SessionResponse>('/sessions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function joinSession(inviteCode: string, displayName: string): Promise<JoinSessionResponse> {
+  return request<JoinSessionResponse>('/sessions/join', {
+    method: 'POST',
+    body: JSON.stringify({ inviteCode, displayName }),
+  });
+}
+
+export async function finishBattle(payload: FinishBattlePayload): Promise<BattleResponse> {
+  return request<BattleResponse>('/battles/finish', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getRestaurantImages(restaurantId: string): Promise<RestaurantImage[]> {
+  return request<RestaurantImage[]>(`/restaurants/${restaurantId}/images`);
+}
+
+export { ApiError };
+
+export function buildWsUrl(path: string): string {
+  const base = API_BASE_URL;
+  const wsBase = base.startsWith('https')
+    ? base.replace(/^https/, 'wss')
+    : base.replace(/^http/, 'ws');
+  if (path.startsWith('/')) {
+    return `${wsBase}${path}`;
+  }
+  return `${wsBase}/${path}`;
+}
