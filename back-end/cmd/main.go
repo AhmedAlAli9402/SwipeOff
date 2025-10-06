@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"leftOrRight/internal/db"
+	httpapi "leftOrRight/internal/http"
+
+	"github.com/joho/godotenv"
+	"golang.org/x/crypto/acme/autocert"
+)
+
+func loadEnv() error {
+	// Try to load .env file if present
+	if _, err := os.Stat(".env"); err == nil {
+		// Use github.com/joho/godotenv to load .env file
+		// If not installed, run: go get github.com/joho/godotenv
+		return godotenv.Load()
+	}
+	return nil
+}
+
+func main() {
+	ctx := context.Background()
+	// Load environment variables from .env file if present
+	if err := loadEnv(); err != nil {
+		log.Println("Warning: .env file not loaded:", err)
+	}
+	pgURL := os.Getenv("DATABASE_URL")
+	if pgURL == "" {
+		log.Fatal("DATABASE_URL is required (e.g., postgres://user:pass@localhost:5432/leftorright?sslmode=disable)")
+	}
+	store, err := db.New(ctx, pgURL)
+	if err != nil { log.Fatal(err) }
+	defer store.Close()
+
+	addr := os.Getenv("SERVER_ADDR")
+	certFile := os.Getenv("TLS_CERT_FILE")
+	keyFile := os.Getenv("TLS_KEY_FILE")
+	autocertDomains := strings.TrimSpace(os.Getenv("AUTOCERT_DOMAINS"))
+	if addr == "" {
+		if autocertDomains != "" || (certFile != "" && keyFile != "") {
+			addr = ":8443"
+		} else {
+			addr = ":8080"
+		}
+	}
+
+	api := httpapi.New(store)
+
+	if autocertDomains != "" {
+		domains := strings.FieldsFunc(autocertDomains, func(r rune) bool {
+			return r == ',' || r == ' ' || r == ';'
+		})
+		if len(domains) == 0 {
+			log.Fatal("AUTOCERT_DOMAINS provided but no domains could be parsed")
+		}
+
+		cacheDir := os.Getenv("AUTOCERT_CACHE_DIR")
+		if cacheDir == "" {
+			cacheDir = filepath.Join(os.TempDir(), "leftorright-autocert")
+		}
+
+		manager := &autocert.Manager{
+			Prompt:     autocert.AcceptTOS,
+			HostPolicy: autocert.HostWhitelist(domains...),
+			Cache:      autocert.DirCache(cacheDir),
+		}
+
+		if email := strings.TrimSpace(os.Getenv("AUTOCERT_EMAIL")); email != "" {
+			manager.Email = email
+		}
+
+		httpAddr := os.Getenv("AUTOCERT_HTTP_ADDR")
+		if httpAddr == "" {
+			httpAddr = ":80"
+		}
+
+		go func() {
+			challengeSrv := &http.Server{
+				Addr:              httpAddr,
+				Handler:           manager.HTTPHandler(nil),
+				ReadHeaderTimeout: 5 * time.Second,
+			}
+			if err := challengeSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("autocert http server failed: %v", err)
+			}
+		}()
+
+		server := &http.Server{
+			Addr:      addr,
+			Handler:   api.Router(),
+			TLSConfig: manager.TLSConfig(),
+		}
+
+		log.Printf("listening with HTTPS (autocert) on %s", addr)
+		log.Fatal(server.ListenAndServeTLS("", ""))
+		return
+	}
+
+	if certFile == "" || keyFile == "" {
+		server := &http.Server{
+			Addr:    addr,
+			Handler: api.Router(),
+		}
+		log.Printf("listening with HTTP on %s", addr)
+		log.Fatal(server.ListenAndServe())
+	}
+
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		log.Fatalf("failed to load TLS certificate: %v", err)
+	}
+
+	tlsConfig := &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{cert},
+	}
+
+	server := &http.Server{
+		Addr:      addr,
+		Handler:   api.Router(),
+		TLSConfig: tlsConfig,
+	}
+
+	log.Printf("listening with HTTPS on %s", addr)
+	log.Fatal(server.ListenAndServeTLS("", ""))
+}

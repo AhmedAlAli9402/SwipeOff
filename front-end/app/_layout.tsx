@@ -23,6 +23,7 @@ export default function Layout() {
     >
       <Stack.Screen name="battle" options={{ headerShown: false }} />
       <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="s/[code]" options={{ headerShown: false }} />
     </Stack>
   );
 }
