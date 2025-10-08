@@ -91,6 +91,7 @@ export default function BattleScreen() {
 
   const [currentBattle, setCurrentBattle] = useState<BattleCandidates | null>(initialBattle);
   const [finalChoice, setFinalChoice] = useState<ChoiceItem | null>(null);
+  const [resolvedWinner, setResolvedWinner] = useState<ChoiceItem | null>(null);
   const [countdown, setCountdown] = useState(maxTime);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export default function BattleScreen() {
   const [hasVoted, setHasVoted] = useState(false);
   const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
   const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
+  const [renderToken, setRenderToken] = useState(0);
 
   const countdownAnim = useRef(new Animated.Value(1)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -113,6 +115,11 @@ export default function BattleScreen() {
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastWinnerIdRef = useRef<string | null>(lastWinnerId);
   const stickyWinnerRef = useRef<{ id: string; side: 'left' | 'right' } | null>(null);
+  const currentBattleRef = useRef<BattleCandidates | null>(initialBattle);
+  const lastBattleRef = useRef<BattleCandidates | null>(initialBattle);
+  const choiceCacheRef = useRef<Record<string, ChoiceItem>>({});
+  const waitingForHostRef = useRef(waitingForHost);
+  const isHostMemberRef = useRef(isHostMember);
 
   const updateCountdownFromDeadline = useCallback((deadlineMs: number | null) => {
     if (countdownTimerRef.current) {
@@ -136,12 +143,12 @@ export default function BattleScreen() {
   useEffect(() => {
     if (!currentBattle) return;
     autoPickTriggeredRef.current = false;
-    setLastWinnerId(null);
     setHasVoted(false);
     if (!isGroupMode) {
       setCountdown(maxTime);
       roundStartRef.current = Date.now();
     }
+    setRenderToken((prev) => prev + 1);
   }, [currentBattle, maxTime, isGroupMode]);
 
   useEffect(() => {
@@ -153,11 +160,84 @@ export default function BattleScreen() {
   useEffect(() => {
     setBattlesPlayed(0);
     setQuestionLimit(initialQuestionTarget);
+    setResolvedWinner(null);
   }, [sessionId, initialQuestionTarget]);
 
   useEffect(() => {
     lastWinnerIdRef.current = lastWinnerId;
+    if (lastWinnerId) {
+      setRenderToken((prev) => prev + 1);
+    }
   }, [lastWinnerId]);
+
+  useEffect(() => {
+    waitingForHostRef.current = waitingForHost;
+  }, [waitingForHost]);
+
+  useEffect(() => {
+    isHostMemberRef.current = isHostMember;
+  }, [isHostMember]);
+
+  useEffect(() => {
+    currentBattleRef.current = currentBattle;
+    if (currentBattle) {
+      lastBattleRef.current = currentBattle;
+      if (currentBattle.left) {
+        choiceCacheRef.current[currentBattle.left.itemId] = currentBattle.left;
+      }
+      if (currentBattle.right) {
+        choiceCacheRef.current[currentBattle.right.itemId] = currentBattle.right;
+      }
+    }
+  }, [currentBattle]);
+
+  useEffect(() => {
+    if (finalChoice) {
+      choiceCacheRef.current[finalChoice.itemId] = finalChoice;
+    }
+  }, [finalChoice]);
+
+  useEffect(() => {
+    if (resolvedWinner) {
+      choiceCacheRef.current[resolvedWinner.itemId] = resolvedWinner;
+      setRenderToken((prev) => prev + 1);
+    }
+  }, [resolvedWinner]);
+
+  const mergeChoiceDetails = useCallback((choice: ChoiceItem | null): ChoiceItem | null => {
+    if (!choice) return null;
+
+    const mergeFrom = (base: ChoiceItem, override: ChoiceItem): ChoiceItem => ({
+      ...base,
+      ...override,
+      attributes: override.attributes ?? base.attributes,
+      mediaPrimary: override.mediaPrimary ?? base.mediaPrimary,
+      mediaTrailer: override.mediaTrailer ?? base.mediaTrailer,
+      title: override.title ?? base.title,
+      domain: override.domain ?? base.domain,
+    });
+
+    let enriched = choice;
+
+    const cacheCandidate = choiceCacheRef.current[choice.itemId];
+    if (cacheCandidate) {
+      enriched = mergeFrom(cacheCandidate, enriched);
+    }
+
+    const candidates: (BattleCandidates | null)[] = [currentBattleRef.current, lastBattleRef.current];
+    for (const snapshot of candidates) {
+      if (!snapshot) continue;
+      if (snapshot.left.itemId === choice.itemId) {
+        enriched = mergeFrom(snapshot.left, enriched);
+      }
+      if (snapshot.right.itemId === choice.itemId) {
+        enriched = mergeFrom(snapshot.right, enriched);
+      }
+    }
+
+    choiceCacheRef.current[choice.itemId] = enriched;
+    return enriched;
+  }, []);
 
   useEffect(() => () => {
     if (countdownTimerRef.current) {
@@ -231,7 +311,8 @@ export default function BattleScreen() {
         forceDone,
       });
 
-      const finalCandidate = response.winner ?? winner;
+      const finalCandidate = mergeChoiceDetails(response.winner ?? winner);
+      setResolvedWinner(finalCandidate);
       const reachedLimit = forceDone;
       setBattlesPlayed((prev) => prev + 1);
 
@@ -245,7 +326,7 @@ export default function BattleScreen() {
       }
 
       if (response.done && response.winner) {
-        setFinalChoice(response.winner);
+        setFinalChoice(mergeChoiceDetails(response.winner));
         setCurrentBattle(null);
       } else if (response.nextBattle) {
         const next = response.nextBattle;
@@ -258,7 +339,7 @@ export default function BattleScreen() {
           setCurrentBattle(next);
         }
       } else {
-        setFinalChoice(winner);
+        setFinalChoice(mergeChoiceDetails(winner));
         setCurrentBattle(null);
       }
     } catch (error) {
@@ -269,7 +350,7 @@ export default function BattleScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember]);
+  }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember, battlesPlayed, mergeChoiceDetails]);
 
   const handleOpenInvite = useCallback(() => {
     if (!inviteUrl) return;
@@ -346,6 +427,14 @@ export default function BattleScreen() {
             const willWait = evaluateWaiting(membersList);
             const incomingPhase = payload.phase ? String(payload.phase) : undefined;
             applyIncomingLimit(payload.maxBattles);
+            if (payload.left) {
+              const incomingLeft = payload.left as ChoiceItem;
+              choiceCacheRef.current[incomingLeft.itemId] = incomingLeft;
+            }
+            if (payload.right) {
+              const incomingRight = payload.right as ChoiceItem;
+              choiceCacheRef.current[incomingRight.itemId] = incomingRight;
+            }
             if (incomingPhase) {
               setPhase(incomingPhase);
             }
@@ -411,17 +500,49 @@ export default function BattleScreen() {
           }
           case 'battle.started': {
             applyIncomingLimit(payload.maxBattles);
+            const previousWinnerPayload = payload.previousWinner as ChoiceItem | undefined;
+            if (previousWinnerPayload) {
+              const prevWinner = mergeChoiceDetails(previousWinnerPayload);
+              if (prevWinner) {
+                choiceCacheRef.current[prevWinner.itemId] = prevWinner;
+                setResolvedWinner(prevWinner);
+                setLastWinnerId(prevWinner.itemId);
+                lastWinnerIdRef.current = prevWinner.itemId;
+                if (payload.previousWinnerSide === 'right' || payload.previousWinnerSide === 'left') {
+                  const normalizedSide = payload.previousWinnerSide === 'right' ? 'right' : 'left';
+                  stickyWinnerRef.current = { id: prevWinner.itemId, side: normalizedSide };
+                }
+              } else {
+                setResolvedWinner(null);
+                setLastWinnerId(null);
+                lastWinnerIdRef.current = null;
+              }
+            } else {
+              setResolvedWinner(null);
+              setLastWinnerId(null);
+              lastWinnerIdRef.current = null;
+            }
+            if (payload.left) {
+              const incomingLeft = payload.left as ChoiceItem;
+              choiceCacheRef.current[incomingLeft.itemId] = incomingLeft;
+            }
+            if (payload.right) {
+              const incomingRight = payload.right as ChoiceItem;
+              choiceCacheRef.current[incomingRight.itemId] = incomingRight;
+            }
             if (payload.left && payload.right) {
               const baseBattle: BattleCandidates = {
                 left: payload.left as ChoiceItem,
                 right: payload.right as ChoiceItem,
               };
-              if (waitingForHost && !isHostMember) {
+              if (waitingForHostRef.current && !isHostMemberRef.current) {
                 setCurrentBattle(null);
               } else {
                 const oriented = orientBattleWithSticky(baseBattle, stickyWinnerRef.current);
                 setCurrentBattle(oriented);
               }
+            } else {
+              setCurrentBattle(null);
             }
             setHasBattleBegun(true);
             setPhase('voting');
@@ -466,6 +587,7 @@ export default function BattleScreen() {
                 : null;
 
             if (result?.winner) {
+              choiceCacheRef.current[result.winner.itemId] = result.winner;
               setLastWinnerId(result.winner.itemId);
               lastWinnerIdRef.current = result.winner.itemId;
             }
@@ -476,13 +598,30 @@ export default function BattleScreen() {
               stickyWinnerRef.current = { id: stickyWinnerRef.current.id, side: winnerSide };
             }
 
+            const snapshot = currentBattleRef.current;
+            const winnerItem = mergeChoiceDetails(
+              result?.winner
+                ?? (snapshot
+                  ? winnerSide === 'right'
+                    ? snapshot.right
+                    : winnerSide === 'left'
+                      ? snapshot.left
+                      : null
+                  : null),
+            );
+            if (winnerItem) {
+              setResolvedWinner(winnerItem);
+            }
+
             if (result) {
               if (result.done && result.winner) {
-                setFinalChoice(result.winner);
+                setFinalChoice(mergeChoiceDetails(result.winner));
                 setCurrentBattle(null);
                 setPhase('completed');
                 stickyWinnerRef.current = null;
               } else if (result.nextBattle) {
+                choiceCacheRef.current[result.nextBattle.left.itemId] = result.nextBattle.left;
+                choiceCacheRef.current[result.nextBattle.right.itemId] = result.nextBattle.right;
                 setPhase('transition');
               } else {
                 stickyWinnerRef.current = null;
@@ -518,7 +657,7 @@ export default function BattleScreen() {
       }
       ws.close();
     };
-  }, [isGroupMode, sessionId, memberId, updateCountdownFromDeadline, evaluateWaiting, applyIncomingLimit]);
+  }, [isGroupMode, sessionId, memberId, updateCountdownFromDeadline, evaluateWaiting, applyIncomingLimit, mergeChoiceDetails]);
 
   useEffect(() => {
     if (!currentBattle || isLoading) return;
@@ -565,7 +704,13 @@ export default function BattleScreen() {
     return (
       <View style={styles.finalContainer}>
         <Text style={styles.finalTitle}>We have a winner!</Text>
-        <ChoiceCard choice={finalChoice} domain={domain} highlight />
+        <ChoiceCard
+          key={finalChoice.itemId}
+          choice={finalChoice}
+          domain={domain}
+          highlight
+          renderToken={renderToken}
+        />
         {battlesPlayed > 0 ? (
           <Text style={styles.progressSummary}>
             {questionLimit
@@ -576,6 +721,25 @@ export default function BattleScreen() {
         <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/') }>
           <Text style={styles.backButtonText}>Start a new battle</Text>
         </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (!currentBattle && resolvedWinner) {
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.transitionTitle}>Winner selected</Text>
+        <ChoiceCard
+          key={resolvedWinner.itemId}
+          choice={resolvedWinner}
+          domain={domain}
+          highlight
+          renderToken={renderToken}
+        />
+        <Text style={styles.waitingHint}>
+          {phase === 'completed' ? 'Session wrapping up…' : 'Loading the next matchup…'}
+        </Text>
+        <ActivityIndicator size="large" color="#8B0000" style={{ marginTop: 24 }} />
       </View>
     );
   }
@@ -682,13 +846,13 @@ export default function BattleScreen() {
           }}
           disabled={isLoading || (isGroupMode && hasVoted)}
         >
-          <Animated.View
-            style={[
-              styles.choiceWrapper,
-              lastWinnerId === currentBattle.left.itemId && { transform: [{ scale: pulseAnim }] },
-            ]}
-          >
-            <ChoiceCard choice={currentBattle.left} domain={domain} highlight={lastWinnerId === currentBattle.left.itemId} />
+          <Animated.View style={styles.choiceWrapper}>
+            <ChoiceCard
+              key={`${currentBattle.left.itemId}-${currentBattle.right.itemId}`}
+              choice={currentBattle.left}
+              domain={domain}
+              renderToken={renderToken}
+            />
           </Animated.View>
         </TouchableOpacity>
 
@@ -702,13 +866,13 @@ export default function BattleScreen() {
           }}
           disabled={isLoading || (isGroupMode && hasVoted)}
         >
-          <Animated.View
-            style={[
-              styles.choiceWrapper,
-              lastWinnerId === currentBattle.right.itemId && { transform: [{ scale: pulseAnim }] },
-            ]}
-          >
-            <ChoiceCard choice={currentBattle.right} domain={domain} highlight={lastWinnerId === currentBattle.right.itemId} />
+          <Animated.View style={styles.choiceWrapper}>
+            <ChoiceCard
+              key={`${currentBattle.right.itemId}-${currentBattle.left.itemId}`}
+              choice={currentBattle.right}
+              domain={domain}
+              renderToken={renderToken}
+            />
           </Animated.View>
         </TouchableOpacity>
       </View>
@@ -736,9 +900,10 @@ type ChoiceCardProps = {
   choice: ChoiceItem;
   domain: Domain;
   highlight?: boolean;
+  renderToken: number;
 };
 
-function ChoiceCard({ choice, domain, highlight }: ChoiceCardProps) {
+function ChoiceCard({ choice, domain, highlight, renderToken }: ChoiceCardProps) {
   const details = useMemo(() => describeChoice(choice), [choice]);
   const mediaPrimary = useMemo(() => {
     if (!choice.mediaPrimary) return null;
@@ -750,43 +915,60 @@ function ChoiceCard({ choice, domain, highlight }: ChoiceCardProps) {
     }
     return `${API_BASE_URL}/${choice.mediaPrimary}`;
   }, [choice.mediaPrimary]);
+  const [imageFailed, setImageFailed] = useState(false);
 
-  if (mediaPrimary) {
-    return (
-      <View style={[styles.cardContainer, highlight && styles.cardHighlight]}>
-        <View style={styles.cardImageWrapper}>
-          <Image
-            source={{ uri: mediaPrimary }}
-            style={styles.cardImageContain}
-            contentFit="contain"
-          />
-        </View>
-        <View style={styles.cardMeta}>
-          <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
-          {details.length > 0 ? (
-            <View style={styles.cardDetailGroup}>
-              {details.map((line) => (
-                <Text key={line} style={styles.cardDetail} numberOfLines={1}>{line}</Text>
-              ))}
-            </View>
-          ) : null}
-          {domain === 'movies' && choice.mediaTrailer ? (
-            <Text style={styles.cardFooter}>🎬 Trailer ready</Text>
-          ) : null}
-        </View>
-      </View>
-    );
-  }
+  const imageKey = useMemo(() => (
+    mediaPrimary ? `${choice.itemId}:${mediaPrimary}:${renderToken}` : `${choice.itemId}:fallback:${renderToken}`
+  ), [choice.itemId, mediaPrimary, renderToken]);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageKey]);
+
+  const showFallback = !mediaPrimary || imageFailed;
 
   return (
-    <View style={[styles.cardFallback, highlight && styles.cardHighlight]}>
-      <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
-      {details.map((line) => (
-        <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
-      ))}
-      {domain === 'movies' && choice.mediaTrailer ? (
-        <Text style={[styles.cardFooter, styles.cardFallbackDetail]}>🎬 Trailer ready</Text>
-      ) : null}
+    <View style={[styles.cardContainer, highlight && styles.cardHighlight]}>
+      {showFallback ? (
+        <View style={styles.cardFallbackSurface}>
+          <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+          {details.map((line) => (
+            <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+          ))}
+          {domain === 'movies' && choice.mediaTrailer ? (
+            <Text style={[styles.cardFooter, styles.cardFallbackDetail]}>🎬 Trailer ready</Text>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          <View style={styles.cardImageWrapper}>
+            <Image
+              key={imageKey}
+              source={{ uri: mediaPrimary }}
+              style={styles.cardImage}
+              contentFit="contain"
+              cachePolicy="none"
+              recyclingKey={imageKey}
+              transition={0}
+              priority="high"
+              onError={() => setImageFailed(true)}
+            />
+          </View>
+          <View style={styles.cardMeta}>
+            <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
+            {details.length > 0 ? (
+              <View style={styles.cardDetailGroup}>
+                {details.map((line) => (
+                  <Text key={line} style={styles.cardDetail} numberOfLines={1}>{line}</Text>
+                ))}
+              </View>
+            ) : null}
+            {domain === 'movies' && choice.mediaTrailer ? (
+              <Text style={styles.cardFooter}>🎬 Trailer ready</Text>
+            ) : null}
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -866,17 +1048,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 24,
     paddingHorizontal: 12,
+    position: 'relative',
+    overflow: 'visible',
   },
   left: {
-    backgroundColor: '#B22222',
+    backgroundColor: '#F36F6F',
   },
   right: {
-    backgroundColor: '#00008B',
+    backgroundColor: '#5A8DEE',
   },
   choiceWrapper: {
     flex: 1,
     width: '100%',
     height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  choiceWrapperRaised: {
+    zIndex: 6,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
   },
   errorText: {
     textAlign: 'center',
@@ -922,30 +1116,38 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: '#000',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardHighlight: {
     borderWidth: 2,
     borderColor: '#FFD700',
     borderRadius: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 12,
   },
   cardImageWrapper: {
-    flex: 1,
     width: '100%',
+    maxWidth: 320,
+    aspectRatio: 1,
+    backgroundColor: '#111',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#000',
+    borderRadius: 18,
   },
-  cardImageContain: {
-    width: '100%',
-    height: '100%',
+  cardImage: {
+    width: '92%',
+    height: '92%',
   },
   cardMeta: {
     paddingHorizontal: 16,
     paddingVertical: 18,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
     width: '100%',
+    alignItems: 'center',
   },
   cardTitle: {
     fontSize: 22,
@@ -964,20 +1166,27 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 4,
   },
-  cardFallback: {
+  cardFallbackSurface: {
     flex: 1,
     width: '100%',
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.9)',
     padding: 20,
+    backgroundColor: '#1f1f1f',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardFallbackTitle: {
-    color: '#222',
+    fontSize: 22,
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    marginBottom: 8,
   },
   cardFallbackDetail: {
-    color: '#333',
+    fontSize: 14,
+    color: '#DDD',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    marginTop: 4,
   },
   groupActions: {
     marginTop: 12,
@@ -1092,6 +1301,12 @@ const styles = StyleSheet.create({
     color: '#444',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
+  },
+  transitionTitle: {
+    fontSize: 24,
+    color: '#333',
+    fontFamily: 'FredokaOne_400Regular',
+    marginBottom: 20,
   },
   waitingHint: {
     fontSize: 16,
