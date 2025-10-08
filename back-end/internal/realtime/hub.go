@@ -91,7 +91,9 @@ type Room struct {
 		ID   string
 		Side string
 	}
-	maxBattles int
+	maxBattles     int
+	lastWinner     *types.ChoiceItem
+	lastWinnerSide string
 }
 
 func NewRoom(store *db.Store, resolver BattleResolver, ses types.Session, members []types.SessionMember, initial types.BattleCandidates, timerSeconds int, autoStart bool) *Room {
@@ -256,18 +258,24 @@ func (r *Room) startBattle(battle types.BattleCandidates) {
 	r.deadlineTimer = time.AfterFunc(duration, func() {
 		r.handleDeadline()
 	})
+	prevWinner := r.lastWinner
+	prevSide := r.lastWinnerSide
 	r.mu.Unlock()
 
 	r.broadcastRoomState()
 	r.broadcastEvent("battle.started", map[string]any{
-		"left":         current.Left,
-		"right":        current.Right,
-		"deadline":     deadline,
-		"battleNumber": battleNumber,
-		"maxBattles":   r.maxBattles,
+		"left":               current.Left,
+		"right":              current.Right,
+		"deadline":           deadline,
+		"battleNumber":       battleNumber,
+		"maxBattles":         r.maxBattles,
+		"previousWinner":     prevWinner,
+		"previousWinnerSide": prevSide,
 	})
 	r.mu.Lock()
 	r.stickyWinner = nil
+	r.lastWinner = nil
+	r.lastWinnerSide = ""
 	r.mu.Unlock()
 }
 
@@ -503,6 +511,9 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 			ID   string
 			Side string
 		}{ID: resp.Winner.ItemID, Side: winnerChoice}
+		winnerCopy := *resp.Winner
+		r.lastWinner = &winnerCopy
+		r.lastWinnerSide = winnerChoice
 		r.mu.Unlock()
 	}
 
