@@ -1532,153 +1532,43 @@ function resolveTrailerSource(value?: string | null): TrailerSource | null {
   return { type: 'web', uri: resolved, provider: 'generic' };
 }
 
-function MovieCardContent({ choice, details, highlight }: CardContentProps) {
+function MovieCardContent({ choice, details }: CardContentProps) {
   const posterUri = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
-  const trailerSource = useMemo(() => resolveTrailerSource(choice.mediaTrailer), [choice.mediaTrailer]);
   const [posterFailed, setPosterFailed] = useState(false);
-  const [trailerFailed, setTrailerFailed] = useState(false);
-  const [webViewReady, setWebViewReady] = useState(false);
-  const webViewRef = useRef<WebViewType | null>(null);
-
-  const trailerUri = useMemo(() => {
-    if (!trailerSource) {
-      return null;
-    }
-    if (trailerSource.type === 'web') {
-      try {
-        const parsed = new URL(trailerSource.uri);
-        parsed.searchParams.set('autoplay', '1');
-        parsed.searchParams.set('playsinline', '1');
-        parsed.searchParams.set('rel', '0');
-        parsed.searchParams.set('mute', '1');
-        parsed.searchParams.set('enablejsapi', '1');
-        return parsed.toString();
-      } catch {
-        const separator = trailerSource.uri.includes('?') ? '&' : '?';
-        return `${trailerSource.uri}${separator}autoplay=1&playsinline=1&rel=0&mute=1&enablejsapi=1`;
-      }
-    }
-    return trailerSource.uri;
-  }, [trailerSource]);
 
   const posterKey = useMemo(() => (
     posterUri ? `${choice.itemId}:poster:${posterUri}` : `${choice.itemId}:poster:fallback`
   ), [choice.itemId, posterUri]);
 
-  const trailerKey = useMemo(() => (
-    trailerUri ? `${choice.itemId}:trailer:${trailerUri}` : `${choice.itemId}:trailer:none`
-  ), [choice.itemId, trailerUri]);
-
-  const webBridgeScript = useMemo(() => `
-    (function() {
-      var applyCommand = function(cmd) {
-        var video = document.querySelector('video');
-        if (!video) { return; }
-        if (cmd === 'unmute') {
-          try { video.muted = false; } catch (err) {}
-          var play = video.play && video.play();
-          if (play && typeof play.catch === 'function') { play.catch(function() {}); }
-        } else if (cmd === 'mute') {
-          try { video.muted = true; } catch (err) {}
-        }
-      };
-      var handleMessage = function(event) {
-        var data = event && event.data;
-        if (typeof data !== 'string') { return; }
-        applyCommand(data);
-      };
-      document.addEventListener('message', handleMessage, false);
-      window.addEventListener('message', handleMessage, false);
-      setTimeout(function() {
-        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-          window.ReactNativeWebView.postMessage('bridge-ready');
-        }
-      }, 200);
-    })();
-    true;
-  `, []);
-
-  useEffect(() => {
-    setWebViewReady(false);
-  }, [trailerKey]);
-
   useEffect(() => {
     setPosterFailed(false);
   }, [posterKey]);
 
-  useEffect(() => {
-    setTrailerFailed(false);
-  }, [trailerKey]);
-
-  useEffect(() => {
-    if (trailerSource?.type !== 'web') {
-      return;
-    }
-    if (!webViewReady) {
-      return;
-    }
-    const command = highlight ? 'unmute' : 'mute';
-    const timeout = setTimeout(() => {
-      webViewRef.current?.postMessage(command);
-    }, 100);
-    return () => clearTimeout(timeout);
-  }, [highlight, trailerSource, webViewReady]);
-
-  const handleWebViewMessage = useCallback((event: WebViewMessageEvent) => {
-    const data = event.nativeEvent.data;
-    if (typeof data !== 'string') {
-      return;
-    }
-    if (data === 'bridge-ready') {
-      setWebViewReady(true);
-    }
-  }, []);
-
-  const showPosterFallback = !posterUri || posterFailed;
-  const showTrailerFallback = !trailerSource || trailerFailed;
+  const showPoster = Boolean(posterUri) && !posterFailed;
 
   return (
     <View style={styles.movieCardSurface}>
       <View style={styles.movieTrailerContainer}>
-        {showTrailerFallback ? (
+        {showPoster ? (
+          <Image
+            key={`${posterKey}:hero`}
+            source={{ uri: posterUri }}
+            style={styles.movieCardHeroImage}
+            contentFit="cover"
+            recyclingKey={`${posterKey}:hero`}
+            cachePolicy="none"
+            transition={0}
+            onError={() => setPosterFailed(true)}
+          />
+        ) : (
           <View style={styles.movieTrailerFallback}>
-            <Text style={styles.movieTrailerFallbackText}>Trailer unavailable</Text>
+            <Text style={styles.movieTrailerFallbackText}>Artwork unavailable</Text>
           </View>
-        ) : trailerSource?.type === 'web' && trailerUri ? (
-          <WebView
-            key={trailerKey}
-            ref={webViewRef}
-            source={{ uri: trailerUri }}
-            style={styles.movieTrailerWeb}
-            injectedJavaScript={webBridgeScript}
-            allowsFullscreenVideo
-            allowsInlineMediaPlayback
-            mediaPlaybackRequiresUserAction={false}
-            onMessage={handleWebViewMessage}
-            onLoadEnd={() => setWebViewReady(true)}
-            onError={() => setTrailerFailed(true)}
-          />
-        ) : trailerSource?.type === 'video' ? (
-          <Video
-            key={trailerKey}
-            style={styles.movieTrailerVideo}
-            source={{ uri: trailerSource.uri }}
-            useNativeControls
-            resizeMode={ResizeMode.COVER}
-            shouldPlay
-            isLooping
-            isMuted={!highlight}
-            onError={() => setTrailerFailed(true)}
-          />
-        ) : null}
+        )}
       </View>
       <View style={styles.movieInfoSection}>
         <View style={styles.moviePosterWrapper}>
-          {showPosterFallback ? (
-            <View style={styles.moviePosterFallback}>
-              <Text style={styles.moviePosterFallbackText} numberOfLines={3}>{choice.title}</Text>
-            </View>
-          ) : (
+          {showPoster ? (
             <Image
               key={posterKey}
               source={{ uri: posterUri }}
@@ -1689,6 +1579,10 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
               transition={0}
               onError={() => setPosterFailed(true)}
             />
+          ) : (
+            <View style={styles.moviePosterFallback}>
+              <Text style={styles.moviePosterFallbackText} numberOfLines={3}>{choice.title}</Text>
+            </View>
           )}
         </View>
         <View style={styles.movieInfoContent}>
@@ -1696,8 +1590,8 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
           {details.length > 0 ? details.map((line) => (
             <Text key={line} style={styles.movieDetailText} numberOfLines={1}>{line}</Text>
           )) : null}
-          {choice.mediaTrailer && !showTrailerFallback ? (
-            <Text style={styles.movieTrailerHint}>🎬 Trailer ready</Text>
+          {choice.mediaTrailer ? (
+            <Text style={styles.movieTrailerHint}>🎬 Trailer available in battle</Text>
           ) : null}
         </View>
       </View>
