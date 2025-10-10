@@ -2039,12 +2039,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 18,
+    marginTop: 12,
   },
   cardImage: {
     width: '92%',
     height: '92%',
   },
   cardMeta: {
+    flex: 0,
     paddingHorizontal: 16,
     paddingVertical: 18,
     width: '100%',
@@ -2058,6 +2060,7 @@ const styles = StyleSheet.create({
   },
   cardDetailGroup: {
     width: '100%',
+    marginTop: 8,
   },
   cardDetail: {
     fontSize: 14,
