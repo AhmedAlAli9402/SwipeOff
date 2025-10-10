@@ -1532,70 +1532,57 @@ function resolveTrailerSource(value?: string | null): TrailerSource | null {
   return { type: 'web', uri: resolved, provider: 'generic' };
 }
 
-function MovieCardContent({ choice, details }: CardContentProps) {
-  const posterUri = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
-  const [posterFailed, setPosterFailed] = useState(false);
+function MovieCardContent({ choice, details, highlight }: CardContentProps) {
+  const mediaPrimary = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
+  const [imageFailed, setImageFailed] = useState(false);
 
-  const posterKey = useMemo(() => (
-    posterUri ? `${choice.itemId}:poster:${posterUri}` : `${choice.itemId}:poster:fallback`
-  ), [choice.itemId, posterUri]);
+  const imageKey = useMemo(() => (
+    mediaPrimary ? `${choice.itemId}:${mediaPrimary}` : `${choice.itemId}:fallback`
+  ), [choice.itemId, mediaPrimary]);
 
   useEffect(() => {
-    setPosterFailed(false);
-  }, [posterKey]);
+    setImageFailed(false);
+  }, [imageKey]);
 
-  const showPoster = Boolean(posterUri) && !posterFailed;
+  const showFallback = !mediaPrimary || imageFailed;
+
+  if (showFallback) {
+    return (
+      <View style={styles.cardFallbackSurface}>
+        <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+        {details.map((line) => (
+          <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+        ))}
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.movieCardSurface}>
-      <View style={styles.movieTrailerContainer}>
-        {showPoster ? (
-          <Image
-            key={`${posterKey}:hero`}
-            source={{ uri: posterUri }}
-            style={styles.movieCardHeroImage}
-            contentFit="cover"
-            recyclingKey={`${posterKey}:hero`}
-            cachePolicy="none"
-            transition={0}
-            onError={() => setPosterFailed(true)}
-          />
-        ) : (
-          <View style={styles.movieTrailerFallback}>
-            <Text style={styles.movieTrailerFallbackText}>Artwork unavailable</Text>
+    <>
+      <View style={styles.cardImageWrapper}>
+        <Image
+          key={imageKey}
+          source={{ uri: mediaPrimary }}
+          style={styles.cardImage}
+          contentFit="contain"
+          cachePolicy="none"
+          recyclingKey={imageKey}
+          transition={0}
+          priority="high"
+          onError={() => setImageFailed(true)}
+        />
+      </View>
+      <View style={styles.cardMeta}>
+        <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
+        {details.length > 0 ? (
+          <View style={styles.cardDetailGroup}>
+            {details.map((line) => (
+              <Text key={line} style={styles.cardDetail} numberOfLines={1}>{line}</Text>
+            ))}
           </View>
-        )}
+        ) : null}
       </View>
-      <View style={styles.movieInfoSection}>
-        <View style={styles.moviePosterWrapper}>
-          {showPoster ? (
-            <Image
-              key={posterKey}
-              source={{ uri: posterUri }}
-              style={styles.moviePosterImage}
-              contentFit="cover"
-              recyclingKey={posterKey}
-              cachePolicy="none"
-              transition={0}
-              onError={() => setPosterFailed(true)}
-            />
-          ) : (
-            <View style={styles.moviePosterFallback}>
-              <Text style={styles.moviePosterFallbackText} numberOfLines={3}>{choice.title}</Text>
-            </View>
-          )}
-        </View>
-        <View style={styles.movieInfoContent}>
-          <Text style={styles.movieInfoTitle} numberOfLines={2}>{choice.title}</Text>
-          {details.length > 0 ? details.map((line) => (
-            <Text key={line} style={styles.movieDetailText} numberOfLines={1}>{line}</Text>
-          )) : null}
-          {choice.mediaTrailer ? (
-            <Text style={styles.movieTrailerHint}>🎬 Trailer available in battle</Text>
-          ) : null}
-        </View>
-      </View>
-    </View>
+    </>
   );
 }
 
