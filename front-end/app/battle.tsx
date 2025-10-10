@@ -39,9 +39,12 @@ const MAX_TIMER = 60;
 const DISH_CARD_WIDTH = 112;
 const DISH_CARD_GAP = 12;
 const PRIMARY_ACCENT = '#FF6B35';
-const SECONDARY_ACCENT = '#FFD166';
-const SCREEN_BACKGROUND = '#05010B';
-const SURFACE_GLOW = 'rgba(255, 115, 80, 0.5)';
+const SECONDARY_ACCENT = '#D4FF00';
+const SCREEN_BACKGROUND = '#0A0A0A';
+const PANEL_BASE = '#1A1A1A';
+const PANEL_ALT = '#121212';
+const BORDER_COLOR = '#2A2A2A';
+const SURFACE_GLOW = 'rgba(255, 107, 53, 0.6)';
 
 type BattleParams = {
   sessionId?: string | string[];
@@ -1162,6 +1165,7 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
   const distanceAttr = typeof attrs['distance'] === 'string' && attrs['distance'].length > 0
     ? attrs['distance']
     : null;
+  const ratingColor = isTop ? SECONDARY_ACCENT : PRIMARY_ACCENT;
   const cuisineDisplay = cuisines.length > 0
     ? cuisines.join(' · ')
     : 'Chef\'s choice'; // TODO replace fallback cuisine label with API data
@@ -1178,7 +1182,7 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
         if (typeof entry === 'string') {
           return {
             name: entry,
-            price,
+            price: price ?? undefined,
             image: resolveMediaUrl(choice.mediaPrimary),
           };
         }
@@ -1215,7 +1219,7 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
   return (
     <View style={[styles.optionSurface, isTop ? styles.optionSurfaceTop : styles.optionSurfaceBottom]}>
       <LinearGradient
-        colors={isTop ? ['#28184A', '#0A041A'] : ['#0A041A', '#28184A']}
+        colors={isTop ? [PANEL_BASE, PANEL_ALT] : [PANEL_ALT, PANEL_BASE]}
         start={{ x: 0.5, y: isTop ? 0 : 1 }}
         end={{ x: 0.5, y: isTop ? 1 : 0 }}
         style={styles.optionGradient}
@@ -1232,8 +1236,8 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
                   <Text style={styles.optionBadgeText}>OPTION 1</Text>
                 </View>
                 <View style={styles.ratingChip}>
-                  <MaterialCommunityIcons name="star" size={16} color="#FFB84D" style={styles.ratingIcon} />
-                  <Text style={styles.ratingChipText}>{displayRating}</Text>
+                  <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
+                  <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
                 </View>
               </View>
               <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
@@ -1263,8 +1267,8 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
                   <Text style={styles.optionBadgeText}>OPTION 2</Text>
                 </View>
                 <View style={styles.ratingChip}>
-                  <MaterialCommunityIcons name="star" size={16} color="#FFB84D" style={styles.ratingIcon} />
-                  <Text style={styles.ratingChipText}>{displayRating}</Text>
+                  <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
+                  <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
                 </View>
               </View>
               <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
@@ -1407,6 +1411,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   const displayRating = ratingAttr ? ratingAttr.toFixed(1) : '8.7'; // TODO replace fallback rating once API exposes movie scores
   const description = infoLine || secondaryDetail || 'Feature film'; // TODO replace fallback description with richer synopsis
   const trailerHint = choice.mediaTrailer ? 'Swipe to choose • Trailer ready' : 'Swipe to choose'; // TODO replace hint once interaction design is finalized
+  const ratingColor = isTop ? SECONDARY_ACCENT : PRIMARY_ACCENT;
 
   return (
     <View style={styles.movieBattleSurface}>
@@ -1419,7 +1424,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
         />
       ) : null}
       <LinearGradient
-        colors={isTop ? ['rgba(10, 8, 35, 0.05)', '#070317'] : ['#070317', 'rgba(10, 8, 35, 0.05)']}
+        colors={isTop ? ['rgba(10, 10, 10, 0.15)', SCREEN_BACKGROUND] : [SCREEN_BACKGROUND, 'rgba(10, 10, 10, 0.15)']}
         start={{ x: 0.5, y: isTop ? 0 : 1 }}
         end={{ x: 0.5, y: isTop ? 1 : 0 }}
         style={styles.movieBattleOverlay}
@@ -1438,8 +1443,8 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
             <Text style={styles.optionBadgeText}>{isTop ? 'OPTION 1' : 'OPTION 2'}</Text>
           </View>
           <View style={styles.ratingChip}>
-            <MaterialCommunityIcons name="star" size={16} color="#FFB84D" style={styles.ratingIcon} />
-            <Text style={styles.ratingChipText}>{displayRating}</Text>
+            <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
+            <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
           </View>
         </View>
         <Text style={styles.movieBattleTitle} numberOfLines={2}>{choice.title}</Text>
@@ -1832,10 +1837,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   topChoice: {
-    backgroundColor: 'rgba(18, 12, 38, 0.95)',
+    backgroundColor: PANEL_BASE,
   },
   bottomChoice: {
-    backgroundColor: 'rgba(8, 5, 25, 0.95)',
+    backgroundColor: PANEL_BASE,
   },
   choiceDismissed: {
     opacity: 0,
@@ -1864,7 +1869,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   countdownText: {
-    backgroundColor: 'rgba(10, 6, 28, 0.85)',
+    backgroundColor: 'rgba(10, 10, 10, 0.85)',
     color: '#FFFFFF',
     fontSize: 34,
     fontFamily: 'FredokaOne_400Regular',
@@ -1944,13 +1949,13 @@ const styles = StyleSheet.create({
   optionBadgeText: {
     fontSize: 12,
     fontFamily: 'FredokaOne_400Regular',
-    color: '#120820',
+    color: SCREEN_BACKGROUND,
     letterSpacing: 1,
   },
   ratingChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(12, 8, 26, 0.5)',
+    backgroundColor: 'rgba(32, 32, 32, 0.9)',
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1960,7 +1965,7 @@ const styles = StyleSheet.create({
   },
   ratingChipText: {
     fontSize: 14,
-    color: '#FFE5B4',
+    color: '#FFFFFF',
     fontFamily: 'FredokaOne_400Regular',
   },
   optionTitle: {
@@ -1982,7 +1987,7 @@ const styles = StyleSheet.create({
   },
   optionMetaText: {
     fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: 'rgba(255, 255, 255, 0.72)',
     fontFamily: 'FredokaOne_400Regular',
     marginLeft: 6,
   },
@@ -2004,6 +2009,7 @@ const styles = StyleSheet.create({
   tickerContainer: {
     height: 132,
     overflow: 'hidden',
+    marginHorizontal: -24,
   },
   tickerRow: {
     flexDirection: 'row',
@@ -2011,16 +2017,16 @@ const styles = StyleSheet.create({
   },
   tickerCard: {
     width: DISH_CARD_WIDTH,
-    backgroundColor: 'rgba(11, 8, 24, 0.8)',
+    backgroundColor: '#1F1F1F',
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: BORDER_COLOR,
     overflow: 'hidden',
   },
   tickerCardImageWrapper: {
     width: '100%',
     aspectRatio: 1,
-    backgroundColor: 'rgba(18, 12, 38, 0.8)',
+    backgroundColor: '#111111',
   },
   tickerCardImage: {
     width: '100%',
@@ -2080,7 +2086,7 @@ const styles = StyleSheet.create({
   movieBattleSurface: {
     flex: 1,
     position: 'relative',
-    backgroundColor: 'rgba(6, 3, 18, 0.9)',
+    backgroundColor: 'rgba(30, 30, 30, 0.92)',
   },
   movieBattleBackground: {
     ...StyleSheet.absoluteFillObject,
@@ -2127,7 +2133,7 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: 'rgba(10, 6, 28, 0.9)',
+    backgroundColor: PANEL_BASE,
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: 18,
@@ -2176,7 +2182,7 @@ const styles = StyleSheet.create({
   },
   cardDetail: {
     fontSize: 14,
-    color: '#DDD',
+    color: 'rgba(224, 224, 224, 0.9)',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
     marginTop: 6,
@@ -2247,17 +2253,17 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     fontSize: 16,
-    color: '#120820',
+    color: SCREEN_BACKGROUND,
     fontFamily: 'FredokaOne_400Regular',
   },
   groupActions: {
     marginTop: 16,
     marginHorizontal: 16,
-    backgroundColor: 'rgba(12, 8, 28, 0.85)',
+    backgroundColor: 'rgba(32, 32, 32, 0.85)',
     borderRadius: 18,
     padding: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: BORDER_COLOR,
   },
   groupInviteRow: {
     flexDirection: 'row',
@@ -2274,12 +2280,12 @@ const styles = StyleSheet.create({
     backgroundColor: PRIMARY_ACCENT,
   },
   inviteControlSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   inviteControlText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: '#120820',
+    color: SCREEN_BACKGROUND,
   },
   inviteControlTextSecondary: {
     fontFamily: 'FredokaOne_400Regular',
@@ -2338,10 +2344,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(5, 5, 18, 0.4)',
+    backgroundColor: 'rgba(10, 10, 10, 0.55)',
   },
   movieCardSurface: {
-    backgroundColor: '#05010B',
+    backgroundColor: PANEL_BASE,
     borderRadius: 20,
     overflow: 'hidden',
     marginHorizontal: 12,
@@ -2351,7 +2357,7 @@ const styles = StyleSheet.create({
   },
   movieTrailerContainer: {
     height: 220,
-    backgroundColor: '#0D071F',
+    backgroundColor: '#111111',
   },
   movieTrailerFallback: {
     flex: 1,
@@ -2373,7 +2379,7 @@ const styles = StyleSheet.create({
     width: 120,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#120820',
+    backgroundColor: '#111111',
   },
   moviePosterImage: {
     width: '100%',
