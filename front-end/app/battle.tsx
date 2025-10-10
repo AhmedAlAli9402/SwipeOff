@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { ResizeMode, Video } from 'expo-av';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
   Animated,
@@ -15,6 +16,7 @@ import {
   View,
   PanResponder,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
 import type { WebView as WebViewType, WebViewMessageEvent } from 'react-native-webview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +36,12 @@ import {
 const FALLBACK_TIMER = 10;
 const MIN_TIMER = 3;
 const MAX_TIMER = 60;
+const DISH_CARD_WIDTH = 112;
+const DISH_CARD_GAP = 12;
+const PRIMARY_ACCENT = '#FF6B35';
+const SECONDARY_ACCENT = '#FFD166';
+const SCREEN_BACKGROUND = '#05010B';
+const SURFACE_GLOW = 'rgba(255, 115, 80, 0.5)';
 
 type BattleParams = {
   sessionId?: string | string[];
@@ -847,6 +855,7 @@ export default function BattleScreen() {
           choice={finalChoice}
           domain={domain}
           highlight
+          layout="result"
         />
         {battlesPlayed > 0 ? (
           <Text style={styles.progressSummary}>
@@ -871,6 +880,7 @@ export default function BattleScreen() {
           choice={resolvedWinner}
           domain={domain}
           highlight
+          layout="result"
         />
         <Text style={styles.waitingHint}>
           {phase === 'completed' ? 'Session wrapping up…' : 'Loading the next matchup…'}
@@ -999,6 +1009,7 @@ export default function BattleScreen() {
             key={`left-${currentBattle.left.itemId}`}
             choice={currentBattle.left}
             domain={domain}
+            layout="battleTop"
           />
         </Animated.View>
 
@@ -1026,6 +1037,7 @@ export default function BattleScreen() {
             key={`right-${currentBattle.right.itemId}`}
             choice={currentBattle.right}
             domain={domain}
+            layout="battleBottom"
           />
         </Animated.View>
       </View>
@@ -1049,11 +1061,16 @@ export default function BattleScreen() {
   );
 }
 
+type ChoiceCardLayout = 'battleTop' | 'battleBottom' | 'result';
+
 type ChoiceCardProps = {
   choice: ChoiceItem;
   domain?: Domain;
   highlight?: boolean;
+  layout?: ChoiceCardLayout;
 };
+
+type BattleCardLayout = 'battleTop' | 'battleBottom';
 
 type CardContentProps = {
   choice: ChoiceItem;
@@ -1061,13 +1078,45 @@ type CardContentProps = {
   highlight?: boolean;
 };
 
+type BattleCardProps = {
+  choice: ChoiceItem;
+  details: string[];
+  layout: BattleCardLayout;
+};
+
+type DishPreview = {
+  name: string;
+  price?: string;
+  image?: string | null;
+};
+
 type TrailerSource =
   | { type: 'web'; uri: string; provider?: 'youtube' | 'generic' }
   | { type: 'video'; uri: string };
 
-function ChoiceCard({ choice, domain, highlight }: ChoiceCardProps) {
+function ChoiceCard({ choice, domain, highlight, layout = 'result' }: ChoiceCardProps) {
   const details = useMemo(() => describeChoice(choice), [choice]);
   const effectiveDomain: Domain = (domain ?? choice.domain) as Domain;
+
+  if (layout === 'battleTop' || layout === 'battleBottom') {
+    if (effectiveDomain === 'movies') {
+      return (
+        <MovieBattleCard
+          choice={choice}
+          details={details}
+          layout={layout}
+        />
+      );
+    }
+
+    return (
+      <RestaurantBattleCard
+        choice={choice}
+        details={details}
+        layout={layout}
+      />
+    );
+  }
 
   if (effectiveDomain === 'movies') {
     return (
@@ -1091,6 +1140,319 @@ function ChoiceCard({ choice, domain, highlight }: ChoiceCardProps) {
       <RestaurantCardContent
         choice={choice}
         details={details}
+      />
+    </View>
+  );
+}
+
+function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
+  const isTop = layout === 'battleTop';
+  const attrs = useMemo<Record<string, unknown>>(
+    () => (choice.attributes ?? {}) as Record<string, unknown>,
+    [choice.attributes],
+  );
+  const cuisines = useMemo(() => {
+    const raw = attrs['cuisines'];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item): item is string => typeof item === 'string');
+  }, [attrs]);
+
+  const price = typeof attrs['price'] === 'string' ? attrs['price'] : null;
+  const ratingAttr = typeof attrs['rating'] === 'number' ? attrs['rating'] : null;
+  const distanceAttr = typeof attrs['distance'] === 'string' && attrs['distance'].length > 0
+    ? attrs['distance']
+    : null;
+  const cuisineDisplay = cuisines.length > 0
+    ? cuisines.join(' · ')
+    : 'Chef\'s choice'; // TODO replace fallback cuisine label with API data
+  const displayRating = ratingAttr ? ratingAttr.toFixed(1) : '4.8'; // TODO replace fallback rating once API exposes it
+  const displayDistance = distanceAttr ?? '0.5 km'; // TODO replace fallback distance once API exposes it
+
+  const extractedDishes = useMemo(() => {
+    const potentials = attrs['popular_dishes'] ?? attrs['popularDishes'];
+    if (!Array.isArray(potentials)) {
+      return [];
+    }
+    return potentials
+      .map((entry): DishPreview | null => {
+        if (typeof entry === 'string') {
+          return {
+            name: entry,
+            price,
+            image: resolveMediaUrl(choice.mediaPrimary),
+          };
+        }
+        if (entry && typeof entry === 'object') {
+          const maybeRecord = entry as Record<string, unknown>;
+          const name = typeof maybeRecord['name'] === 'string' ? maybeRecord['name'] : null;
+          if (!name) return null;
+          const dishPrice = typeof maybeRecord['price'] === 'string' ? maybeRecord['price'] : price;
+          const image = typeof maybeRecord['image'] === 'string'
+            ? resolveMediaUrl(maybeRecord['image'])
+            : resolveMediaUrl(choice.mediaPrimary);
+          return {
+            name,
+            price: dishPrice ?? undefined,
+            image,
+          };
+        }
+        return null;
+      })
+      .filter((item): item is DishPreview => Boolean(item && item.name));
+  }, [attrs, choice.mediaPrimary, price]);
+
+  const fallbackDishes = useMemo<DishPreview[]>(() => {
+    const primaryImage = resolveMediaUrl(choice.mediaPrimary);
+    return [
+      { name: `${choice.title} Special`, price: price ?? '$$', image: primaryImage },
+      { name: 'Chef Tasting Menu', price: price ?? '$$', image: primaryImage },
+      { name: 'Seasonal Favorite', price: price ?? '$$', image: primaryImage },
+    ];
+  }, [choice.mediaPrimary, choice.title, price]);
+
+  const dishes = extractedDishes.length > 0 ? extractedDishes : fallbackDishes; // TODO replace fallback dishes with real menu items from API
+
+  return (
+    <View style={[styles.optionSurface, isTop ? styles.optionSurfaceTop : styles.optionSurfaceBottom]}>
+      <LinearGradient
+        colors={isTop ? ['#28184A', '#0A041A'] : ['#0A041A', '#28184A']}
+        start={{ x: 0.5, y: isTop ? 0 : 1 }}
+        end={{ x: 0.5, y: isTop ? 1 : 0 }}
+        style={styles.optionGradient}
+      >
+        <View style={[
+          styles.optionContent,
+          isTop ? styles.optionContentTop : styles.optionContentBottom,
+        ]}
+        >
+          {isTop ? (
+            <>
+              <View style={styles.optionHeaderRow}>
+                <View style={[styles.optionBadge, styles.optionBadgePrimary]}>
+                  <Text style={styles.optionBadgeText}>OPTION 1</Text>
+                </View>
+                <View style={styles.ratingChip}>
+                  <MaterialCommunityIcons name="star" size={16} color="#FFB84D" style={styles.ratingIcon} />
+                  <Text style={styles.ratingChipText}>{displayRating}</Text>
+                </View>
+              </View>
+              <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
+              <View style={styles.optionMetaRow}>
+                <View style={styles.optionMetaItem}>
+                  <MaterialCommunityIcons name="chef-hat" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                  <Text style={styles.optionMetaText} numberOfLines={1}>{cuisineDisplay}</Text>
+                </View>
+                <View style={styles.optionMetaItem}>
+                  <MaterialCommunityIcons name="map-marker" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                  <Text style={styles.optionMetaText}>{displayDistance}</Text>
+                </View>
+              </View>
+              <View style={styles.tickerSection}>
+                <Text style={styles.tickerLabel}>Popular Dishes</Text>
+                <RestaurantDishesTicker dishes={dishes} />
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={[styles.tickerSection, styles.tickerSectionReverse]}>
+                <Text style={styles.tickerLabel}>Popular Dishes</Text>
+                <RestaurantDishesTicker dishes={dishes} reverse />
+              </View>
+              <View style={styles.optionHeaderRow}>
+                <View style={[styles.optionBadge, styles.optionBadgeSecondary]}>
+                  <Text style={styles.optionBadgeText}>OPTION 2</Text>
+                </View>
+                <View style={styles.ratingChip}>
+                  <MaterialCommunityIcons name="star" size={16} color="#FFB84D" style={styles.ratingIcon} />
+                  <Text style={styles.ratingChipText}>{displayRating}</Text>
+                </View>
+              </View>
+              <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
+              <View style={styles.optionMetaRow}>
+                <View style={styles.optionMetaItem}>
+                  <MaterialCommunityIcons name="chef-hat" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                  <Text style={styles.optionMetaText} numberOfLines={1}>{cuisineDisplay}</Text>
+                </View>
+                <View style={styles.optionMetaItem}>
+                  <MaterialCommunityIcons name="map-marker" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                  <Text style={styles.optionMetaText}>{displayDistance}</Text>
+                </View>
+              </View>
+            </>
+          )}
+        </View>
+      </LinearGradient>
+      <View style={[
+        styles.optionDivider,
+        isTop ? styles.optionDividerPrimary : styles.optionDividerAccent,
+        isTop ? styles.optionDividerBottom : styles.optionDividerTop,
+      ]}
+      />
+    </View>
+  );
+}
+
+type DishesTickerProps = {
+  dishes: DishPreview[];
+  reverse?: boolean;
+};
+
+function RestaurantDishesTicker({ dishes, reverse = false }: DishesTickerProps) {
+  const animation = useRef(new Animated.Value(0)).current;
+  const itemCount = dishes.length;
+  const travelDistance = itemCount > 0 ? itemCount * (DISH_CARD_WIDTH + DISH_CARD_GAP) : 0;
+
+  useEffect(() => {
+    if (travelDistance === 0) {
+      return;
+    }
+    animation.stopAnimation();
+    animation.setValue(0);
+    const loopAnimation = Animated.loop(
+      Animated.timing(animation, {
+        toValue: 1,
+        duration: Math.max(8000, itemCount * 2600),
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loopAnimation.start();
+    return () => {
+      loopAnimation.stop();
+    };
+  }, [animation, itemCount, reverse, travelDistance]);
+
+  const duplicated = itemCount > 0 ? [...dishes, ...dishes] : [];
+
+  const animatedStyle = itemCount > 0
+    ? {
+      transform: [
+        {
+          translateX: animation.interpolate({
+            inputRange: [0, 1],
+            outputRange: reverse ? [-travelDistance, 0] : [0, -travelDistance],
+          }),
+        },
+      ],
+    }
+    : undefined;
+
+  if (itemCount === 0) {
+    return null;
+  }
+
+  return (
+    <View style={styles.tickerContainer}>
+      <Animated.View style={[styles.tickerRow, animatedStyle]}>
+        {duplicated.map((dish, index) => {
+          const imageUri = dish.image ? resolveMediaUrl(dish.image) : null;
+          const isLast = index === duplicated.length - 1;
+          return (
+            <View
+              key={`${dish.name}-${index}`}
+              style={[
+                styles.tickerCard,
+                !isLast ? { marginRight: DISH_CARD_GAP } : null,
+              ]}
+            >
+              <View style={styles.tickerCardImageWrapper}>
+                {imageUri ? (
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={styles.tickerCardImage}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View style={styles.tickerCardFallback}>
+                    <Text style={styles.tickerCardFallbackText} numberOfLines={2}>{dish.name}</Text>
+                  </View>
+                )}
+              </View>
+              <View style={styles.tickerCardMeta}>
+                <Text style={styles.tickerCardName} numberOfLines={1}>{dish.name}</Text>
+                {dish.price ? (
+                  <Text style={styles.tickerCardPrice}>{dish.price}</Text>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
+      </Animated.View>
+    </View>
+  );
+}
+
+function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
+  const isTop = layout === 'battleTop';
+  const attrs = useMemo<Record<string, unknown>>(
+    () => (choice.attributes ?? {}) as Record<string, unknown>,
+    [choice.attributes],
+  );
+  const posterUri = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
+  const ratingAttr = typeof attrs['rating'] === 'number' ? attrs['rating'] : null;
+  const genres = useMemo(() => {
+    const raw = attrs['genres'];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item): item is string => typeof item === 'string');
+  }, [attrs]);
+  const year = typeof attrs['year'] === 'number' ? attrs['year'] : null;
+  const runtime = typeof attrs['runtime_min'] === 'number' ? attrs['runtime_min'] : null;
+
+  const genreDisplay = genres.length > 0 ? genres.join(' • ') : null;
+  const infoLine = [
+    genreDisplay ?? undefined,
+    year ? String(year) : undefined,
+  ].filter(Boolean).join(' • ');
+  const secondaryDetail = runtime ? `${runtime} min` : details.find((line) => line.includes('min')) ?? null;
+  const displayRating = ratingAttr ? ratingAttr.toFixed(1) : '8.7'; // TODO replace fallback rating once API exposes movie scores
+  const description = infoLine || secondaryDetail || 'Feature film'; // TODO replace fallback description with richer synopsis
+  const trailerHint = choice.mediaTrailer ? 'Swipe to choose • Trailer ready' : 'Swipe to choose'; // TODO replace hint once interaction design is finalized
+
+  return (
+    <View style={styles.movieBattleSurface}>
+      {posterUri ? (
+        <Image
+          source={{ uri: posterUri }}
+          style={styles.movieBattleBackground}
+          contentFit="cover"
+          blurRadius={isTop ? 8 : 6}
+        />
+      ) : null}
+      <LinearGradient
+        colors={isTop ? ['rgba(10, 8, 35, 0.05)', '#070317'] : ['#070317', 'rgba(10, 8, 35, 0.05)']}
+        start={{ x: 0.5, y: isTop ? 0 : 1 }}
+        end={{ x: 0.5, y: isTop ? 1 : 0 }}
+        style={styles.movieBattleOverlay}
+      />
+      <View style={[
+        styles.movieBattleContent,
+        isTop ? styles.movieBattleContentBottom : styles.movieBattleContentTop,
+      ]}
+      >
+        <View style={styles.optionHeaderRow}>
+          <View style={[
+            styles.optionBadge,
+            isTop ? styles.optionBadgePrimary : styles.optionBadgeSecondary,
+          ]}
+          >
+            <Text style={styles.optionBadgeText}>{isTop ? 'OPTION 1' : 'OPTION 2'}</Text>
+          </View>
+          <View style={styles.ratingChip}>
+            <MaterialCommunityIcons name="star" size={16} color="#FFB84D" style={styles.ratingIcon} />
+            <Text style={styles.ratingChipText}>{displayRating}</Text>
+          </View>
+        </View>
+        <Text style={styles.movieBattleTitle} numberOfLines={2}>{choice.title}</Text>
+        {description ? (
+          <Text style={styles.movieBattleInfo} numberOfLines={1}>{description}</Text>
+        ) : null}
+        <Text style={styles.movieBattleHint}>{trailerHint}</Text>
+      </View>
+      <View style={[
+        styles.optionDivider,
+        isTop ? styles.optionDividerPrimary : styles.optionDividerAccent,
+        isTop ? styles.optionDividerBottom : styles.optionDividerTop,
+      ]}
       />
     </View>
   );
@@ -1455,7 +1817,7 @@ function orientBattleWithSticky(
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#FCEEE9',
+    backgroundColor: SCREEN_BACKGROUND,
   },
   splitContainer: {
     flex: 1,
@@ -1464,84 +1826,311 @@ const styles = StyleSheet.create({
   choiceWrapper: {
     flex: 1,
     width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
+    overflow: 'hidden',
   },
   choiceWrapperVertical: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 24,
-    paddingHorizontal: 12,
-    width: '100%',
-    position: 'relative',
-    overflow: 'visible',
   },
   topChoice: {
-    backgroundColor: '#F36F6F',
+    backgroundColor: 'rgba(18, 12, 38, 0.95)',
   },
   bottomChoice: {
-    backgroundColor: '#5A8DEE',
+    backgroundColor: 'rgba(8, 5, 25, 0.95)',
   },
   choiceDismissed: {
     opacity: 0,
   },
   choiceWrapperRaised: {
     zIndex: 6,
-    elevation: 8,
+    elevation: 12,
     shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 12 },
   },
   errorText: {
     textAlign: 'center',
-    color: '#B00020',
+    color: '#FF7A7A',
     fontSize: 14,
     fontFamily: 'FredokaOne_400Regular',
     paddingBottom: 12,
   },
   countdownBadge: {
     position: 'absolute',
-    top: 60,
+    top: 48,
     left: 0,
     right: 0,
     alignItems: 'center',
     zIndex: 10,
-    elevation: 4,
   },
   countdownText: {
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    color: 'white',
-    fontSize: 36,
+    backgroundColor: 'rgba(10, 6, 28, 0.85)',
+    color: '#FFFFFF',
+    fontSize: 34,
     fontFamily: 'FredokaOne_400Regular',
     paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 32,
+    paddingVertical: 10,
+    borderRadius: 28,
+    letterSpacing: 1,
   },
   progressRow: {
-    marginTop: 12,
+    marginTop: 14,
     alignItems: 'center',
   },
   progressText: {
     fontSize: 16,
-    color: '#333',
+    color: 'rgba(255, 255, 255, 0.9)',
     fontFamily: 'FredokaOne_400Regular',
   },
-  phaseText: {
-    fontSize: 14,
-    color: '#555',
+  progressSummary: {
+    fontSize: 16,
+    color: '#FFFFFF',
     fontFamily: 'FredokaOne_400Regular',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  phaseText: {
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 4,
+  },
+  optionSurface: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  optionSurfaceTop: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  optionSurfaceBottom: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  optionGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  optionContent: {
+    flex: 1,
+    paddingHorizontal: 24,
+  },
+  optionContentTop: {
+    paddingTop: 32,
+    paddingBottom: 28,
+    justifyContent: 'space-between',
+  },
+  optionContentBottom: {
+    paddingTop: 28,
+    paddingBottom: 32,
+    justifyContent: 'space-between',
+  },
+  optionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  optionBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  optionBadgePrimary: {
+    backgroundColor: PRIMARY_ACCENT,
+  },
+  optionBadgeSecondary: {
+    backgroundColor: SECONDARY_ACCENT,
+  },
+  optionBadgeText: {
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    color: '#120820',
+    letterSpacing: 1,
+  },
+  ratingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(12, 8, 26, 0.5)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  ratingIcon: {
+    marginRight: 4,
+  },
+  ratingChipText: {
+    fontSize: 14,
+    color: '#FFE5B4',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  optionTitle: {
+    fontSize: 32,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 16,
+    marginBottom: 10,
+  },
+  optionMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  optionMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 18,
+  },
+  optionMetaText: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontFamily: 'FredokaOne_400Regular',
+    marginLeft: 6,
+  },
+  tickerSection: {
+    marginTop: 24,
+  },
+  tickerSectionReverse: {
+    marginTop: 0,
+    marginBottom: 24,
+  },
+  tickerLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.6)',
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 2,
+    marginBottom: 10,
+    textTransform: 'uppercase',
+  },
+  tickerContainer: {
+    height: 132,
+    overflow: 'hidden',
+  },
+  tickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tickerCard: {
+    width: DISH_CARD_WIDTH,
+    backgroundColor: 'rgba(11, 8, 24, 0.8)',
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    overflow: 'hidden',
+  },
+  tickerCardImageWrapper: {
+    width: '100%',
+    aspectRatio: 1,
+    backgroundColor: 'rgba(18, 12, 38, 0.8)',
+  },
+  tickerCardImage: {
+    width: '100%',
+    height: '100%',
+  },
+  tickerCardFallback: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  tickerCardFallbackText: {
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+  },
+  tickerCardMeta: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  tickerCardName: {
+    fontSize: 12,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  tickerCardPrice: {
+    fontSize: 11,
+    color: SECONDARY_ACCENT,
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 2,
+  },
+  optionDivider: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 3,
+    shadowOpacity: 0.8,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 6,
+  },
+  optionDividerPrimary: {
+    backgroundColor: PRIMARY_ACCENT,
+    shadowColor: PRIMARY_ACCENT,
+  },
+  optionDividerAccent: {
+    backgroundColor: SECONDARY_ACCENT,
+    shadowColor: SECONDARY_ACCENT,
+  },
+  optionDividerTop: {
+    top: 0,
+  },
+  optionDividerBottom: {
+    bottom: 0,
+  },
+  movieBattleSurface: {
+    flex: 1,
+    position: 'relative',
+    backgroundColor: 'rgba(6, 3, 18, 0.9)',
+  },
+  movieBattleBackground: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.7,
+  },
+  movieBattleOverlay: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  movieBattleContent: {
+    flex: 1,
+    paddingHorizontal: 24,
+  },
+  movieBattleContentTop: {
+    paddingTop: 42,
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+  },
+  movieBattleContentBottom: {
+    paddingBottom: 42,
+    alignItems: 'flex-start',
+    justifyContent: 'flex-end',
+  },
+  movieBattleTitle: {
+    fontSize: 34,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  movieBattleInfo: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  movieBattleHint: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.6)',
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 14,
+    letterSpacing: 1,
   },
   cardContainer: {
     flex: 1,
     width: '100%',
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(10, 6, 28, 0.9)',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingBottom: 18,
   },
   cardContainerMovie: {
     alignSelf: 'stretch',
@@ -1549,13 +2138,13 @@ const styles = StyleSheet.create({
   },
   cardHighlight: {
     borderWidth: 2,
-    borderColor: '#FFD700',
-    borderRadius: 18,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 12,
+    borderColor: SECONDARY_ACCENT,
+    borderRadius: 20,
+    shadowColor: SURFACE_GLOW,
+    shadowOpacity: 0.6,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 14,
   },
   cardImageWrapper: {
     width: '100%',
@@ -1577,118 +2166,243 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardTitle: {
-    fontSize: 22,
+    fontSize: 24,
     color: '#FFF',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
   },
   cardDetailGroup: {
-    marginTop: 8,
     width: '100%',
   },
   cardDetail: {
     fontSize: 14,
-    color: '#EEE',
+    color: '#DDD',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
-    marginTop: 4,
+    marginTop: 6,
   },
   cardFallbackSurface: {
-    flex: 1,
-    width: '100%',
-    padding: 20,
-    backgroundColor: '#1f1f1f',
+    padding: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardFallbackTitle: {
-    fontSize: 22,
+    color: '#FFF',
+  },
+  cardFallbackDetail: {
+    color: 'rgba(255,255,255,0.7)',
+  },
+  centeredContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: SCREEN_BACKGROUND,
+  },
+  fallbackTitle: {
+    fontSize: 24,
     color: '#FFF',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  cardFallbackDetail: {
-    fontSize: 14,
-    color: '#DDD',
+  fallbackText: {
+    fontSize: 18,
+    color: 'rgba(255,255,255,0.8)',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
-    marginTop: 4,
+  },
+  transitionTitle: {
+    fontSize: 24,
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
+    marginBottom: 20,
+  },
+  waitingHint: {
+    marginTop: 12,
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.7)',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+  },
+  finalContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: SCREEN_BACKGROUND,
+  },
+  finalTitle: {
+    fontSize: 28,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+    marginBottom: 24,
+  },
+  backButton: {
+    marginTop: 28,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    borderRadius: 18,
+    backgroundColor: PRIMARY_ACCENT,
+  },
+  backButtonText: {
+    fontSize: 16,
+    color: '#120820',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  groupActions: {
+    marginTop: 16,
+    marginHorizontal: 16,
+    backgroundColor: 'rgba(12, 8, 28, 0.85)',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  groupInviteRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  inviteControl: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  inviteControlPrimary: {
+    backgroundColor: PRIMARY_ACCENT,
+  },
+  inviteControlSecondary: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  inviteControlText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: '#120820',
+  },
+  inviteControlTextSecondary: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: '#FFFFFF',
+  },
+  membersSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.1)',
+    paddingTop: 10,
+  },
+  membersTitle: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.7)',
+    marginBottom: 6,
+  },
+  memberList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  memberChip: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  memberChipText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  memberEmpty: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.5)',
+  },
+  tallyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginTop: 12,
+    paddingHorizontal: 16,
+  },
+  tallyText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(5, 5, 18, 0.4)',
   },
   movieCardSurface: {
-    flex: 1,
-    width: '100%',
-    alignSelf: 'stretch',
-    borderRadius: 18,
+    backgroundColor: '#05010B',
+    borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: 'rgba(10,10,10,0.85)',
+    marginHorizontal: 12,
+    marginBottom: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   movieTrailerContainer: {
-    flex: 5,
-    width: '100%',
-    backgroundColor: '#000',
-    minHeight: 0,
+    height: 220,
+    backgroundColor: '#0D071F',
+  },
+  movieTrailerFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  movieTrailerFallbackText: {
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
   },
   movieTrailerWeb: {
     flex: 1,
   },
   movieTrailerVideo: {
-    flex: 1,
-  },
-  movieTrailerFallback: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#111',
-  },
-  movieTrailerFallbackText: {
-    fontSize: 14,
-    color: '#CCC',
-    fontFamily: 'FredokaOne_400Regular',
-  },
-  movieInfoSection: {
-    flexDirection: 'row',
-    flex: 3,
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    alignItems: 'stretch',
-  },
-  moviePosterWrapper: {
-    width: 120,
-    height: 180,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: '#1f1f1f',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  moviePosterImage: {
     width: '100%',
     height: '100%',
   },
+  moviePosterWrapper: {
+    width: 120,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#120820',
+  },
+  moviePosterImage: {
+    width: '100%',
+    height: 180,
+  },
   moviePosterFallback: {
-    flex: 1,
+    height: 180,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 12,
   },
   moviePosterFallbackText: {
-    fontSize: 14,
-    color: '#DDD',
+    color: '#FFF',
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
+  },
+  movieInfoSection: {
+    flexDirection: 'row',
+    padding: 16,
   },
   movieInfoContent: {
     flex: 1,
     justifyContent: 'center',
   },
   movieInfoTitle: {
-    fontSize: 22,
+    fontSize: 20,
     color: '#FFF',
     fontFamily: 'FredokaOne_400Regular',
-    textAlign: 'left',
+    marginBottom: 8,
   },
   movieDetailText: {
     fontSize: 14,
@@ -1701,158 +2415,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 14,
     color: '#FFF',
-    fontFamily: 'FredokaOne_400Regular',
-  },
-  groupActions: {
-    marginTop: 12,
-    marginHorizontal: 16,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    borderRadius: 16,
-    padding: 12,
-  },
-  groupInviteRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  inviteControl: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  inviteControlPrimary: {
-    backgroundColor: '#8B0000',
-    marginLeft: 10,
-  },
-  inviteControlSecondary: {
-    backgroundColor: '#F3F3F3',
-  },
-  inviteControlText: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: '#FFF',
-  },
-  inviteControlTextSecondary: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: '#333',
-  },
-  membersSection: {
-    borderTopWidth: 1,
-    borderTopColor: '#EAEAEA',
-    paddingTop: 10,
-  },
-  membersTitle: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: '#555',
-    marginBottom: 6,
-  },
-  memberList: {
-    gap: 8,
-  },
-  memberChip: {
-    backgroundColor: '#FDEDEC',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-  },
-  memberChipText: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 13,
-    color: '#8B0000',
-  },
-  memberEmpty: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 13,
-    color: '#888',
-  },
-  choiceDisabled: {
-    opacity: 0.6,
-  },
-  tallyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginTop: 12,
-    paddingHorizontal: 16,
-  },
-  tallyText: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: '#222',
-  },
-  loadingOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.15)',
-  },
-  centeredContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    backgroundColor: '#FCEEE9',
-  },
-  fallbackTitle: {
-    fontSize: 24,
-    color: '#333',
-    fontFamily: 'FredokaOne_400Regular',
-    textAlign: 'center',
-  },
-  fallbackText: {
-    fontSize: 18,
-    color: '#444',
-    fontFamily: 'FredokaOne_400Regular',
-    textAlign: 'center',
-  },
-  transitionTitle: {
-    fontSize: 24,
-    color: '#333',
-    fontFamily: 'FredokaOne_400Regular',
-    marginBottom: 20,
-  },
-  waitingHint: {
-    fontSize: 16,
-    color: '#555',
-    fontFamily: 'FredokaOne_400Regular',
-    textAlign: 'center',
-    marginTop: 12,
-  },
-  backButton: {
-    marginTop: 24,
-    backgroundColor: '#8B0000',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  backButtonText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontFamily: 'FredokaOne_400Regular',
-  },
-  finalContainer: {
-    flex: 1,
-    backgroundColor: '#FCEEE9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  finalTitle: {
-    fontSize: 28,
-    fontFamily: 'FredokaOne_400Regular',
-    color: '#333',
-    marginBottom: 24,
-  },
-  progressSummary: {
-    marginTop: 18,
-    fontSize: 16,
-    color: '#333',
     fontFamily: 'FredokaOne_400Regular',
   },
 });
