@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   Vibration,
   View,
+  PanResponder,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebView as WebViewType, WebViewMessageEvent } from 'react-native-webview';
@@ -108,6 +109,9 @@ export default function BattleScreen() {
   const [hasVoted, setHasVoted] = useState(false);
   const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
   const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
+  const [dismissedCard, setDismissedCard] = useState<'top' | 'bottom' | null>(null);
+
+  const SWIPE_THRESHOLD = 80;
 
   const countdownAnim = useRef(new Animated.Value(1)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -124,6 +128,10 @@ export default function BattleScreen() {
   const choiceCacheRef = useRef<Record<string, ChoiceItem>>({});
   const waitingForHostRef = useRef(waitingForHost);
   const isHostMemberRef = useRef(isHostMember);
+  const topCardTranslate = useRef(new Animated.Value(0)).current;
+  const bottomCardTranslate = useRef(new Animated.Value(0)).current;
+  const topCardRotate = useRef(new Animated.Value(0)).current;
+  const bottomCardRotate = useRef(new Animated.Value(0)).current;
 
   const updateCountdownFromDeadline = useCallback((deadlineMs: number | null) => {
     if (countdownTimerRef.current) {
@@ -151,12 +159,17 @@ export default function BattleScreen() {
       clearTimeout(autoPickTimeoutRef.current);
       autoPickTimeoutRef.current = null;
     }
+    setDismissedCard(null);
+    topCardTranslate.setValue(0);
+    bottomCardTranslate.setValue(0);
+    topCardRotate.setValue(0);
+    bottomCardRotate.setValue(0);
     setHasVoted(false);
     if (!isGroupMode) {
       setCountdown(maxTime);
       roundStartRef.current = Date.now();
     }
-  }, [currentBattle, maxTime, isGroupMode]);
+  }, [currentBattle, maxTime, isGroupMode, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   useEffect(() => {
     if (!isGroupMode || !memberId || isHostMember || hasBattleBegun) {
@@ -358,6 +371,104 @@ export default function BattleScreen() {
       setIsLoading(false);
     }
   }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember, battlesPlayed, mergeChoiceDetails]);
+
+  const resetCardTransforms = useCallback(() => {
+    Animated.parallel([
+      Animated.spring(topCardTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 120,
+        friction: 14,
+      }),
+      Animated.spring(bottomCardTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 120,
+        friction: 14,
+      }),
+      Animated.spring(topCardRotate, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 120,
+        friction: 14,
+      }),
+      Animated.spring(bottomCardRotate, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 120,
+        friction: 14,
+      }),
+    ]).start();
+  }, [topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+
+  const removeCardAndSubmit = useCallback((removed: 'top' | 'bottom', autoTimeout: boolean) => {
+    if (autoPickTriggeredRef.current) return;
+    const snapshot = currentBattleRef.current;
+    if (!snapshot) return;
+    const winner = removed === 'top' ? snapshot.right : snapshot.left;
+    const fallbackWinner = winner ?? (removed === 'top' ? snapshot.left : snapshot.right);
+    if (!fallbackWinner) {
+      resetCardTransforms();
+      return;
+    }
+    autoPickTriggeredRef.current = true;
+    setDismissedCard(removed);
+    const translate = removed === 'top' ? topCardTranslate : bottomCardTranslate;
+    const rotate = removed === 'top' ? topCardRotate : bottomCardRotate;
+    Animated.parallel([
+      Animated.timing(translate, {
+        toValue: removed === 'top' ? -320 : 320,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(rotate, {
+        toValue: removed === 'top' ? -0.4 : 0.4,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      void submitSelection(fallbackWinner, autoTimeout);
+      resetCardTransforms();
+    });
+  }, [resetCardTransforms, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+
+  const panResponder = useMemo(() => {
+    if (!currentBattle || isLoading || (isGroupMode && hasVoted)) {
+      return null;
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > Math.abs(gestureState.dx) && Math.abs(gestureState.dy) > 6,
+      onPanResponderMove: (_, gestureState) => {
+        const { dy } = gestureState;
+        const clamped = Math.max(-160, Math.min(160, dy));
+        topCardTranslate.setValue(Math.min(0, clamped));
+        bottomCardTranslate.setValue(Math.max(0, clamped));
+        topCardRotate.setValue(Math.min(0, clamped / 120));
+        bottomCardRotate.setValue(Math.max(0, clamped / 120));
+      },
+      onPanResponderTerminate: () => {
+        autoPickTriggeredRef.current = false;
+        resetCardTransforms();
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (!currentBattleRef.current || autoPickTriggeredRef.current || isLoading || (isGroupMode && hasVoted)) {
+          resetCardTransforms();
+          return;
+        }
+        const { dy } = gestureState;
+        if (dy < -SWIPE_THRESHOLD) {
+          removeCardAndSubmit('top', false);
+        } else if (dy > SWIPE_THRESHOLD) {
+          removeCardAndSubmit('bottom', false);
+        } else {
+          resetCardTransforms();
+        }
+      },
+    });
+  }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+
+  const panHandlers = panResponder ? panResponder.panHandlers : undefined;
 
   const handleOpenInvite = useCallback(() => {
     if (!inviteUrl) return;
@@ -673,27 +784,26 @@ export default function BattleScreen() {
     }
 
     if (countdown <= 0) {
-      if (isMovieDomain) {
-        if (!autoPickTimeoutRef.current) {
-          const battleKey = `${currentBattle.left.itemId}:${currentBattle.right.itemId}`;
-          autoPickTimeoutRef.current = setTimeout(() => {
-            autoPickTimeoutRef.current = null;
-            if (autoPickTriggeredRef.current) return;
-            const snapshot = currentBattleRef.current;
-            if (!snapshot || `${snapshot.left.itemId}:${snapshot.right.itemId}` !== battleKey) {
-              return;
-            }
-            autoPickTriggeredRef.current = true;
-            const fallback = Math.random() < 0.5 ? snapshot.left : snapshot.right;
-            void submitSelection(fallback, true);
-          }, 1200);
-        }
+      if (autoPickTriggeredRef.current) {
         return;
       }
-      if (!autoPickTriggeredRef.current) {
-        autoPickTriggeredRef.current = true;
-        const fallback = Math.random() < 0.5 ? currentBattle.left : currentBattle.right;
-        void submitSelection(fallback, true);
+      const triggerAutoPick = () => {
+        if (autoPickTriggeredRef.current) return;
+        const snapshot = currentBattleRef.current;
+        if (!snapshot) return;
+        const removeTop = Math.random() < 0.5;
+        removeCardAndSubmit(removeTop ? 'top' : 'bottom', true);
+      };
+
+      if (isMovieDomain) {
+        if (!autoPickTimeoutRef.current) {
+          autoPickTimeoutRef.current = setTimeout(() => {
+            autoPickTimeoutRef.current = null;
+            triggerAutoPick();
+          }, 1200);
+        }
+      } else {
+        triggerAutoPick();
       }
       return;
     }
@@ -715,7 +825,7 @@ export default function BattleScreen() {
     }, 1000);
 
     return () => clearTimeout(timeout);
-  }, [countdown, countdownAnim, currentBattle, isLoading, submitSelection, isGroupMode, isMovieDomain]);
+  }, [countdown, countdownAnim, currentBattle, isLoading, isGroupMode, isMovieDomain, removeCardAndSubmit]);
 
   if (!sessionId || !domain) {
     return (
@@ -809,8 +919,6 @@ export default function BattleScreen() {
     );
   }
 
-  const isMovieBattle = domain === 'movies';
-
   return (
     <View style={styles.screen}>
       <Animated.View
@@ -863,52 +971,63 @@ export default function BattleScreen() {
         {isGroupMode ? <Text style={styles.phaseText}>{phaseLabel}</Text> : null}
       </View>
 
-      <View style={[styles.splitContainer, isMovieBattle && styles.splitContainerMovie]}>
-        <TouchableOpacity
+      <View
+        style={styles.splitContainer}
+        {...(panHandlers ?? {})}
+      >
+        <Animated.View
+          pointerEvents={dismissedCard === 'top' ? 'none' : 'auto'}
           style={[
-            styles.half,
-            isMovieBattle ? styles.movieHalfTop : styles.left,
-            (isGroupMode && hasVoted) ? styles.choiceDisabled : null,
+            styles.choiceWrapper,
+            styles.choiceWrapperVertical,
+            styles.topChoice,
+            dismissedCard === 'top' ? styles.choiceDismissed : null,
+            {
+              transform: [
+                { translateY: topCardTranslate },
+                {
+                  rotate: topCardRotate.interpolate({
+                    inputRange: [-1, 1],
+                    outputRange: ['-8deg', '8deg'],
+                  }),
+                },
+              ],
+            },
           ]}
-          activeOpacity={0.9}
-          onPress={() => {
-            if (!isLoading) {
-              void submitSelection(currentBattle.left, false);
-            }
-          }}
-          disabled={isLoading || (isGroupMode && hasVoted)}
         >
-          <Animated.View style={[styles.choiceWrapper, isMovieBattle && styles.choiceWrapperMovie]}>
-            <ChoiceCard
-              key={`left-${currentBattle.left.itemId}`}
-              choice={currentBattle.left}
-              domain={domain}
-            />
-          </Animated.View>
-        </TouchableOpacity>
+          <ChoiceCard
+            key={`left-${currentBattle.left.itemId}`}
+            choice={currentBattle.left}
+            domain={domain}
+          />
+        </Animated.View>
 
-        <TouchableOpacity
+        <Animated.View
+          pointerEvents={dismissedCard === 'bottom' ? 'none' : 'auto'}
           style={[
-            styles.half,
-            isMovieBattle ? styles.movieHalfBottom : styles.right,
-            (isGroupMode && hasVoted) ? styles.choiceDisabled : null,
+            styles.choiceWrapper,
+            styles.choiceWrapperVertical,
+            styles.bottomChoice,
+            dismissedCard === 'bottom' ? styles.choiceDismissed : null,
+            {
+              transform: [
+                { translateY: bottomCardTranslate },
+                {
+                  rotate: bottomCardRotate.interpolate({
+                    inputRange: [-1, 1],
+                    outputRange: ['-8deg', '8deg'],
+                  }),
+                },
+              ],
+            },
           ]}
-          activeOpacity={0.9}
-          onPress={() => {
-            if (!isLoading) {
-              void submitSelection(currentBattle.right, false);
-            }
-          }}
-          disabled={isLoading || (isGroupMode && hasVoted)}
         >
-          <Animated.View style={[styles.choiceWrapper, isMovieBattle && styles.choiceWrapperMovie]}>
-            <ChoiceCard
-              key={`right-${currentBattle.right.itemId}`}
-              choice={currentBattle.right}
-              domain={domain}
-            />
-          </Animated.View>
-        </TouchableOpacity>
+          <ChoiceCard
+            key={`right-${currentBattle.right.itemId}`}
+            choice={currentBattle.right}
+            domain={domain}
+          />
+        </Animated.View>
       </View>
 
       {isGroupMode ? (
@@ -1340,31 +1459,7 @@ const styles = StyleSheet.create({
   },
   splitContainer: {
     flex: 1,
-    flexDirection: 'row',
-  },
-  splitContainerMovie: {
     flexDirection: 'column',
-  },
-  half: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 24,
-    paddingHorizontal: 12,
-    position: 'relative',
-    overflow: 'visible',
-  },
-  movieHalfTop: {
-    backgroundColor: '#F36F6F',
-  },
-  movieHalfBottom: {
-    backgroundColor: '#5A8DEE',
-  },
-  left: {
-    backgroundColor: '#F36F6F',
-  },
-  right: {
-    backgroundColor: '#5A8DEE',
   },
   choiceWrapper: {
     flex: 1,
@@ -1373,9 +1468,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  choiceWrapperMovie: {
-    alignItems: 'stretch',
-    justifyContent: 'flex-start',
+  choiceWrapperVertical: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 12,
+    width: '100%',
+    position: 'relative',
+    overflow: 'visible',
+  },
+  topChoice: {
+    backgroundColor: '#F36F6F',
+  },
+  bottomChoice: {
+    backgroundColor: '#5A8DEE',
+  },
+  choiceDismissed: {
+    opacity: 0,
   },
   choiceWrapperRaised: {
     zIndex: 6,
