@@ -2015,11 +2015,11 @@ const styles = StyleSheet.create({
     backgroundColor: PANEL_BASE,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: 18,
+    paddingVertical: 18,
   },
   cardContainerMovie: {
     alignSelf: 'stretch',
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
   },
   cardHighlight: {
     borderWidth: 2,
