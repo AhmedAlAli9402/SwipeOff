@@ -1836,8 +1836,6 @@ const styles = StyleSheet.create({
   ratingChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(32, 32, 32, 0.9)',
-    borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
