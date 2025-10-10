@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { ResizeMode, Video } from 'expo-av';
 import {
   ActivityIndicator,
   Animated,
@@ -13,6 +14,8 @@ import {
   Vibration,
   View,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
+import type { WebView as WebViewType, WebViewMessageEvent } from 'react-native-webview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -69,6 +72,7 @@ export default function BattleScreen() {
   const sessionId = toSingle(params.sessionId);
   const domainParam = toSingle(params.domain);
   const domain: Domain | undefined = domainParam === 'restaurants' || domainParam === 'movies' ? domainParam : undefined;
+  const isMovieDomain = domain === 'movies';
   const maxTime = clampTimerValue(toSingle(params.timer));
   const initialQuestionTarget = clampQuestionValue(toSingle(params.questionCount));
   const initialBattleParam = toSingle(params.initialBattle);
@@ -104,12 +108,12 @@ export default function BattleScreen() {
   const [hasVoted, setHasVoted] = useState(false);
   const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
   const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
-  const [renderToken, setRenderToken] = useState(0);
 
   const countdownAnim = useRef(new Animated.Value(1)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const roundStartRef = useRef(Date.now());
   const autoPickTriggeredRef = useRef(false);
+  const autoPickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const deadlineRef = useRef<number | null>(null);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -143,12 +147,15 @@ export default function BattleScreen() {
   useEffect(() => {
     if (!currentBattle) return;
     autoPickTriggeredRef.current = false;
+    if (autoPickTimeoutRef.current) {
+      clearTimeout(autoPickTimeoutRef.current);
+      autoPickTimeoutRef.current = null;
+    }
     setHasVoted(false);
     if (!isGroupMode) {
       setCountdown(maxTime);
       roundStartRef.current = Date.now();
     }
-    setRenderToken((prev) => prev + 1);
   }, [currentBattle, maxTime, isGroupMode]);
 
   useEffect(() => {
@@ -165,9 +172,6 @@ export default function BattleScreen() {
 
   useEffect(() => {
     lastWinnerIdRef.current = lastWinnerId;
-    if (lastWinnerId) {
-      setRenderToken((prev) => prev + 1);
-    }
   }, [lastWinnerId]);
 
   useEffect(() => {
@@ -200,7 +204,6 @@ export default function BattleScreen() {
   useEffect(() => {
     if (resolvedWinner) {
       choiceCacheRef.current[resolvedWinner.itemId] = resolvedWinner;
-      setRenderToken((prev) => prev + 1);
     }
   }, [resolvedWinner]);
 
@@ -243,6 +246,10 @@ export default function BattleScreen() {
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
       countdownTimerRef.current = null;
+    }
+    if (autoPickTimeoutRef.current) {
+      clearTimeout(autoPickTimeoutRef.current);
+      autoPickTimeoutRef.current = null;
     }
   }, []);
 
@@ -580,11 +587,12 @@ export default function BattleScreen() {
             setPhase('resolving');
 
             const result = payload.result as BattleResponse | undefined;
-            const winnerSide = payload.winnerChoice === 'right'
+            let winnerSide: 'left' | 'right' | null = payload.winnerChoice === 'right'
               ? 'right'
               : payload.winnerChoice === 'left'
                 ? 'left'
                 : null;
+            const snapshot = currentBattleRef.current ?? lastBattleRef.current;
 
             if (result?.winner) {
               choiceCacheRef.current[result.winner.itemId] = result.winner;
@@ -598,7 +606,6 @@ export default function BattleScreen() {
               stickyWinnerRef.current = { id: stickyWinnerRef.current.id, side: winnerSide };
             }
 
-            const snapshot = currentBattleRef.current;
             const winnerItem = mergeChoiceDetails(
               result?.winner
                 ?? (snapshot
@@ -666,6 +673,23 @@ export default function BattleScreen() {
     }
 
     if (countdown <= 0) {
+      if (isMovieDomain) {
+        if (!autoPickTimeoutRef.current) {
+          const battleKey = `${currentBattle.left.itemId}:${currentBattle.right.itemId}`;
+          autoPickTimeoutRef.current = setTimeout(() => {
+            autoPickTimeoutRef.current = null;
+            if (autoPickTriggeredRef.current) return;
+            const snapshot = currentBattleRef.current;
+            if (!snapshot || `${snapshot.left.itemId}:${snapshot.right.itemId}` !== battleKey) {
+              return;
+            }
+            autoPickTriggeredRef.current = true;
+            const fallback = Math.random() < 0.5 ? snapshot.left : snapshot.right;
+            void submitSelection(fallback, true);
+          }, 1200);
+        }
+        return;
+      }
       if (!autoPickTriggeredRef.current) {
         autoPickTriggeredRef.current = true;
         const fallback = Math.random() < 0.5 ? currentBattle.left : currentBattle.right;
@@ -675,6 +699,10 @@ export default function BattleScreen() {
     }
 
     autoPickTriggeredRef.current = false;
+    if (autoPickTimeoutRef.current) {
+      clearTimeout(autoPickTimeoutRef.current);
+      autoPickTimeoutRef.current = null;
+    }
     countdownAnim.setValue(1.25);
     Animated.spring(countdownAnim, {
       toValue: 1,
@@ -687,7 +715,7 @@ export default function BattleScreen() {
     }, 1000);
 
     return () => clearTimeout(timeout);
-  }, [countdown, countdownAnim, currentBattle, isLoading, submitSelection, isGroupMode]);
+  }, [countdown, countdownAnim, currentBattle, isLoading, submitSelection, isGroupMode, isMovieDomain]);
 
   if (!sessionId || !domain) {
     return (
@@ -709,7 +737,6 @@ export default function BattleScreen() {
           choice={finalChoice}
           domain={domain}
           highlight
-          renderToken={renderToken}
         />
         {battlesPlayed > 0 ? (
           <Text style={styles.progressSummary}>
@@ -734,7 +761,6 @@ export default function BattleScreen() {
           choice={resolvedWinner}
           domain={domain}
           highlight
-          renderToken={renderToken}
         />
         <Text style={styles.waitingHint}>
           {phase === 'completed' ? 'Session wrapping up…' : 'Loading the next matchup…'}
@@ -782,6 +808,8 @@ export default function BattleScreen() {
       </View>
     );
   }
+
+  const isMovieBattle = domain === 'movies';
 
   return (
     <View style={styles.screen}>
@@ -835,9 +863,13 @@ export default function BattleScreen() {
         {isGroupMode ? <Text style={styles.phaseText}>{phaseLabel}</Text> : null}
       </View>
 
-      <View style={styles.splitContainer}>
+      <View style={[styles.splitContainer, isMovieBattle && styles.splitContainerMovie]}>
         <TouchableOpacity
-          style={[styles.half, styles.left, (isGroupMode && hasVoted) ? styles.choiceDisabled : null]}
+          style={[
+            styles.half,
+            isMovieBattle ? styles.movieHalfTop : styles.left,
+            (isGroupMode && hasVoted) ? styles.choiceDisabled : null,
+          ]}
           activeOpacity={0.9}
           onPress={() => {
             if (!isLoading) {
@@ -846,18 +878,21 @@ export default function BattleScreen() {
           }}
           disabled={isLoading || (isGroupMode && hasVoted)}
         >
-          <Animated.View style={styles.choiceWrapper}>
+          <Animated.View style={[styles.choiceWrapper, isMovieBattle && styles.choiceWrapperMovie]}>
             <ChoiceCard
-              key={`${currentBattle.left.itemId}-${currentBattle.right.itemId}`}
+              key={`left-${currentBattle.left.itemId}`}
               choice={currentBattle.left}
               domain={domain}
-              renderToken={renderToken}
             />
           </Animated.View>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.half, styles.right, (isGroupMode && hasVoted) ? styles.choiceDisabled : null]}
+          style={[
+            styles.half,
+            isMovieBattle ? styles.movieHalfBottom : styles.right,
+            (isGroupMode && hasVoted) ? styles.choiceDisabled : null,
+          ]}
           activeOpacity={0.9}
           onPress={() => {
             if (!isLoading) {
@@ -866,12 +901,11 @@ export default function BattleScreen() {
           }}
           disabled={isLoading || (isGroupMode && hasVoted)}
         >
-          <Animated.View style={styles.choiceWrapper}>
+          <Animated.View style={[styles.choiceWrapper, isMovieBattle && styles.choiceWrapperMovie]}>
             <ChoiceCard
-              key={`${currentBattle.right.itemId}-${currentBattle.left.itemId}`}
+              key={`right-${currentBattle.right.itemId}`}
               choice={currentBattle.right}
               domain={domain}
-              renderToken={renderToken}
             />
           </Animated.View>
         </TouchableOpacity>
@@ -898,28 +932,300 @@ export default function BattleScreen() {
 
 type ChoiceCardProps = {
   choice: ChoiceItem;
-  domain: Domain;
+  domain?: Domain;
   highlight?: boolean;
-  renderToken: number;
 };
 
-function ChoiceCard({ choice, domain, highlight, renderToken }: ChoiceCardProps) {
+type CardContentProps = {
+  choice: ChoiceItem;
+  details: string[];
+  highlight?: boolean;
+};
+
+type TrailerSource =
+  | { type: 'web'; uri: string; provider?: 'youtube' | 'generic' }
+  | { type: 'video'; uri: string };
+
+function ChoiceCard({ choice, domain, highlight }: ChoiceCardProps) {
   const details = useMemo(() => describeChoice(choice), [choice]);
-  const mediaPrimary = useMemo(() => {
-    if (!choice.mediaPrimary) return null;
-    if (/^https?:/i.test(choice.mediaPrimary)) {
-      return choice.mediaPrimary;
+  const effectiveDomain: Domain = (domain ?? choice.domain) as Domain;
+
+  if (effectiveDomain === 'movies') {
+    return (
+      <View style={[
+        styles.cardContainer,
+        styles.cardContainerMovie,
+        highlight && styles.cardHighlight,
+      ]}
+      >
+        <MovieCardContent
+          choice={choice}
+          details={details}
+          highlight={highlight}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.cardContainer, highlight && styles.cardHighlight]}>
+      <RestaurantCardContent
+        choice={choice}
+        details={details}
+      />
+    </View>
+  );
+}
+
+function resolveMediaUrl(value?: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  if (/^https?:/i.test(value)) {
+    return value;
+  }
+  if (value.startsWith('/')) {
+    return `${API_BASE_URL}${value}`;
+  }
+  return `${API_BASE_URL}/${value}`;
+}
+
+function toYouTubeEmbed(url: string): { uri: string; provider: 'youtube' } | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+    let videoId: string | null = null;
+
+    if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      if (parsed.pathname === '/watch') {
+        videoId = parsed.searchParams.get('v');
+      } else {
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        if (parts.length >= 2 && (parts[0] === 'embed' || parts[0] === 'shorts')) {
+          videoId = parts[1];
+        } else if (parts.length >= 1) {
+          videoId = parts[parts.length - 1];
+        }
+      }
+    } else if (host === 'youtu.be') {
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length > 0) {
+        videoId = parts[0];
+      }
     }
-    if (choice.mediaPrimary.startsWith('/')) {
-      return `${API_BASE_URL}${choice.mediaPrimary}`;
+
+    if (!videoId) {
+      return null;
     }
-    return `${API_BASE_URL}/${choice.mediaPrimary}`;
-  }, [choice.mediaPrimary]);
+
+    return { uri: `https://www.youtube.com/embed/${videoId}`, provider: 'youtube' };
+  } catch {
+    return null;
+  }
+}
+
+function resolveTrailerSource(value?: string | null): TrailerSource | null {
+  if (!value) {
+    return null;
+  }
+
+  const youtubeEmbed = toYouTubeEmbed(value);
+  if (youtubeEmbed) {
+    return { type: 'web', uri: youtubeEmbed.uri, provider: youtubeEmbed.provider };
+  }
+
+  const resolved = resolveMediaUrl(value);
+  if (!resolved) {
+    return null;
+  }
+
+  if (/\.(mp4|mov|m4v|webm|ogg)$/i.test(resolved)) {
+    return { type: 'video', uri: resolved };
+  }
+
+  return { type: 'web', uri: resolved, provider: 'generic' };
+}
+
+function MovieCardContent({ choice, details, highlight }: CardContentProps) {
+  const posterUri = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
+  const trailerSource = useMemo(() => resolveTrailerSource(choice.mediaTrailer), [choice.mediaTrailer]);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const [trailerFailed, setTrailerFailed] = useState(false);
+  const [webViewReady, setWebViewReady] = useState(false);
+  const webViewRef = useRef<WebViewType | null>(null);
+
+  const trailerUri = useMemo(() => {
+    if (!trailerSource) {
+      return null;
+    }
+    if (trailerSource.type === 'web') {
+      try {
+        const parsed = new URL(trailerSource.uri);
+        parsed.searchParams.set('autoplay', '1');
+        parsed.searchParams.set('playsinline', '1');
+        parsed.searchParams.set('rel', '0');
+        parsed.searchParams.set('mute', '1');
+        parsed.searchParams.set('enablejsapi', '1');
+        return parsed.toString();
+      } catch {
+        const separator = trailerSource.uri.includes('?') ? '&' : '?';
+        return `${trailerSource.uri}${separator}autoplay=1&playsinline=1&rel=0&mute=1&enablejsapi=1`;
+      }
+    }
+    return trailerSource.uri;
+  }, [trailerSource]);
+
+  const posterKey = useMemo(() => (
+    posterUri ? `${choice.itemId}:poster:${posterUri}` : `${choice.itemId}:poster:fallback`
+  ), [choice.itemId, posterUri]);
+
+  const trailerKey = useMemo(() => (
+    trailerUri ? `${choice.itemId}:trailer:${trailerUri}` : `${choice.itemId}:trailer:none`
+  ), [choice.itemId, trailerUri]);
+
+  const webBridgeScript = useMemo(() => `
+    (function() {
+      var applyCommand = function(cmd) {
+        var video = document.querySelector('video');
+        if (!video) { return; }
+        if (cmd === 'unmute') {
+          try { video.muted = false; } catch (err) {}
+          var play = video.play && video.play();
+          if (play && typeof play.catch === 'function') { play.catch(function() {}); }
+        } else if (cmd === 'mute') {
+          try { video.muted = true; } catch (err) {}
+        }
+      };
+      var handleMessage = function(event) {
+        var data = event && event.data;
+        if (typeof data !== 'string') { return; }
+        applyCommand(data);
+      };
+      document.addEventListener('message', handleMessage, false);
+      window.addEventListener('message', handleMessage, false);
+      setTimeout(function() {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage('bridge-ready');
+        }
+      }, 200);
+    })();
+    true;
+  `, []);
+
+  useEffect(() => {
+    setWebViewReady(false);
+  }, [trailerKey]);
+
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [posterKey]);
+
+  useEffect(() => {
+    setTrailerFailed(false);
+  }, [trailerKey]);
+
+  useEffect(() => {
+    if (trailerSource?.type !== 'web') {
+      return;
+    }
+    if (!webViewReady) {
+      return;
+    }
+    const command = highlight ? 'unmute' : 'mute';
+    const timeout = setTimeout(() => {
+      webViewRef.current?.postMessage(command);
+    }, 100);
+    return () => clearTimeout(timeout);
+  }, [highlight, trailerSource, webViewReady]);
+
+  const handleWebViewMessage = useCallback((event: WebViewMessageEvent) => {
+    const data = event.nativeEvent.data;
+    if (typeof data !== 'string') {
+      return;
+    }
+    if (data === 'bridge-ready') {
+      setWebViewReady(true);
+    }
+  }, []);
+
+  const showPosterFallback = !posterUri || posterFailed;
+  const showTrailerFallback = !trailerSource || trailerFailed;
+
+  return (
+    <View style={styles.movieCardSurface}>
+      <View style={styles.movieTrailerContainer}>
+        {showTrailerFallback ? (
+          <View style={styles.movieTrailerFallback}>
+            <Text style={styles.movieTrailerFallbackText}>Trailer unavailable</Text>
+          </View>
+        ) : trailerSource?.type === 'web' && trailerUri ? (
+          <WebView
+            key={trailerKey}
+            ref={webViewRef}
+            source={{ uri: trailerUri }}
+            style={styles.movieTrailerWeb}
+            injectedJavaScript={webBridgeScript}
+            allowsFullscreenVideo
+            allowsInlineMediaPlayback
+            mediaPlaybackRequiresUserAction={false}
+            onMessage={handleWebViewMessage}
+            onLoadEnd={() => setWebViewReady(true)}
+            onError={() => setTrailerFailed(true)}
+          />
+        ) : trailerSource?.type === 'video' ? (
+          <Video
+            key={trailerKey}
+            style={styles.movieTrailerVideo}
+            source={{ uri: trailerSource.uri }}
+            useNativeControls
+            resizeMode={ResizeMode.COVER}
+            shouldPlay
+            isLooping
+            isMuted={!highlight}
+            onError={() => setTrailerFailed(true)}
+          />
+        ) : null}
+      </View>
+      <View style={styles.movieInfoSection}>
+        <View style={styles.moviePosterWrapper}>
+          {showPosterFallback ? (
+            <View style={styles.moviePosterFallback}>
+              <Text style={styles.moviePosterFallbackText} numberOfLines={3}>{choice.title}</Text>
+            </View>
+          ) : (
+            <Image
+              key={posterKey}
+              source={{ uri: posterUri }}
+              style={styles.moviePosterImage}
+              contentFit="cover"
+              recyclingKey={posterKey}
+              cachePolicy="none"
+              transition={0}
+              onError={() => setPosterFailed(true)}
+            />
+          )}
+        </View>
+        <View style={styles.movieInfoContent}>
+          <Text style={styles.movieInfoTitle} numberOfLines={2}>{choice.title}</Text>
+          {details.length > 0 ? details.map((line) => (
+            <Text key={line} style={styles.movieDetailText} numberOfLines={1}>{line}</Text>
+          )) : null}
+          {choice.mediaTrailer && !showTrailerFallback ? (
+            <Text style={styles.movieTrailerHint}>🎬 Trailer ready</Text>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function RestaurantCardContent({ choice, details }: CardContentProps) {
+  const mediaPrimary = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
   const [imageFailed, setImageFailed] = useState(false);
 
   const imageKey = useMemo(() => (
-    mediaPrimary ? `${choice.itemId}:${mediaPrimary}:${renderToken}` : `${choice.itemId}:fallback:${renderToken}`
-  ), [choice.itemId, mediaPrimary, renderToken]);
+    mediaPrimary ? `${choice.itemId}:${mediaPrimary}` : `${choice.itemId}:fallback`
+  ), [choice.itemId, mediaPrimary]);
 
   useEffect(() => {
     setImageFailed(false);
@@ -927,49 +1233,43 @@ function ChoiceCard({ choice, domain, highlight, renderToken }: ChoiceCardProps)
 
   const showFallback = !mediaPrimary || imageFailed;
 
+  if (showFallback) {
+    return (
+      <View style={styles.cardFallbackSurface}>
+        <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+        {details.map((line) => (
+          <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+        ))}
+      </View>
+    );
+  }
+
   return (
-    <View style={[styles.cardContainer, highlight && styles.cardHighlight]}>
-      {showFallback ? (
-        <View style={styles.cardFallbackSurface}>
-          <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
-          {details.map((line) => (
-            <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
-          ))}
-          {domain === 'movies' && choice.mediaTrailer ? (
-            <Text style={[styles.cardFooter, styles.cardFallbackDetail]}>🎬 Trailer ready</Text>
-          ) : null}
-        </View>
-      ) : (
-        <>
-          <View style={styles.cardImageWrapper}>
-            <Image
-              key={imageKey}
-              source={{ uri: mediaPrimary }}
-              style={styles.cardImage}
-              contentFit="contain"
-              cachePolicy="none"
-              recyclingKey={imageKey}
-              transition={0}
-              priority="high"
-              onError={() => setImageFailed(true)}
-            />
+    <>
+      <View style={styles.cardImageWrapper}>
+        <Image
+          key={imageKey}
+          source={{ uri: mediaPrimary }}
+          style={styles.cardImage}
+          contentFit="contain"
+          cachePolicy="none"
+          recyclingKey={imageKey}
+          transition={0}
+          priority="high"
+          onError={() => setImageFailed(true)}
+        />
+      </View>
+      <View style={styles.cardMeta}>
+        <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
+        {details.length > 0 ? (
+          <View style={styles.cardDetailGroup}>
+            {details.map((line) => (
+              <Text key={line} style={styles.cardDetail} numberOfLines={1}>{line}</Text>
+            ))}
           </View>
-          <View style={styles.cardMeta}>
-            <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
-            {details.length > 0 ? (
-              <View style={styles.cardDetailGroup}>
-                {details.map((line) => (
-                  <Text key={line} style={styles.cardDetail} numberOfLines={1}>{line}</Text>
-                ))}
-              </View>
-            ) : null}
-            {domain === 'movies' && choice.mediaTrailer ? (
-              <Text style={styles.cardFooter}>🎬 Trailer ready</Text>
-            ) : null}
-          </View>
-        </>
-      )}
-    </View>
+        ) : null}
+      </View>
+    </>
   );
 }
 
@@ -1042,6 +1342,9 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
   },
+  splitContainerMovie: {
+    flexDirection: 'column',
+  },
   half: {
     flex: 1,
     justifyContent: 'center',
@@ -1050,6 +1353,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     position: 'relative',
     overflow: 'visible',
+  },
+  movieHalfTop: {
+    backgroundColor: '#F36F6F',
+  },
+  movieHalfBottom: {
+    backgroundColor: '#5A8DEE',
   },
   left: {
     backgroundColor: '#F36F6F',
@@ -1063,6 +1372,10 @@ const styles = StyleSheet.create({
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  choiceWrapperMovie: {
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
   },
   choiceWrapperRaised: {
     zIndex: 6,
@@ -1119,6 +1432,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  cardContainerMovie: {
+    alignSelf: 'stretch',
+    justifyContent: 'flex-start',
   },
   cardHighlight: {
     borderWidth: 2,
@@ -1187,6 +1504,94 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
     marginTop: 4,
+  },
+  movieCardSurface: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'stretch',
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(10,10,10,0.85)',
+  },
+  movieTrailerContainer: {
+    flex: 5,
+    width: '100%',
+    backgroundColor: '#000',
+    minHeight: 0,
+  },
+  movieTrailerWeb: {
+    flex: 1,
+  },
+  movieTrailerVideo: {
+    flex: 1,
+  },
+  movieTrailerFallback: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#111',
+  },
+  movieTrailerFallbackText: {
+    fontSize: 14,
+    color: '#CCC',
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  movieInfoSection: {
+    flexDirection: 'row',
+    flex: 3,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'stretch',
+  },
+  moviePosterWrapper: {
+    width: 120,
+    height: 180,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#1f1f1f',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  moviePosterImage: {
+    width: '100%',
+    height: '100%',
+  },
+  moviePosterFallback: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  moviePosterFallbackText: {
+    fontSize: 14,
+    color: '#DDD',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+  },
+  movieInfoContent: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  movieInfoTitle: {
+    fontSize: 22,
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'left',
+  },
+  movieDetailText: {
+    fontSize: 14,
+    color: '#EEE',
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 6,
+    textAlign: 'left',
+  },
+  movieTrailerHint: {
+    marginTop: 10,
+    fontSize: 14,
+    color: '#FFF',
+    fontFamily: 'FredokaOne_400Regular',
   },
   groupActions: {
     marginTop: 12,
@@ -1266,12 +1671,6 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
     color: '#222',
-  },
-  cardFooter: {
-    marginTop: 10,
-    fontSize: 14,
-    color: '#FFF',
-    fontFamily: 'FredokaOne_400Regular',
   },
   loadingOverlay: {
     position: 'absolute',
