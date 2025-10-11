@@ -268,7 +268,6 @@ func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
 		var ord int
 		_ = rows.Scan(&rid, &url, &prim, &ord)
 		out = append(out, map[string]any{"id": rid, "url": url, "isPrimary": prim, "order": ord})
-		println(rid, url, prim, ord)
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }
