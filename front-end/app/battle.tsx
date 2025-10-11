@@ -1001,6 +1001,12 @@ export default function BattleScreen() {
         </Animated.View>
       </View>
 
+      {isGroupMode && hasVoted ? (
+        <View style={styles.waitingForTeamOverlay} pointerEvents="none">
+          <Text style={styles.waitingForTeamText}>Choice locked in. Waiting for teammates…</Text>
+        </View>
+      ) : null}
+
       {error && <Text style={styles.errorText}>{error}</Text>}
 
       {isLoading && (
@@ -2817,6 +2823,20 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
     color: 'rgba(255,255,255,0.85)',
+  },
+  waitingForTeamOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(10, 10, 10, 0.55)',
+  },
+  waitingForTeamText: {
+    fontSize: 16,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 0.8,
+    textAlign: 'center',
+    paddingHorizontal: 24,
   },
   loadingOverlay: {
     position: 'absolute',
