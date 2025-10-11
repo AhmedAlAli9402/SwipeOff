@@ -26,6 +26,14 @@ const DEFAULT_TIMER = 10;
 const MIN_QUESTIONS = 5;
 const MAX_QUESTIONS = 25;
 const DEFAULT_QUESTIONS = 10;
+const PRIMARY_ACCENT = '#FF6B35';
+const SECONDARY_ACCENT = '#FF6B35';
+const SCREEN_BACKGROUND = '#0A0A0A';
+const PANEL_BASE = '#121212';
+const PANEL_BORDER = '#2A2A2A';
+const TEXT_PRIMARY = '#FFFFFF';
+const TEXT_MUTED = 'rgba(255, 255, 255, 0.75)';
+const TEXT_SUBTLE = 'rgba(255, 255, 255, 0.55)';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -114,7 +122,6 @@ export default function HomeScreen() {
           domain: joined.domain,
           timer: String(joined.timerSeconds ?? DEFAULT_TIMER),
           initialBattle: joined.currentBattle ? JSON.stringify(joined.currentBattle) : undefined,
-          inviteUrl: `https://app/s/${trimmedCode}`,
           isGroup: 'true',
           isHost: 'false',
           questionCount: joined.maxBattles ? String(joined.maxBattles) : undefined,
@@ -142,7 +149,7 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.container}>
-          <Text style={styles.title}>Left or Right</Text>
+          <Text style={styles.title}>IDK</Text>
           <Text style={styles.subtitle}>
             Choose a category, set the timer, and decide how many matchups you want to blaze through.
           </Text>
@@ -152,8 +159,9 @@ export default function HomeScreen() {
               <Switch
                 value={domain === 'movies'}
                 onValueChange={(value) => setDomain(value ? 'movies' : 'restaurants')}
-                trackColor={{ false: '#F5B7B1', true: '#A9CCE3' }}
-                thumbColor={domain === 'movies' ? '#1F3A93' : '#922B21'}
+                trackColor={{ false: '#3A3A3A', true: PRIMARY_ACCENT }}
+                thumbColor={domain === 'movies' ? SECONDARY_ACCENT : PRIMARY_ACCENT}
+                ios_backgroundColor="#3A3A3A"
               />
               <Text style={[styles.toggleLabel, domain === 'movies' && styles.toggleLabelActive]}>Movies</Text>
             </View>
@@ -165,8 +173,9 @@ export default function HomeScreen() {
               <Switch
                 value={groupMode}
                 onValueChange={setGroupMode}
-                trackColor={{ false: '#FDEDEC', true: '#D6EAF8' }}
-                thumbColor={groupMode ? '#21618C' : '#922B21'}
+                trackColor={{ false: '#3A3A3A', true: PRIMARY_ACCENT }}
+                thumbColor={groupMode ? SECONDARY_ACCENT : PRIMARY_ACCENT}
+                ios_backgroundColor="#3A3A3A"
               />
               <Text style={[styles.toggleLabel, groupMode && styles.toggleLabelActive]}>Group</Text>
             </View>
@@ -182,9 +191,9 @@ export default function HomeScreen() {
               max={MAX_TIMER}
               step={1}
               value={timer}
-              minimumTrackTintColor="#8B0000"
-              maximumTrackTintColor="#DDD"
-              thumbColor="#8B0000"
+              minimumTrackTintColor={PRIMARY_ACCENT}
+              maximumTrackTintColor="rgba(255,255,255,0.16)"
+              thumbColor={PRIMARY_ACCENT}
               onChange={(value) => setTimer(value)}
             />
             <View style={styles.sliderLabels}>
@@ -204,9 +213,9 @@ export default function HomeScreen() {
               max={MAX_QUESTIONS}
               step={1}
               value={questionCount}
-              minimumTrackTintColor="#00008B"
-              maximumTrackTintColor="#DDD"
-              thumbColor="#00008B"
+              minimumTrackTintColor={SECONDARY_ACCENT}
+              maximumTrackTintColor="rgba(255,255,255,0.16)"
+              thumbColor={SECONDARY_ACCENT}
               onChange={(value) => setQuestionCount(value)}
             />
             <View style={styles.sliderLabels}>
@@ -224,7 +233,7 @@ export default function HomeScreen() {
             onPress={handleStart}
           >
             {isStarting ? (
-              <ActivityIndicator color="#FFF" />
+              <ActivityIndicator color={SCREEN_BACKGROUND} />
             ) : (
               <Text style={styles.startButtonText}>Start</Text>
             )}
@@ -282,7 +291,6 @@ export default function HomeScreen() {
                 timer: String(clampTimer(timer)),
                 questionCount: joined.maxBattles ? String(joined.maxBattles) : String(questionCount),
                 initialBattle: joined.currentBattle ? JSON.stringify(joined.currentBattle) : JSON.stringify(inviteDetails.nextBattle),
-                inviteUrl: inviteDetails.inviteUrl,
                 isGroup: 'true',
                 isHost: 'true',
               },
@@ -327,7 +335,7 @@ function clampTimer(value: number): number {
 const styles = StyleSheet.create({
   outer: {
     flex: 1,
-    backgroundColor: '#FCEEE9',
+    backgroundColor: SCREEN_BACKGROUND,
   },
   scroll: {
     flex: 1,
@@ -336,7 +344,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 24,
     paddingTop: 80,
-    paddingBottom: 40,
+    paddingBottom: 120,
   },
   container: {
     flexGrow: 1,
@@ -345,12 +353,12 @@ const styles = StyleSheet.create({
     fontSize: 36,
     fontWeight: 'bold',
     fontFamily: 'FredokaOne_400Regular',
-    color: '#333',
+    color: TEXT_PRIMARY,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 16,
-    color: '#555',
+    color: TEXT_MUTED,
     textAlign: 'center',
     marginTop: 12,
     marginBottom: 34,
@@ -362,32 +370,32 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontFamily: 'FredokaOne_400Regular',
-    color: '#333',
+    color: TEXT_PRIMARY,
     marginBottom: 12,
   },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFF',
+    backgroundColor: PANEL_BASE,
     borderRadius: 16,
     paddingHorizontal: 18,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: '#E5E5E5',
+    borderColor: PANEL_BORDER,
   },
   toggleLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 16,
-    color: '#777',
+    color: TEXT_SUBTLE,
   },
   toggleLabelActive: {
-    color: '#111',
+    color: TEXT_PRIMARY,
   },
   toggleHint: {
     marginTop: 10,
     fontSize: 14,
-    color: '#666',
+    color: TEXT_MUTED,
     fontFamily: 'FredokaOne_400Regular',
   },
   sliderHeader: {
@@ -399,12 +407,12 @@ const styles = StyleSheet.create({
   sliderValue: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 24,
-    color: '#222',
+    color: TEXT_PRIMARY,
   },
   sliderCaption: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: '#555',
+    color: TEXT_SUBTLE,
   },
   sliderLabels: {
     flexDirection: 'row',
@@ -414,17 +422,17 @@ const styles = StyleSheet.create({
   sliderLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 12,
-    color: '#666',
+    color: TEXT_SUBTLE,
   },
   errorText: {
-    color: '#B00020',
+    color: '#FF8A80',
     fontSize: 14,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
     marginBottom: 12,
   },
   startButton: {
-    backgroundColor: '#8B0000',
+    backgroundColor: PRIMARY_ACCENT,
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: 'center',
@@ -444,43 +452,48 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#8B0000',
+    borderColor: PRIMARY_ACCENT,
     alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   joinExistingButtonText: {
-    color: '#8B0000',
+    color: PRIMARY_ACCENT,
     fontSize: 16,
     fontFamily: 'FredokaOne_400Regular',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'center',
     padding: 24,
   },
   modalCard: {
-    backgroundColor: '#FFF',
+    backgroundColor: PANEL_BASE,
     borderRadius: 20,
-    padding: 24,
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+    minHeight: 390,
+    borderWidth: 1,
+    borderColor: PANEL_BORDER,
   },
   modalTitle: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 22,
-    color: '#222',
+    color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: 12,
   },
   modalSubtitle: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: '#555',
+    color: TEXT_MUTED,
     textAlign: 'center',
     marginBottom: 20,
   },
   inviteLink: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: '#1F3A93',
+    color: SECONDARY_ACCENT,
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -492,16 +505,19 @@ const styles = StyleSheet.create({
     width: 200,
     height: 200,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: PANEL_BORDER,
   },
   modalInput: {
     borderWidth: 1,
-    borderColor: '#DDD',
+    borderColor: PANEL_BORDER,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 16,
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 16,
-    color: '#333',
+    color: TEXT_PRIMARY,
+    backgroundColor: 'rgba(255,255,255,0.05)',
     marginBottom: 16,
   },
   modalButtons: {
@@ -516,25 +532,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalButtonPrimary: {
-    backgroundColor: '#8B0000',
+    backgroundColor: PRIMARY_ACCENT,
     marginLeft: 12,
   },
   modalButtonSecondary: {
-    backgroundColor: '#F0F0F0',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: PANEL_BORDER,
   },
   modalButtonText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 15,
-    color: '#FFF',
+    color: TEXT_PRIMARY,
   },
   modalButtonTextSecondary: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 15,
-    color: '#333',
+    color: TEXT_MUTED,
   },
   inviteCodeBadge: {
     alignSelf: 'center',
-    backgroundColor: '#FDEDEC',
+    backgroundColor: 'rgba(255, 107, 53, 0.18)',
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
@@ -543,7 +561,7 @@ const styles = StyleSheet.create({
   inviteCodeText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 15,
-    color: '#8B0000',
+    color: PRIMARY_ACCENT,
   },
 });
 
@@ -595,7 +613,7 @@ function InviteModal({
             value={hostName}
             onChangeText={setHostName}
             placeholder="Your display name"
-            placeholderTextColor="#888"
+            placeholderTextColor="rgba(255,255,255,0.45)"
             style={styles.modalInput}
           />
           <View style={styles.modalButtons}>
@@ -612,7 +630,7 @@ function InviteModal({
             </TouchableOpacity>
             <TouchableOpacity style={[styles.modalButton, styles.modalButtonPrimary]} onPress={onEnterRoom} disabled={joiningRoom}>
               {joiningRoom ? (
-                <ActivityIndicator color="#FFF" />
+                <ActivityIndicator color={TEXT_PRIMARY} />
               ) : (
                 <Text style={styles.modalButtonText}>Enter room</Text>
               )}
@@ -659,20 +677,20 @@ function JoinModal({
             autoCorrect={false}
             autoCapitalize="none"
             placeholder="Invite code"
-            placeholderTextColor="#888"
+            placeholderTextColor="rgba(255,255,255,0.45)"
             style={styles.modalInput}
           />
           <TextInput
             value={joinName}
             onChangeText={onChangeName}
             placeholder="Your display name"
-            placeholderTextColor="#888"
+            placeholderTextColor="rgba(255,255,255,0.45)"
             style={styles.modalInput}
           />
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
           <TouchableOpacity style={[styles.modalButton, styles.modalButtonPrimary]} onPress={onJoin} disabled={isJoining}>
             {isJoining ? (
-              <ActivityIndicator color="#FFF" />
+              <ActivityIndicator color={TEXT_PRIMARY} />
             ) : (
               <Text style={styles.modalButtonText}>Join</Text>
             )}
