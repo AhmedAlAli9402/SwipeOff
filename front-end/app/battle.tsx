@@ -6,10 +6,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
-  FlatList,
-  Share,
   StyleSheet,
-  Linking,
   Text,
   TouchableOpacity,
   Vibration,
@@ -31,6 +28,7 @@ import {
   SessionMember,
   buildWsUrl,
   finishBattle,
+  getRestaurantImages,
 } from '@/lib/api';
 
 const FALLBACK_TIMER = 10;
@@ -46,6 +44,8 @@ const PANEL_ALT = '#121212';
 const BORDER_COLOR = '#2A2A2A';
 const SURFACE_GLOW = 'rgba(255, 107, 53, 0.6)';
 
+const RESTAURANT_GALLERY_CACHE: Record<string, string[]> = {};
+
 type BattleParams = {
   sessionId?: string | string[];
   domain?: string | string[];
@@ -53,7 +53,6 @@ type BattleParams = {
   initialBattle?: string | string[];
   questionCount?: string | string[];
   memberId?: string | string[];
-  inviteUrl?: string | string[];
   isGroup?: string | string[];
   isHost?: string | string[];
 };
@@ -89,7 +88,6 @@ export default function BattleScreen() {
   const initialQuestionTarget = clampQuestionValue(toSingle(params.questionCount));
   const initialBattleParam = toSingle(params.initialBattle);
   const memberId = toSingle(params.memberId);
-  const inviteUrl = toSingle(params.inviteUrl);
   const isGroupParam = toSingle(params.isGroup);
   const isGroupMode = Boolean(memberId || (isGroupParam && isGroupParam !== 'false'));
   const isHostParam = toSingle(params.isHost);
@@ -114,14 +112,13 @@ export default function BattleScreen() {
   const [lastWinnerId, setLastWinnerId] = useState<string | null>(null);
   const [questionLimit, setQuestionLimit] = useState<number | null>(initialQuestionTarget);
   const [battlesPlayed, setBattlesPlayed] = useState(0);
-  const [members, setMembers] = useState<SessionMember[]>([]);
+  const [, setMembers] = useState<SessionMember[]>([]);
   const [tally, setTally] = useState({ leftVotes: 0, rightVotes: 0, total: 0 });
   const [phase, setPhase] = useState('idle');
   const [hasVoted, setHasVoted] = useState(false);
   const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
   const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
   const [dismissedCard, setDismissedCard] = useState<'top' | 'bottom' | null>(null);
-
   const SWIPE_THRESHOLD = 80;
 
   const countdownAnim = useRef(new Animated.Value(1)).current;
@@ -481,22 +478,18 @@ export default function BattleScreen() {
 
   const panHandlers = panResponder ? panResponder.panHandlers : undefined;
 
-  const handleOpenInvite = useCallback(() => {
-    if (!inviteUrl) return;
-    Linking.openURL(inviteUrl).catch(() => {
-      setError('Unable to open invite link.');
-    });
-  }, [inviteUrl]);
-
-  const handleShareInvite = useCallback(async () => {
-    if (!inviteUrl) return;
-    try {
-      await Share.share({ message: inviteUrl });
-    } catch (error) {
-      console.warn('share invite error', error);
-      setError('Sharing failed.');
+  const renderGroupScoreboard = useCallback(() => {
+    if (!isGroupMode || tally.total === 0) {
+      return null;
     }
-  }, [inviteUrl]);
+    return (
+      <View style={styles.tallyRow}>
+        <Text style={styles.tallyText}>Left votes: {tally.leftVotes}</Text>
+        <Text style={styles.tallyText}>Right votes: {tally.rightVotes}</Text>
+        <Text style={styles.tallyText}>Total: {tally.total}</Text>
+      </View>
+    );
+  }, [isGroupMode, tally.leftVotes, tally.rightVotes, tally.total]);
 
   const applyIncomingLimit = useCallback((value: unknown) => {
     if (typeof value === 'number') {
@@ -515,12 +508,6 @@ export default function BattleScreen() {
     setWaitingForHost(shouldWait);
     return shouldWait;
   }, [isGroupMode, memberId, isHostMember, hasBattleBegun]);
-
-  const renderMember = useCallback(({ item }: { item: SessionMember }) => (
-    <View key={item.id} style={styles.memberChip}>
-      <Text style={styles.memberChipText}>{item.displayName}</Text>
-    </View>
-  ), []);
 
   const phaseLabel = useMemo(() => {
     switch (phase) {
@@ -860,6 +847,7 @@ export default function BattleScreen() {
           highlight
           layout="result"
         />
+        {renderGroupScoreboard()}
         {battlesPlayed > 0 ? (
           <Text style={styles.progressSummary}>
             {questionLimit
@@ -885,6 +873,7 @@ export default function BattleScreen() {
           highlight
           layout="result"
         />
+        {renderGroupScoreboard()}
         <Text style={styles.waitingHint}>
           {phase === 'completed' ? 'Session wrapping up…' : 'Loading the next matchup…'}
         </Text>
@@ -943,45 +932,12 @@ export default function BattleScreen() {
       >
         <Text style={styles.countdownText}>{Math.max(countdown, 0)}</Text>
       </Animated.View>
-      {isGroupMode ? (
-        <View style={styles.groupActions}>
-          <View style={styles.groupInviteRow}>
-            <TouchableOpacity
-              style={[styles.inviteControl, styles.inviteControlSecondary]}
-              onPress={handleOpenInvite}
-              disabled={!inviteUrl}
-            >
-              <Text style={styles.inviteControlTextSecondary}>Open link</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.inviteControl, styles.inviteControlPrimary]}
-              onPress={handleShareInvite}
-              disabled={!inviteUrl}
-            >
-              <Text style={styles.inviteControlText}>Share</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.membersSection}>
-            <Text style={styles.membersTitle}>Players</Text>
-            <FlatList
-              horizontal
-              data={members}
-              keyExtractor={(item, index) => item.id ?? `${item.displayName}-${index}`}
-              renderItem={renderMember}
-              contentContainerStyle={styles.memberList}
-              showsHorizontalScrollIndicator={false}
-              ListEmptyComponent={<Text style={styles.memberEmpty}>Waiting for friends…</Text>}
-            />
-          </View>
-        </View>
-      ) : null}
       <View style={styles.progressRow}>
         <Text style={styles.progressText}>
           {questionLimit
             ? `${Math.min(battlesPlayed + 1, questionLimit)} / ${questionLimit}`
             : `Battle ${battlesPlayed + 1}`}
         </Text>
-        {isGroupMode ? <Text style={styles.phaseText}>{phaseLabel}</Text> : null}
       </View>
 
       <View
@@ -1045,14 +1001,6 @@ export default function BattleScreen() {
         </Animated.View>
       </View>
 
-      {isGroupMode ? (
-        <View style={styles.tallyRow}>
-          <Text style={styles.tallyText}>Left votes: {tally.leftVotes}</Text>
-          <Text style={styles.tallyText}>Right votes: {tally.rightVotes}</Text>
-          <Text style={styles.tallyText}>Total: {tally.total}</Text>
-        </View>
-      ) : null}
-
       {error && <Text style={styles.errorText}>{error}</Text>}
 
       {isLoading && (
@@ -1094,7 +1042,7 @@ type DishPreview = {
 };
 
 type TrailerSource =
-  | { type: 'web'; uri: string; provider?: 'youtube' | 'generic' }
+  | { type: 'web'; uri: string; provider?: 'youtube' | 'generic'; videoId?: string }
   | { type: 'video'; uri: string };
 
 function ChoiceCard({ choice, domain, highlight, layout = 'result' }: ChoiceCardProps) {
@@ -1148,6 +1096,7 @@ function ChoiceCard({ choice, domain, highlight, layout = 'result' }: ChoiceCard
   );
 }
 
+
 function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
   const isTop = layout === 'battleTop';
   const attrs = useMemo<Record<string, unknown>>(
@@ -1162,15 +1111,46 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
 
   const price = typeof attrs['price'] === 'string' ? attrs['price'] : null;
   const ratingAttr = typeof attrs['rating'] === 'number' ? attrs['rating'] : null;
-  const distanceAttr = typeof attrs['distance'] === 'string' && attrs['distance'].length > 0
-    ? attrs['distance']
-    : null;
   const ratingColor = isTop ? SECONDARY_ACCENT : PRIMARY_ACCENT;
   const cuisineDisplay = cuisines.length > 0
     ? cuisines.join(' · ')
     : 'Chef\'s choice'; // TODO replace fallback cuisine label with API data
   const displayRating = ratingAttr ? ratingAttr.toFixed(1) : '4.8'; // TODO replace fallback rating once API exposes it
-  const displayDistance = distanceAttr ?? '0.5 km'; // TODO replace fallback distance once API exposes it
+  const displayPrice = price ?? '$$';
+  const heroImage = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
+  const [galleryUris, setGalleryUris] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!choice.itemId) {
+      setGalleryUris([]);
+      return;
+    }
+    const cached = RESTAURANT_GALLERY_CACHE[choice.itemId];
+    if (cached) {
+      setGalleryUris(cached);
+      return;
+    }
+    let active = true;
+    getRestaurantImages(choice.itemId)
+      .then((images) => {
+        const uris = images
+          .map((image) => resolveMediaUrl(image.url))
+          .filter((uri): uri is string => Boolean(uri));
+        RESTAURANT_GALLERY_CACHE[choice.itemId] = uris;
+        if (active) {
+          setGalleryUris(uris);
+        }
+      })
+      .catch(() => {
+        RESTAURANT_GALLERY_CACHE[choice.itemId] = [];
+        if (active) {
+          setGalleryUris([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [choice.itemId]);
 
   const extractedDishes = useMemo(() => {
     const potentials = attrs['popular_dishes'] ?? attrs['popularDishes'];
@@ -1214,78 +1194,105 @@ function RestaurantBattleCard({ choice, details, layout }: BattleCardProps) {
     ];
   }, [choice.mediaPrimary, choice.title, price]);
 
-  const dishes = extractedDishes.length > 0 ? extractedDishes : fallbackDishes; // TODO replace fallback dishes with real menu items from API
+  const galleryPreviews = useMemo<DishPreview[]>(() => (
+    galleryUris.map((uri) => {
+      const url = new URL(uri, 'https://example.com');
+      const filename = url.pathname.split('/').pop() ?? 'Image';
+      const baseName = filename.replace(/\.[^.]+$/, '');
+      const prettyName = baseName.replace(/--/g, ' ');
+      return {
+        name: prettyName,
+        price: price ?? undefined,
+        image: uri,
+      };
+    })
+  ), [galleryUris, price]);
+
+  const dishes = galleryPreviews.length > 0
+    ? galleryPreviews
+    : extractedDishes.length > 0
+      ? extractedDishes
+      : fallbackDishes; // TODO replace fallback dishes with real menu items from API
 
   return (
     <View style={[styles.optionSurface, isTop ? styles.optionSurfaceTop : styles.optionSurfaceBottom]}>
+      {heroImage ? (
+        <Image
+          source={{ uri: heroImage }}
+          style={styles.restaurantBattleBackground}
+          contentFit="cover"
+          blurRadius={isTop ? 12 : 10}
+        />
+      ) : null}
       <LinearGradient
-        colors={isTop ? [PANEL_BASE, PANEL_ALT] : [PANEL_ALT, PANEL_BASE]}
+        colors={isTop
+          ? ['rgba(10, 10, 10, 0.25)', SCREEN_BACKGROUND]
+          : [SCREEN_BACKGROUND, 'rgba(10, 10, 10, 0.25)']}
         start={{ x: 0.5, y: isTop ? 0 : 1 }}
         end={{ x: 0.5, y: isTop ? 1 : 0 }}
-        style={styles.optionGradient}
+        style={styles.restaurantBattleOverlay}
+      />
+      <View style={[
+        styles.optionContent,
+        isTop ? styles.optionContentTop : styles.optionContentBottom,
+      ]}
       >
-        <View style={[
-          styles.optionContent,
-          isTop ? styles.optionContentTop : styles.optionContentBottom,
-        ]}
-        >
-          {isTop ? (
-            <>
-              <View style={styles.optionHeaderRow}>
-                <View style={[styles.optionBadge, styles.optionBadgePrimary]}>
-                  <Text style={styles.optionBadgeText}>OPTION 1</Text>
-                </View>
-                <View style={styles.ratingChip}>
-                  <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
-                  <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
-                </View>
+        {isTop ? (
+          <>
+            <View style={styles.optionHeaderRow}>
+              <View style={[styles.optionBadge, styles.optionBadgePrimary]}>
+                <Text style={styles.optionBadgeText}>OPTION 1</Text>
               </View>
-              <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
-              <View style={styles.optionMetaRow}>
-                <View style={styles.optionMetaItem}>
-                  <MaterialCommunityIcons name="chef-hat" size={16} color="#FFFFFF" style={styles.ratingIcon} />
-                  <Text style={styles.optionMetaText} numberOfLines={1}>{cuisineDisplay}</Text>
-                </View>
-                <View style={styles.optionMetaItem}>
-                  <MaterialCommunityIcons name="map-marker" size={16} color="#FFFFFF" style={styles.ratingIcon} />
-                  <Text style={styles.optionMetaText}>{displayDistance}</Text>
-                </View>
+              <View style={styles.ratingChip}>
+                <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
+                <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
               </View>
-              <View style={styles.tickerSection}>
-                <Text style={styles.tickerLabel}>Popular Dishes</Text>
-                <RestaurantDishesTicker dishes={dishes} />
+            </View>
+            <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
+            <View style={styles.optionMetaRow}>
+              <View style={styles.optionMetaItem}>
+                <MaterialCommunityIcons name="chef-hat" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                <Text style={styles.optionMetaText} numberOfLines={1}>{cuisineDisplay}</Text>
               </View>
-            </>
-          ) : (
-            <>
-              <View style={[styles.tickerSection, styles.tickerSectionReverse]}>
-                <Text style={styles.tickerLabel}>Popular Dishes</Text>
-                <RestaurantDishesTicker dishes={dishes} reverse />
+              <View style={styles.optionMetaItem}>
+                <MaterialCommunityIcons name="cash-multiple" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                <Text style={styles.optionMetaText}>{displayPrice}</Text>
               </View>
-              <View style={styles.optionHeaderRow}>
-                <View style={[styles.optionBadge, styles.optionBadgeSecondary]}>
-                  <Text style={styles.optionBadgeText}>OPTION 2</Text>
-                </View>
-                <View style={styles.ratingChip}>
-                  <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
-                  <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
-                </View>
+            </View>
+            <View style={styles.tickerSection}>
+              <Text style={styles.tickerLabel}>Popular Dishes</Text>
+              <RestaurantDishesTicker dishes={dishes} />
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={[styles.tickerSection, styles.tickerSectionReverse]}>
+              <Text style={styles.tickerLabel}>Popular Dishes</Text>
+              <RestaurantDishesTicker dishes={dishes} reverse />
+            </View>
+            <View style={styles.optionHeaderRow}>
+              <View style={[styles.optionBadge, styles.optionBadgeSecondary]}>
+                <Text style={styles.optionBadgeText}>OPTION 2</Text>
               </View>
-              <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
-              <View style={styles.optionMetaRow}>
-                <View style={styles.optionMetaItem}>
-                  <MaterialCommunityIcons name="chef-hat" size={16} color="#FFFFFF" style={styles.ratingIcon} />
-                  <Text style={styles.optionMetaText} numberOfLines={1}>{cuisineDisplay}</Text>
-                </View>
-                <View style={styles.optionMetaItem}>
-                  <MaterialCommunityIcons name="map-marker" size={16} color="#FFFFFF" style={styles.ratingIcon} />
-                  <Text style={styles.optionMetaText}>{displayDistance}</Text>
-                </View>
+              <View style={styles.ratingChip}>
+                <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
+                <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
               </View>
-            </>
-          )}
-        </View>
-      </LinearGradient>
+            </View>
+            <Text style={styles.optionTitle} numberOfLines={2}>{choice.title}</Text>
+            <View style={styles.optionMetaRow}>
+              <View style={styles.optionMetaItem}>
+                <MaterialCommunityIcons name="chef-hat" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                <Text style={styles.optionMetaText} numberOfLines={1}>{cuisineDisplay}</Text>
+              </View>
+              <View style={styles.optionMetaItem}>
+                <MaterialCommunityIcons name="cash-multiple" size={16} color="#FFFFFF" style={styles.ratingIcon} />
+                <Text style={styles.optionMetaText}>{displayPrice}</Text>
+              </View>
+            </View>
+          </>
+        )}
+      </View>
       <View style={[
         styles.optionDivider,
         isTop ? styles.optionDividerPrimary : styles.optionDividerAccent,
@@ -1387,7 +1394,7 @@ function RestaurantDishesTicker({ dishes, reverse = false }: DishesTickerProps) 
 }
 
 function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
-  const isTop = layout === 'battleTop';
+  const isTop = layout != 'battleTop';
   const attrs = useMemo<Record<string, unknown>>(
     () => (choice.attributes ?? {}) as Record<string, unknown>,
     [choice.attributes],
@@ -1411,11 +1418,140 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   const displayRating = ratingAttr ? ratingAttr.toFixed(1) : '8.7'; // TODO replace fallback rating once API exposes movie scores
   const description = infoLine || secondaryDetail || 'Feature film'; // TODO replace fallback description with richer synopsis
   const trailerHint = choice.mediaTrailer ? 'Swipe to choose • Trailer ready' : 'Swipe to choose'; // TODO replace hint once interaction design is finalized
-  const ratingColor = isTop ? SECONDARY_ACCENT : PRIMARY_ACCENT;
+  const ratingColor = isTop ? PRIMARY_ACCENT : SECONDARY_ACCENT;
+  const trailerSource = useMemo(
+    () => resolveTrailerSource(choice.mediaTrailer ?? undefined),
+    [choice.mediaTrailer],
+  );
+  const [trailerActive, setTrailerActive] = useState(false);
+  const [trailerPaused, setTrailerPaused] = useState(false);
+  const [trailerLoading, setTrailerLoading] = useState(false);
+  const [trailerError, setTrailerError] = useState<string | null>(null);
+  const inlineTrailerRef = useRef<Video | null>(null);
+  const webViewRef = useRef<WebViewType | null>(null);
+  const trailerErrorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const youtubeHtml = useMemo(() => {
+    if (trailerSource?.type === 'web' && trailerSource.provider === 'youtube' && trailerSource.videoId) {
+      return buildYouTubePlayerHtml(trailerSource.videoId);
+    }
+    return null;
+  }, [trailerSource]);
+
+  const sendWebCommand = useCallback((command: 'pause' | 'play' | 'stop') => {
+    if (trailerSource?.type !== 'web') {
+      return;
+    }
+    if (trailerSource.provider === 'youtube') {
+      webViewRef.current?.injectJavaScript(`window.${YOUTUBE_BRIDGE_GLOBAL} && window.${YOUTUBE_BRIDGE_GLOBAL}('${command}'); true;`);
+      return;
+    }
+    const script = buildGenericVideoCommandScript(command);
+    webViewRef.current?.injectJavaScript(script);
+  }, [trailerSource]);
+
+  const handleWebMessage = useCallback((event: WebViewMessageEvent) => {
+    const { data } = event.nativeEvent;
+    if (!data) {
+      return;
+    }
+    try {
+      const payload = JSON.parse(data);
+      if (payload.type === 'ready') {
+        setTrailerLoading(false);
+        setTrailerPaused(false);
+      } else if (payload.type === 'state') {
+        if (payload.state === 1) {
+          setTrailerPaused(false);
+          setTrailerLoading(false);
+        } else if (payload.state === 2) {
+          setTrailerPaused(true);
+        } else if (payload.state === 0) {
+          setTrailerPaused(false);
+          setTrailerLoading(false);
+        }
+      }
+    } catch {
+      if (data === 'ready') {
+        setTrailerLoading(false);
+        setTrailerPaused(false);
+      }
+    }
+  }, []);
+
+  const stopTrailer = useCallback(() => {
+    if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.stopAsync().catch(() => undefined);
+    } else if (trailerSource?.type === 'web') {
+      sendWebCommand('stop');
+    }
+    if (trailerErrorTimeout.current) {
+      clearTimeout(trailerErrorTimeout.current);
+      trailerErrorTimeout.current = null;
+    }
+    setTrailerActive(false);
+    setTrailerPaused(false);
+    setTrailerLoading(false);
+    setTrailerError(null);
+  }, [sendWebCommand, trailerSource]);
+
+  const startTrailer = useCallback(() => {
+    if (!trailerSource) {
+      return;
+    }
+    if (trailerErrorTimeout.current) {
+      clearTimeout(trailerErrorTimeout.current);
+      trailerErrorTimeout.current = null;
+    }
+    setTrailerError(null);
+    setTrailerPaused(false);
+    setTrailerLoading(true);
+    setTrailerActive(true);
+  }, [trailerSource]);
+
+  const pauseTrailer = useCallback(() => {
+    if (!trailerSource || !trailerActive || trailerPaused) {
+      return;
+    }
+    if (trailerSource.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.pauseAsync().catch(() => undefined);
+    } else if (trailerSource.type === 'web') {
+      sendWebCommand('pause');
+    }
+    setTrailerPaused(true);
+  }, [trailerActive, trailerPaused, sendWebCommand, trailerSource]);
+
+  const resumeTrailer = useCallback(() => {
+    if (!trailerSource || !trailerActive || !trailerPaused) {
+      return;
+    }
+    if (trailerSource.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.playAsync().catch(() => undefined);
+    } else if (trailerSource.type === 'web') {
+      sendWebCommand('play');
+    }
+    setTrailerPaused(false);
+    setTrailerLoading(false);
+  }, [trailerActive, trailerPaused, sendWebCommand, trailerSource]);
+
+  const togglePause = useCallback(() => {
+    if (trailerPaused) {
+      resumeTrailer();
+    } else {
+      pauseTrailer();
+    }
+  }, [pauseTrailer, resumeTrailer, trailerPaused]);
+
+  useEffect(() => {
+    stopTrailer();
+  }, [choice.itemId, trailerSource?.uri, stopTrailer]);
+
+  useEffect(() => () => {
+    stopTrailer();
+  }, [stopTrailer]);
 
   return (
     <View style={styles.movieBattleSurface}>
-      {posterUri ? (
+      {posterUri && !trailerActive ? (
         <Image
           source={{ uri: posterUri }}
           style={styles.movieBattleBackground}
@@ -1423,8 +1559,65 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
           blurRadius={isTop ? 8 : 6}
         />
       ) : null}
+      {trailerActive && trailerSource ? (
+        trailerSource.type === 'video' ? (
+          <Video
+            ref={inlineTrailerRef}
+            style={styles.movieBattleVideo}
+            source={{ uri: trailerSource.uri }}
+            resizeMode={ResizeMode.COVER}
+            shouldPlay={!trailerPaused}
+            isLooping
+            onLoad={() => {
+              setTrailerLoading(false);
+              setTrailerPaused(false);
+            }}
+            onError={() => {
+              stopTrailer();
+              setTrailerError('Unable to load trailer');
+              if (trailerErrorTimeout.current) {
+                clearTimeout(trailerErrorTimeout.current);
+              }
+              trailerErrorTimeout.current = setTimeout(() => {
+                setTrailerError(null);
+                trailerErrorTimeout.current = null;
+              }, 1600);
+            }}
+          />
+        ) : (
+          <WebView
+            ref={webViewRef}
+            style={styles.movieBattleVideo}
+            source={youtubeHtml ? { html: youtubeHtml, baseUrl: 'https://www.youtube.com' } : { uri: trailerSource.uri }}
+            originWhitelist={['*']}
+            allowsFullscreenVideo
+            allowsInlineMediaPlayback
+            javaScriptEnabled
+            mediaPlaybackRequiresUserAction={false}
+            onLoadEnd={() => setTrailerLoading(false)}
+            onMessage={youtubeHtml ? handleWebMessage : undefined}
+            onError={() => {
+              stopTrailer();
+              setTrailerError('Unable to load trailer');
+              if (trailerErrorTimeout.current) {
+                clearTimeout(trailerErrorTimeout.current);
+              }
+              trailerErrorTimeout.current = setTimeout(() => {
+                setTrailerError(null);
+                trailerErrorTimeout.current = null;
+              }, 1600);
+            }}
+          />
+        )
+      ) : null}
       <LinearGradient
-        colors={isTop ? ['rgba(10, 10, 10, 0.15)', SCREEN_BACKGROUND] : [SCREEN_BACKGROUND, 'rgba(10, 10, 10, 0.15)']}
+        colors={trailerActive
+          ? (isTop
+            ? ['rgba(10, 10, 10, 0.1)', 'rgba(10, 10, 10, 0.4)']
+            : ['rgba(10, 10, 10, 0.4)', 'rgba(10, 10, 10, 0.1)'])
+          : (isTop
+            ? ['rgba(10, 10, 10, 0.15)', SCREEN_BACKGROUND]
+            : [SCREEN_BACKGROUND, 'rgba(10, 10, 10, 0.15)'])}
         start={{ x: 0.5, y: isTop ? 0 : 1 }}
         end={{ x: 0.5, y: isTop ? 1 : 0 }}
         style={styles.movieBattleOverlay}
@@ -1432,6 +1625,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
       <View style={[
         styles.movieBattleContent,
         isTop ? styles.movieBattleContentBottom : styles.movieBattleContentTop,
+        trailerActive ? styles.movieBattleContentActive : null,
       ]}
       >
         <View style={styles.optionHeaderRow}>
@@ -1452,6 +1646,47 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
           <Text style={styles.movieBattleInfo} numberOfLines={1}>{description}</Text>
         ) : null}
         <Text style={styles.movieBattleHint}>{trailerHint}</Text>
+        {trailerSource ? (
+          trailerActive ? (
+            <View style={styles.movieBattleTrailerControls}>
+              <TouchableOpacity
+                style={[styles.movieBattleTrailerButton, styles.movieBattleTrailerInlineButton]}
+                onPress={togglePause}
+                activeOpacity={0.85}
+              >
+                <MaterialCommunityIcons
+                  name={trailerPaused ? 'play-circle' : 'pause-circle'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.movieBattleTrailerText}>
+                  {trailerPaused ? 'Resume trailer' : 'Pause trailer'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.movieBattleTrailerButton,
+                  styles.movieBattleTrailerInlineButton,
+                  styles.movieBattleTrailerStopButton,
+                ]}
+                onPress={stopTrailer}
+                activeOpacity={0.85}
+              >
+                <MaterialCommunityIcons name="stop-circle" size={18} color="#FFFFFF" />
+                <Text style={styles.movieBattleTrailerText}>Stop trailer</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.movieBattleTrailerButton}
+              onPress={startTrailer}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="play-circle" size={18} color="#FFFFFF" />
+              <Text style={styles.movieBattleTrailerText}>Watch trailer</Text>
+            </TouchableOpacity>
+          )
+        ) : null}
       </View>
       <View style={[
         styles.optionDivider,
@@ -1459,6 +1694,16 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
         isTop ? styles.optionDividerBottom : styles.optionDividerTop,
       ]}
       />
+      {trailerLoading ? (
+        <View style={styles.movieBattleTrailerOverlay}>
+          <ActivityIndicator color={SECONDARY_ACCENT} />
+        </View>
+      ) : null}
+      {trailerError ? (
+        <View style={styles.movieBattleTrailerOverlay}>
+          <Text style={styles.movieBattleTrailerError}>{trailerError}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1476,7 +1721,7 @@ function resolveMediaUrl(value?: string | null): string | null {
   return `${API_BASE_URL}/${value}`;
 }
 
-function toYouTubeEmbed(url: string): { uri: string; provider: 'youtube' } | null {
+function toYouTubeEmbed(url: string): { uri: string; provider: 'youtube'; videoId: string } | null {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
@@ -1504,7 +1749,13 @@ function toYouTubeEmbed(url: string): { uri: string; provider: 'youtube' } | nul
       return null;
     }
 
-    return { uri: `https://www.youtube.com/embed/${videoId}`, provider: 'youtube' };
+    const base = `https://www.youtube.com/embed/${videoId}`;
+    const separator = base.includes('?') ? '&' : '?';
+    return {
+      uri: `${base}${separator}autoplay=1&playsinline=1&rel=0`,
+      provider: 'youtube',
+      videoId,
+    };
   } catch {
     return null;
   }
@@ -1517,7 +1768,12 @@ function resolveTrailerSource(value?: string | null): TrailerSource | null {
 
   const youtubeEmbed = toYouTubeEmbed(value);
   if (youtubeEmbed) {
-    return { type: 'web', uri: youtubeEmbed.uri, provider: youtubeEmbed.provider };
+    return {
+      type: 'web',
+      uri: youtubeEmbed.uri,
+      provider: youtubeEmbed.provider,
+      videoId: youtubeEmbed.videoId,
+    };
   }
 
   const resolved = resolveMediaUrl(value);
@@ -1529,12 +1785,156 @@ function resolveTrailerSource(value?: string | null): TrailerSource | null {
     return { type: 'video', uri: resolved };
   }
 
-  return { type: 'web', uri: resolved, provider: 'generic' };
+  const autoPlayUri = resolved.includes('?') ? `${resolved}&autoplay=1` : `${resolved}?autoplay=1`;
+  return { type: 'web', uri: autoPlayUri, provider: 'generic' };
+}
+
+const YOUTUBE_BRIDGE_GLOBAL = '__lorTrailerBridge';
+
+function buildYouTubePlayerHtml(videoId: string): string {
+  return `
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #000;
+        height: 100%;
+      }
+      #player {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script>
+      var tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      var firstScript = document.getElementsByTagName('script')[0];
+      firstScript.parentNode.insertBefore(tag, firstScript);
+      var player;
+      function onYouTubeIframeAPIReady() {
+        player = new YT.Player('player', {
+          videoId: '${videoId}',
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            rel: 0,
+            playsinline: 1,
+            modestbranding: 1
+          },
+          events: {
+            onReady: function() {
+              window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'ready' }));
+            },
+            onStateChange: function(event) {
+              window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'state', state: event.data }));
+            }
+          }
+        });
+      }
+      window.${YOUTUBE_BRIDGE_GLOBAL} = function(command) {
+        if (!player) { return; }
+        if (command === 'pause') {
+          player.pauseVideo();
+        } else if (command === 'play') {
+          player.playVideo();
+        } else if (command === 'stop') {
+          player.stopVideo();
+          player.seekTo(0, true);
+        }
+      };
+    </script>
+  </body>
+</html>
+  `.trim();
+}
+
+function buildGenericVideoCommandScript(command: 'pause' | 'play' | 'stop'): string {
+  return `
+    (function() {
+      var video = document.querySelector('video');
+      if (!video) { return; }
+      var cmd = "${command}";
+      if (cmd === 'pause') {
+        video.pause();
+      } else if (cmd === 'play') {
+        if (video.play) { video.play(); }
+      } else if (cmd === 'stop') {
+        video.pause();
+        try { video.currentTime = 0; } catch (_) {}
+      }
+    })();
+    true;
+  `;
 }
 
 function MovieCardContent({ choice, details, highlight }: CardContentProps) {
   const mediaPrimary = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
   const [imageFailed, setImageFailed] = useState(false);
+  const trailerSource = useMemo(() => resolveTrailerSource(choice.mediaTrailer ?? undefined), [choice.mediaTrailer]);
+  const [trailerActive, setTrailerActive] = useState(false);
+  const [trailerPaused, setTrailerPaused] = useState(false);
+  const [trailerLoading, setTrailerLoading] = useState(false);
+  const [trailerError, setTrailerError] = useState<string | null>(null);
+  const inlineTrailerRef = useRef<Video | null>(null);
+  const webViewRef = useRef<WebViewType | null>(null);
+  const trailerErrorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const youtubeHtml = useMemo(() => {
+    if (trailerSource?.type === 'web' && trailerSource.provider === 'youtube' && trailerSource.videoId) {
+      return buildYouTubePlayerHtml(trailerSource.videoId);
+    }
+    return null;
+  }, [trailerSource]);
+
+  const sendWebCommand = useCallback((command: 'pause' | 'play' | 'stop') => {
+    if (trailerSource?.type !== 'web') {
+      return;
+    }
+    if (trailerSource.provider === 'youtube') {
+      webViewRef.current?.injectJavaScript(`window.${YOUTUBE_BRIDGE_GLOBAL} && window.${YOUTUBE_BRIDGE_GLOBAL}('${command}'); true;`);
+      return;
+    }
+    const script = buildGenericVideoCommandScript(command);
+    webViewRef.current?.injectJavaScript(script);
+  }, [trailerSource]);
+
+  const handleWebMessage = useCallback((event: WebViewMessageEvent) => {
+    const { data } = event.nativeEvent;
+    if (!data) {
+      return;
+    }
+    try {
+      const payload = JSON.parse(data);
+      if (payload.type === 'ready') {
+        setTrailerLoading(false);
+        setTrailerPaused(false);
+      } else if (payload.type === 'state') {
+        if (payload.state === 1) {
+          setTrailerPaused(false);
+          setTrailerLoading(false);
+        } else if (payload.state === 2) {
+          setTrailerPaused(true);
+        } else if (payload.state === 0) {
+          setTrailerPaused(false);
+          setTrailerLoading(false);
+        }
+      }
+    } catch {
+      if (data === 'ready') {
+        setTrailerLoading(false);
+        setTrailerPaused(false);
+      }
+    }
+  }, []);
 
   const imageKey = useMemo(() => (
     mediaPrimary ? `${choice.itemId}:${mediaPrimary}` : `${choice.itemId}:fallback`
@@ -1544,33 +1944,204 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
     setImageFailed(false);
   }, [imageKey]);
 
+  const stopTrailer = useCallback(() => {
+    if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.stopAsync().catch(() => undefined);
+    } else if (trailerSource?.type === 'web') {
+      sendWebCommand('stop');
+    }
+    if (trailerErrorTimeout.current) {
+      clearTimeout(trailerErrorTimeout.current);
+      trailerErrorTimeout.current = null;
+    }
+    setTrailerActive(false);
+    setTrailerPaused(false);
+    setTrailerLoading(false);
+    setTrailerError(null);
+  }, [sendWebCommand, trailerSource]);
+
+  const startTrailer = useCallback(() => {
+    if (!trailerSource) {
+      return;
+    }
+    if (trailerErrorTimeout.current) {
+      clearTimeout(trailerErrorTimeout.current);
+      trailerErrorTimeout.current = null;
+    }
+    setTrailerError(null);
+    setTrailerPaused(false);
+    setTrailerLoading(true);
+    setTrailerActive(true);
+  }, [trailerSource]);
+
+  const pauseTrailer = useCallback(() => {
+    if (!trailerSource || !trailerActive || trailerPaused) {
+      return;
+    }
+    if (trailerSource.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.pauseAsync().catch(() => undefined);
+    } else if (trailerSource.type === 'web') {
+      sendWebCommand('pause');
+    }
+    setTrailerPaused(true);
+  }, [trailerActive, trailerPaused, sendWebCommand, trailerSource]);
+
+  const resumeTrailer = useCallback(() => {
+    if (!trailerSource || !trailerActive || !trailerPaused) {
+      return;
+    }
+    if (trailerSource.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.playAsync().catch(() => undefined);
+    } else if (trailerSource.type === 'web') {
+      sendWebCommand('play');
+    }
+    setTrailerPaused(false);
+    setTrailerLoading(false);
+  }, [trailerActive, trailerPaused, sendWebCommand, trailerSource]);
+
+  const togglePause = useCallback(() => {
+    if (trailerPaused) {
+      resumeTrailer();
+    } else {
+      pauseTrailer();
+    }
+  }, [pauseTrailer, resumeTrailer, trailerPaused]);
+
   const showFallback = !mediaPrimary || imageFailed;
 
-  if (showFallback) {
+  useEffect(() => {
+    stopTrailer();
+  }, [choice.itemId, trailerSource?.uri, stopTrailer]);
+
+  useEffect(() => () => {
+    stopTrailer();
+  }, [stopTrailer]);
+
+  const renderPosterContent = () => {
+    if (trailerActive && trailerSource) {
+      if (trailerSource.type === 'video') {
+        return (
+          <Video
+            ref={inlineTrailerRef}
+            style={styles.cardVideo}
+            source={{ uri: trailerSource.uri }}
+            resizeMode={ResizeMode.COVER}
+            shouldPlay={!trailerPaused}
+            isLooping
+            onLoad={() => {
+              setTrailerLoading(false);
+              setTrailerPaused(false);
+            }}
+            onError={() => {
+              stopTrailer();
+              setTrailerError('Unable to load trailer');
+              if (trailerErrorTimeout.current) {
+                clearTimeout(trailerErrorTimeout.current);
+              }
+              trailerErrorTimeout.current = setTimeout(() => {
+                setTrailerError(null);
+                trailerErrorTimeout.current = null;
+              }, 1600);
+            }}
+          />
+        );
+      }
+      return (
+        <WebView
+          ref={webViewRef}
+          style={styles.cardVideo}
+          source={youtubeHtml ? { html: youtubeHtml, baseUrl: 'https://www.youtube.com' } : { uri: trailerSource.uri }}
+          originWhitelist={['*']}
+          allowsFullscreenVideo
+          allowsInlineMediaPlayback
+          javaScriptEnabled
+          mediaPlaybackRequiresUserAction={false}
+          onLoadEnd={() => setTrailerLoading(false)}
+          onMessage={youtubeHtml ? handleWebMessage : undefined}
+          onError={() => {
+            stopTrailer();
+            setTrailerError('Unable to load trailer');
+            if (trailerErrorTimeout.current) {
+              clearTimeout(trailerErrorTimeout.current);
+            }
+            trailerErrorTimeout.current = setTimeout(() => {
+              setTrailerError(null);
+              trailerErrorTimeout.current = null;
+            }, 1600);
+          }}
+        />
+      );
+    }
+
+    if (showFallback) {
+      return (
+        <View style={styles.cardFallbackSurface}>
+          <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+          {details.map((line) => (
+            <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+          ))}
+        </View>
+      );
+    }
+
     return (
-      <View style={styles.cardFallbackSurface}>
-        <Text style={[styles.cardTitle, styles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
-        {details.map((line) => (
-          <Text key={line} style={[styles.cardDetail, styles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
-        ))}
-      </View>
+      <Image
+        key={imageKey}
+        source={{ uri: mediaPrimary }}
+        style={styles.cardImage}
+        contentFit="contain"
+        cachePolicy="none"
+        recyclingKey={imageKey}
+        transition={0}
+        priority="high"
+        onError={() => setImageFailed(true)}
+      />
     );
-  }
+  };
 
   return (
     <>
       <View style={styles.cardImageWrapper}>
-        <Image
-          key={imageKey}
-          source={{ uri: mediaPrimary }}
-          style={styles.cardImage}
-          contentFit="contain"
-          cachePolicy="none"
-          recyclingKey={imageKey}
-          transition={0}
-          priority="high"
-          onError={() => setImageFailed(true)}
-        />
+        {renderPosterContent()}
+        {trailerSource ? (
+          trailerActive ? (
+            <View style={styles.cardTrailerControlRow}>
+              <TouchableOpacity
+                style={styles.cardTrailerIconButton}
+                onPress={togglePause}
+                activeOpacity={0.8}
+              >
+                <MaterialCommunityIcons
+                  name={trailerPaused ? 'play-circle' : 'pause-circle'}
+                  size={30}
+                  color="#FFFFFF"
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.cardTrailerIconButton, styles.cardTrailerStopButton]}
+                onPress={stopTrailer}
+                activeOpacity={0.8}
+              >
+                <MaterialCommunityIcons name="stop-circle" size={30} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity style={styles.cardTrailerPlayButton} onPress={startTrailer} activeOpacity={0.85}>
+              <MaterialCommunityIcons name="play-circle" size={36} color="#FFFFFF" />
+              <Text style={styles.cardTrailerPlayLabel}>Watch trailer</Text>
+            </TouchableOpacity>
+          )
+        ) : null}
+        {trailerLoading ? (
+          <View style={styles.cardTrailerOverlay}>
+            <ActivityIndicator color={SECONDARY_ACCENT} />
+          </View>
+        ) : null}
+        {trailerError ? (
+          <View style={styles.cardTrailerOverlay}>
+            <Text style={styles.cardTrailerError}>{trailerError}</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.cardMeta}>
         <Text style={styles.cardTitle} numberOfLines={2}>{choice.title}</Text>
@@ -1775,12 +2346,6 @@ const styles = StyleSheet.create({
     marginTop: 16,
     textAlign: 'center',
   },
-  phaseText: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontFamily: 'FredokaOne_400Regular',
-    marginTop: 4,
-  },
   optionSurface: {
     flex: 1,
     position: 'relative',
@@ -1794,7 +2359,11 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
-  optionGradient: {
+  restaurantBattleBackground: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.65,
+  },
+  restaurantBattleOverlay: {
     ...StyleSheet.absoluteFillObject,
   },
   optionContent: {
@@ -1988,6 +2557,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'flex-end',
   },
+  movieBattleContentActive: {
+    backgroundColor: 'rgba(10, 10, 10, 0.15)',
+  },
   movieBattleTitle: {
     fontSize: 34,
     color: '#FFFFFF',
@@ -2006,6 +2578,53 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaOne_400Regular',
     marginTop: 14,
     letterSpacing: 1,
+  },
+  movieBattleTrailerControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  movieBattleVideo: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000',
+  },
+  movieBattleTrailerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  movieBattleTrailerError: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 0.5,
+  },
+  movieBattleTrailerButton: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  movieBattleTrailerInlineButton: {
+    marginTop: 0,
+    alignSelf: 'auto',
+  },
+  movieBattleTrailerStopButton: {
+    marginLeft: 12,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  movieBattleTrailerText: {
+    marginLeft: 6,
+    color: '#FFFFFF',
+    fontSize: 12,
+    letterSpacing: 1,
+    fontFamily: 'FredokaOne_400Regular',
+    textTransform: 'uppercase',
   },
   cardContainer: {
     flex: 1,
@@ -2044,6 +2663,56 @@ const styles = StyleSheet.create({
   cardImage: {
     width: '92%',
     height: '92%',
+  },
+  cardVideo: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#000',
+  },
+  cardTrailerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  cardTrailerPlayButton: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    transform: [{ translateX: -52 }, { translateY: -52 }],
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 22,
+    paddingVertical: 18,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  cardTrailerPlayLabel: {
+    marginTop: 6,
+    fontSize: 12,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  cardTrailerControlRow: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardTrailerIconButton: {
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 999,
+    padding: 6,
+  },
+  cardTrailerStopButton: {
+    marginLeft: 10,
+  },
+  cardTrailerError: {
+    fontSize: 13,
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
   },
   cardMeta: {
     flex: 0,
@@ -2137,75 +2806,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: SCREEN_BACKGROUND,
     fontFamily: 'FredokaOne_400Regular',
-  },
-  groupActions: {
-    marginTop: 16,
-    marginHorizontal: 16,
-    backgroundColor: 'rgba(32, 32, 32, 0.85)',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: BORDER_COLOR,
-  },
-  groupInviteRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  inviteControl: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  inviteControlPrimary: {
-    backgroundColor: PRIMARY_ACCENT,
-  },
-  inviteControlSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  inviteControlText: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: SCREEN_BACKGROUND,
-  },
-  inviteControlTextSecondary: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: '#FFFFFF',
-  },
-  membersSection: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.1)',
-    paddingTop: 10,
-  },
-  membersTitle: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.7)',
-    marginBottom: 6,
-  },
-  memberList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  memberChip: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  memberChipText: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 13,
-    color: '#FFFFFF',
-  },
-  memberEmpty: {
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.5)',
   },
   tallyRow: {
     flexDirection: 'row',

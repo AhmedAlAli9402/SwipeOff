@@ -41,7 +41,6 @@ export default function JoinByCodeScreen() {
           domain: response.domain,
           timer: String(response.timerSeconds ?? 10),
           initialBattle: undefined,
-          inviteUrl: `https://app/s/${inviteCode}`,
           isGroup: 'true',
           isHost: 'false',
         },
