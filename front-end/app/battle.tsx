@@ -12,6 +12,7 @@ import {
   Vibration,
   View,
   PanResponder,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
@@ -43,6 +44,7 @@ const PANEL_BASE = '#1A1A1A';
 const PANEL_ALT = '#121212';
 const BORDER_COLOR = '#2A2A2A';
 const SURFACE_GLOW = 'rgba(255, 107, 53, 0.6)';
+const MOVIE_TRAILER_ASPECT = 16 / 9;
 
 const RESTAURANT_GALLERY_CACHE: Record<string, string[]> = {};
 
@@ -1400,7 +1402,7 @@ function RestaurantDishesTicker({ dishes, reverse = false }: DishesTickerProps) 
 }
 
 function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
-  const isTop = layout != 'battleTop';
+  const isTop = layout === 'battleTop';
   const attrs = useMemo<Record<string, unknown>>(
     () => (choice.attributes ?? {}) as Record<string, unknown>,
     [choice.attributes],
@@ -1423,7 +1425,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   const secondaryDetail = runtime ? `${runtime} min` : details.find((line) => line.includes('min')) ?? null;
   const displayRating = ratingAttr ? ratingAttr.toFixed(1) : '8.7'; // TODO replace fallback rating once API exposes movie scores
   const description = infoLine || secondaryDetail || 'Feature film'; // TODO replace fallback description with richer synopsis
-  const trailerHint = choice.mediaTrailer ? 'Swipe to choose • Trailer ready' : 'Swipe to choose'; // TODO replace hint once interaction design is finalized
+  const trailerHint = null;
   const ratingColor = isTop ? PRIMARY_ACCENT : SECONDARY_ACCENT;
   const trailerSource = useMemo(
     () => resolveTrailerSource(choice.mediaTrailer ?? undefined),
@@ -1436,12 +1438,44 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   const inlineTrailerRef = useRef<Video | null>(null);
   const webViewRef = useRef<WebViewType | null>(null);
   const trailerErrorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const youtubeHtml = useMemo(() => {
     if (trailerSource?.type === 'web' && trailerSource.provider === 'youtube' && trailerSource.videoId) {
       return buildYouTubePlayerHtml(trailerSource.videoId);
     }
     return null;
   }, [trailerSource]);
+  const trailerFrameStyle = useMemo(() => {
+    const sideMargin = Math.max(12, Math.round(screenWidth * 0.03));
+    const horizontalPadding = sideMargin * 2;
+    const availableWidth = Math.max(screenWidth - horizontalPadding, 0);
+    if (availableWidth <= 0) {
+      return null;
+    }
+
+    const isLandscape = screenWidth > screenHeight;
+    const maxVideoHeight = Math.max(320, isLandscape ? screenHeight * 0.9 : screenHeight * 0.86);
+    const maxVideoWidth = isLandscape
+      ? Math.min(availableWidth, screenWidth * 0.92)
+      : Math.min(availableWidth, screenWidth * 0.98);
+
+    let width = maxVideoWidth;
+    let height = width / MOVIE_TRAILER_ASPECT;
+
+    if (height > maxVideoHeight) {
+      height = maxVideoHeight;
+      width = height * MOVIE_TRAILER_ASPECT;
+    }
+
+    if (width > availableWidth) {
+      width = availableWidth;
+      height = width / MOVIE_TRAILER_ASPECT;
+    }
+
+    return { width, height };
+  }, [screenHeight, screenWidth]);
+  const contentPlacementStyle = styles.movieBattleContentBottom;
+  const surfaceStacked = trailerActive && trailerSource;
 
   const sendWebCommand = useCallback((command: 'pause' | 'play' | 'stop') => {
     if (trailerSource?.type !== 'web') {
@@ -1566,55 +1600,56 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
         />
       ) : null}
       {trailerActive && trailerSource ? (
-        trailerSource.type === 'video' ? (
-          <Video
-            ref={inlineTrailerRef}
-            style={styles.movieBattleVideo}
-            source={{ uri: trailerSource.uri }}
-            resizeMode={ResizeMode.COVER}
-            shouldPlay={!trailerPaused}
-            isLooping
-            onLoad={() => {
-              setTrailerLoading(false);
-              setTrailerPaused(false);
-            }}
-            onError={() => {
-              stopTrailer();
-              setTrailerError('Unable to load trailer');
-              if (trailerErrorTimeout.current) {
-                clearTimeout(trailerErrorTimeout.current);
-              }
-              trailerErrorTimeout.current = setTimeout(() => {
-                setTrailerError(null);
-                trailerErrorTimeout.current = null;
-              }, 1600);
-            }}
-          />
-        ) : (
-          <WebView
-            ref={webViewRef}
-            style={styles.movieBattleVideo}
-            source={youtubeHtml ? { html: youtubeHtml, baseUrl: 'https://www.youtube.com' } : { uri: trailerSource.uri }}
-            originWhitelist={['*']}
-            allowsFullscreenVideo
-            allowsInlineMediaPlayback
-            javaScriptEnabled
-            mediaPlaybackRequiresUserAction={false}
-            onLoadEnd={() => setTrailerLoading(false)}
-            onMessage={youtubeHtml ? handleWebMessage : undefined}
-            onError={() => {
-              stopTrailer();
-              setTrailerError('Unable to load trailer');
-              if (trailerErrorTimeout.current) {
-                clearTimeout(trailerErrorTimeout.current);
-              }
-              trailerErrorTimeout.current = setTimeout(() => {
-                setTrailerError(null);
-                trailerErrorTimeout.current = null;
-              }, 1600);
-            }}
-          />
-        )
+        <View style={[styles.movieBattleVideoFrame, trailerFrameStyle]}>
+          {trailerSource.type === 'video' ? (
+            <Video
+              ref={inlineTrailerRef}
+              style={styles.movieBattleVideo}
+              source={{ uri: trailerSource.uri }}
+              resizeMode={ResizeMode.CONTAIN}
+              shouldPlay={!trailerPaused}
+              onLoad={() => {
+                setTrailerLoading(false);
+                setTrailerPaused(false);
+              }}
+              onError={() => {
+                stopTrailer();
+                setTrailerError('Unable to load trailer');
+                if (trailerErrorTimeout.current) {
+                  clearTimeout(trailerErrorTimeout.current);
+                }
+                trailerErrorTimeout.current = setTimeout(() => {
+                  setTrailerError(null);
+                  trailerErrorTimeout.current = null;
+                }, 1600);
+              }}
+            />
+          ) : (
+            <WebView
+              ref={webViewRef}
+              style={styles.movieBattleVideo}
+              source={youtubeHtml ? { html: youtubeHtml, baseUrl: 'https://www.youtube.com' } : { uri: trailerSource.uri }}
+              originWhitelist={['*']}
+              allowsFullscreenVideo
+              allowsInlineMediaPlayback
+              javaScriptEnabled
+              mediaPlaybackRequiresUserAction={false}
+              onLoadEnd={() => setTrailerLoading(false)}
+              onMessage={youtubeHtml ? handleWebMessage : undefined}
+              onError={() => {
+                stopTrailer();
+                setTrailerError('Unable to load trailer');
+                if (trailerErrorTimeout.current) {
+                  clearTimeout(trailerErrorTimeout.current);
+                }
+                trailerErrorTimeout.current = setTimeout(() => {
+                  setTrailerError(null);
+                  trailerErrorTimeout.current = null;
+                }, 1600);
+              }}
+            />
+          )}
+        </View>
       ) : null}
       <LinearGradient
         colors={trailerActive
@@ -1628,30 +1663,41 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
         end={{ x: 0.5, y: isTop ? 1 : 0 }}
         style={styles.movieBattleOverlay}
       />
-      <View style={[
-        styles.movieBattleContent,
-        isTop ? styles.movieBattleContentBottom : styles.movieBattleContentTop,
-        trailerActive ? styles.movieBattleContentActive : null,
-      ]}
+      <View
+        style={[
+          styles.movieBattleContent,
+          contentPlacementStyle,
+          trailerActive ? styles.movieBattleContentActive : null,
+        ]}
       >
-        <View style={styles.optionHeaderRow}>
+        <Text style={[
+          styles.movieBattleTitle,
+          surfaceStacked ? styles.movieBattleTitleFloating : styles.movieBattleTitleDefault,
+        ]}
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        >
+          {choice.title}
+        </Text>
+        <View style={[
+          styles.movieBattleMetaRow,
+          surfaceStacked ? styles.movieBattleMetaFloating : styles.movieBattleMetaDefault,
+        ]}
+        >
+          {description ? (
+            <Text style={styles.movieBattleInfo} numberOfLines={1}>{description}</Text>
+          ) : null}
           <View style={[
-            styles.optionBadge,
-            isTop ? styles.optionBadgePrimary : styles.optionBadgeSecondary,
+            styles.ratingChip,
+            styles.movieBattleMetaRating,
+            description ? null : styles.movieBattleMetaRatingSolo,
           ]}
           >
-            <Text style={styles.optionBadgeText}>{isTop ? 'OPTION 1' : 'OPTION 2'}</Text>
-          </View>
-          <View style={styles.ratingChip}>
             <MaterialCommunityIcons name="star" size={16} color={ratingColor} style={styles.ratingIcon} />
             <Text style={[styles.ratingChipText, { color: ratingColor }]}>{displayRating}</Text>
           </View>
         </View>
-        <Text style={styles.movieBattleTitle} numberOfLines={2}>{choice.title}</Text>
-        {description ? (
-          <Text style={styles.movieBattleInfo} numberOfLines={1}>{description}</Text>
-        ) : null}
-        <Text style={styles.movieBattleHint}>{trailerHint}</Text>
+        {trailerHint ? <Text style={styles.movieBattleHint}>{trailerHint}</Text> : null}
         {trailerSource ? (
           trailerActive ? (
             <View style={styles.movieBattleTrailerControls}>
@@ -1809,6 +1855,7 @@ function buildYouTubePlayerHtml(videoId: string): string {
         padding: 0;
         background-color: #000;
         height: 100%;
+        overflow: hidden;
       }
       #player {
         position: absolute;
@@ -1816,6 +1863,16 @@ function buildYouTubePlayerHtml(videoId: string): string {
         left: 0;
         right: 0;
         bottom: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #player iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
       }
     </style>
   </head>
@@ -1830,6 +1887,8 @@ function buildYouTubePlayerHtml(videoId: string): string {
       function onYouTubeIframeAPIReady() {
         player = new YT.Player('player', {
           videoId: '${videoId}',
+          height: '100%',
+          width: '100%',
           playerVars: {
             autoplay: 1,
             controls: 0,
@@ -2025,15 +2084,14 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
 
   const renderPosterContent = () => {
     if (trailerActive && trailerSource) {
-      if (trailerSource.type === 'video') {
-        return (
+      const player = trailerSource.type === 'video'
+        ? (
           <Video
             ref={inlineTrailerRef}
             style={styles.cardVideo}
             source={{ uri: trailerSource.uri }}
-            resizeMode={ResizeMode.COVER}
+            resizeMode={ResizeMode.CONTAIN}
             shouldPlay={!trailerPaused}
-            isLooping
             onLoad={() => {
               setTrailerLoading(false);
               setTrailerPaused(false);
@@ -2050,32 +2108,36 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
               }, 1600);
             }}
           />
+        ) : (
+          <WebView
+            ref={webViewRef}
+            style={styles.cardVideo}
+            source={youtubeHtml ? { html: youtubeHtml, baseUrl: 'https://www.youtube.com' } : { uri: trailerSource.uri }}
+            originWhitelist={['*']}
+            allowsFullscreenVideo
+            allowsInlineMediaPlayback
+            javaScriptEnabled
+            mediaPlaybackRequiresUserAction={false}
+            onLoadEnd={() => setTrailerLoading(false)}
+            onMessage={youtubeHtml ? handleWebMessage : undefined}
+            onError={() => {
+              stopTrailer();
+              setTrailerError('Unable to load trailer');
+              if (trailerErrorTimeout.current) {
+                clearTimeout(trailerErrorTimeout.current);
+              }
+              trailerErrorTimeout.current = setTimeout(() => {
+                setTrailerError(null);
+                trailerErrorTimeout.current = null;
+              }, 1600);
+            }}
+          />
         );
-      }
+
       return (
-        <WebView
-          ref={webViewRef}
-          style={styles.cardVideo}
-          source={youtubeHtml ? { html: youtubeHtml, baseUrl: 'https://www.youtube.com' } : { uri: trailerSource.uri }}
-          originWhitelist={['*']}
-          allowsFullscreenVideo
-          allowsInlineMediaPlayback
-          javaScriptEnabled
-          mediaPlaybackRequiresUserAction={false}
-          onLoadEnd={() => setTrailerLoading(false)}
-          onMessage={youtubeHtml ? handleWebMessage : undefined}
-          onError={() => {
-            stopTrailer();
-            setTrailerError('Unable to load trailer');
-            if (trailerErrorTimeout.current) {
-              clearTimeout(trailerErrorTimeout.current);
-            }
-            trailerErrorTimeout.current = setTimeout(() => {
-              setTrailerError(null);
-              trailerErrorTimeout.current = null;
-            }, 1600);
-          }}
-        />
+        <View style={styles.cardVideoFrame}>
+          {player}
+        </View>
       );
     }
 
@@ -2555,28 +2617,60 @@ const styles = StyleSheet.create({
   },
   movieBattleContentTop: {
     paddingTop: 42,
+    paddingBottom: 24,
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
   },
   movieBattleContentBottom: {
+    paddingTop: 24,
     paddingBottom: 42,
     alignItems: 'flex-start',
     justifyContent: 'flex-end',
   },
   movieBattleContentActive: {
     backgroundColor: 'rgba(10, 10, 10, 0.15)',
+    paddingTop: 18,
+    paddingBottom: 20,
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
   },
   movieBattleTitle: {
     fontSize: 34,
     color: '#FFFFFF',
     fontFamily: 'FredokaOne_400Regular',
-    marginTop: 18,
-    marginBottom: 10,
+    marginTop: 0,
+  },
+  movieBattleTitleDefault: {
+    marginBottom: 14,
+  },
+  movieBattleTitleFloating: {
+    marginBottom: 6,
+  },
+  movieBattleMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  movieBattleMetaDefault: {
+    marginBottom: 12,
+  },
+  movieBattleMetaFloating: {
+    marginBottom: 8,
   },
   movieBattleInfo: {
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.78)',
     fontFamily: 'FredokaOne_400Regular',
+    flexShrink: 1,
+    flexGrow: 1,
+    marginRight: 12,
+  },
+  movieBattleMetaRating: {
+    marginLeft: 12,
+    flexShrink: 0,
+  },
+  movieBattleMetaRatingSolo: {
+    marginLeft: 0,
   },
   movieBattleHint: {
     fontSize: 12,
@@ -2589,6 +2683,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 12,
+  },
+  movieBattleVideoFrame: {
+    borderRadius: 18,
+    overflow: 'hidden',
+    marginTop: 12,
+    marginBottom: 10,
+    alignSelf: 'center',
+    backgroundColor: '#000',
   },
   movieBattleVideo: {
     ...StyleSheet.absoluteFillObject,
@@ -2670,9 +2772,15 @@ const styles = StyleSheet.create({
     width: '92%',
     height: '92%',
   },
-  cardVideo: {
+  cardVideoFrame: {
     width: '100%',
-    height: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+  },
+  cardVideo: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: '#000',
   },
   cardTrailerOverlay: {
