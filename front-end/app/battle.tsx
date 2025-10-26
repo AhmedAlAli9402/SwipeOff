@@ -6,6 +6,8 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  LayoutChangeEvent,
+  Linking,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -45,6 +47,9 @@ const PANEL_ALT = '#121212';
 const BORDER_COLOR = '#2A2A2A';
 const SURFACE_GLOW = 'rgba(255, 107, 53, 0.6)';
 const MOVIE_TRAILER_ASPECT = 16 / 9;
+const CARD_DEFAULT_RATIO = 0.5;
+const CARD_MIN_RATIO = 0;
+const CARD_MAX_RATIO = 1 - CARD_MIN_RATIO;
 
 const RESTAURANT_GALLERY_CACHE: Record<string, string[]> = {};
 
@@ -142,6 +147,27 @@ export default function BattleScreen() {
   const bottomCardTranslate = useRef(new Animated.Value(0)).current;
   const topCardRotate = useRef(new Animated.Value(0)).current;
   const bottomCardRotate = useRef(new Animated.Value(0)).current;
+  const topCardHeight = useRef(new Animated.Value(0)).current;
+  const bottomCardHeight = useRef(new Animated.Value(0)).current;
+  const [splitHeight, setSplitHeight] = useState(0);
+  const setCardHeightsImmediate = useCallback((topRatio: number) => {
+    if (!splitHeight) return;
+    const clampedTop = Math.min(CARD_MAX_RATIO, Math.max(CARD_MIN_RATIO, topRatio));
+    const clampedBottom = 1 - clampedTop;
+    topCardHeight.setValue(splitHeight * clampedTop);
+    bottomCardHeight.setValue(splitHeight * clampedBottom);
+  }, [splitHeight, topCardHeight, bottomCardHeight]);
+  const handleSplitLayout = useCallback((event: LayoutChangeEvent) => {
+    const nextHeight = event.nativeEvent.layout.height;
+    setSplitHeight((prev) => {
+      if (Math.abs(prev - nextHeight) < 1) {
+        return prev;
+      }
+      topCardHeight.setValue(nextHeight * CARD_DEFAULT_RATIO);
+      bottomCardHeight.setValue(nextHeight * CARD_DEFAULT_RATIO);
+      return nextHeight;
+    });
+  }, [topCardHeight, bottomCardHeight]);
 
   const updateCountdownFromDeadline = useCallback((deadlineMs: number | null) => {
     if (countdownTimerRef.current) {
@@ -174,18 +200,25 @@ export default function BattleScreen() {
     bottomCardTranslate.setValue(0);
     topCardRotate.setValue(0);
     bottomCardRotate.setValue(0);
+    setCardHeightsImmediate(CARD_DEFAULT_RATIO);
     setHasVoted(false);
     if (!isGroupMode) {
       setCountdown(maxTime);
       roundStartRef.current = Date.now();
     }
-  }, [currentBattle, maxTime, isGroupMode, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+  }, [currentBattle, maxTime, isGroupMode, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, setCardHeightsImmediate]);
 
   useEffect(() => {
     if (!isGroupMode || !memberId || isHostMember || hasBattleBegun) {
       setWaitingForHost(false);
     }
   }, [isGroupMode, memberId, isHostMember, hasBattleBegun]);
+
+  useEffect(() => {
+    if (!splitHeight) return;
+    topCardHeight.setValue(splitHeight * CARD_DEFAULT_RATIO);
+    bottomCardHeight.setValue(splitHeight * CARD_DEFAULT_RATIO);
+  }, [splitHeight, topCardHeight, bottomCardHeight]);
 
   useEffect(() => {
     setBattlesPlayed(0);
@@ -382,7 +415,8 @@ export default function BattleScreen() {
     }
   }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember, battlesPlayed, mergeChoiceDetails]);
 
-  const resetCardTransforms = useCallback(() => {
+  const resetCardTransforms = useCallback((options?: { preserveHeights?: boolean }) => {
+    const preserveHeights = options?.preserveHeights ?? false;
     Animated.parallel([
       Animated.spring(topCardTranslate, {
         toValue: 0,
@@ -409,7 +443,24 @@ export default function BattleScreen() {
         friction: 14,
       }),
     ]).start();
-  }, [topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+
+    if (!preserveHeights && splitHeight) {
+      Animated.parallel([
+        Animated.spring(topCardHeight, {
+          toValue: splitHeight * CARD_DEFAULT_RATIO,
+          useNativeDriver: false,
+          tension: 140,
+          friction: 18,
+        }),
+        Animated.spring(bottomCardHeight, {
+          toValue: splitHeight * CARD_DEFAULT_RATIO,
+          useNativeDriver: false,
+          tension: 140,
+          friction: 18,
+        }),
+      ]).start();
+    }
+  }, [topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, splitHeight, topCardHeight, bottomCardHeight]);
 
   const removeCardAndSubmit = useCallback((removed: 'top' | 'bottom', autoTimeout: boolean) => {
     if (autoPickTriggeredRef.current) return;
@@ -425,6 +476,21 @@ export default function BattleScreen() {
     setDismissedCard(removed);
     const translate = removed === 'top' ? topCardTranslate : bottomCardTranslate;
     const rotate = removed === 'top' ? topCardRotate : bottomCardRotate;
+    const minimizedHeight = removed === 'top' ? topCardHeight : bottomCardHeight;
+    const expandedHeight = removed === 'top' ? bottomCardHeight : topCardHeight;
+    const minimizedTarget = splitHeight ? splitHeight * CARD_MIN_RATIO : null;
+    const expandedTarget = splitHeight ? splitHeight * CARD_MAX_RATIO : null;
+
+    let completed = 0;
+    const expected = minimizedTarget !== null && expandedTarget !== null ? 2 : 1;
+    const handleDone = () => {
+      completed += 1;
+      if (completed >= expected) {
+        void submitSelection(fallbackWinner, autoTimeout);
+        resetCardTransforms({ preserveHeights: true });
+      }
+    };
+
     Animated.parallel([
       Animated.timing(translate, {
         toValue: removed === 'top' ? -320 : 320,
@@ -436,11 +502,25 @@ export default function BattleScreen() {
         duration: 220,
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      void submitSelection(fallbackWinner, autoTimeout);
-      resetCardTransforms();
-    });
-  }, [resetCardTransforms, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+    ]).start(handleDone);
+
+    if (minimizedTarget !== null && expandedTarget !== null) {
+      Animated.parallel([
+        Animated.timing(minimizedHeight, {
+          toValue: minimizedTarget,
+          duration: 260,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }),
+        Animated.timing(expandedHeight, {
+          toValue: expandedTarget,
+          duration: 260,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }),
+      ]).start(handleDone);
+    }
+  }, [resetCardTransforms, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, topCardHeight, bottomCardHeight, splitHeight]);
 
   const panResponder = useMemo(() => {
     if (!currentBattle || isLoading || (isGroupMode && hasVoted)) {
@@ -456,6 +536,25 @@ export default function BattleScreen() {
         bottomCardTranslate.setValue(Math.max(0, clamped));
         topCardRotate.setValue(Math.min(0, clamped / 120));
         bottomCardRotate.setValue(Math.max(0, clamped / 120));
+        const upwardProgress = clamped < 0 ? Math.min(1, Math.abs(clamped) / 160) : 0;
+        const downwardProgress = clamped > 0 ? Math.min(1, Math.abs(clamped) / 160) : 0;
+        if (!splitHeight) {
+          return;
+        }
+        if (upwardProgress > 0) {
+          const topRatio = CARD_DEFAULT_RATIO - (CARD_DEFAULT_RATIO - CARD_MIN_RATIO) * upwardProgress;
+          const bottomRatio = 1 - topRatio;
+          topCardHeight.setValue(splitHeight * topRatio);
+          bottomCardHeight.setValue(splitHeight * bottomRatio);
+        } else if (downwardProgress > 0) {
+          const bottomRatio = CARD_DEFAULT_RATIO - (CARD_DEFAULT_RATIO - CARD_MIN_RATIO) * downwardProgress;
+          const topRatio = 1 - bottomRatio;
+          topCardHeight.setValue(splitHeight * topRatio);
+          bottomCardHeight.setValue(splitHeight * bottomRatio);
+        } else {
+          topCardHeight.setValue(splitHeight * CARD_DEFAULT_RATIO);
+          bottomCardHeight.setValue(splitHeight * CARD_DEFAULT_RATIO);
+        }
       },
       onPanResponderTerminate: () => {
         autoPickTriggeredRef.current = false;
@@ -476,7 +575,7 @@ export default function BattleScreen() {
         }
       },
     });
-  }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+  }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, topCardHeight, bottomCardHeight, splitHeight]);
 
   const panHandlers = panResponder ? panResponder.panHandlers : undefined;
 
@@ -945,6 +1044,7 @@ export default function BattleScreen() {
       <View
         style={styles.splitContainer}
         {...(panHandlers ?? {})}
+        onLayout={handleSplitLayout}
       >
         <Animated.View
           pointerEvents={dismissedCard === 'top' ? 'none' : 'auto'}
@@ -953,25 +1053,32 @@ export default function BattleScreen() {
             styles.choiceWrapperVertical,
             styles.topChoice,
             dismissedCard === 'top' ? styles.choiceDismissed : null,
-            {
-              transform: [
-                { translateY: topCardTranslate },
-                {
-                  rotate: topCardRotate.interpolate({
-                    inputRange: [-1, 1],
-                    outputRange: ['-8deg', '8deg'],
-                  }),
-                },
-              ],
-            },
+            splitHeight > 0 ? { height: topCardHeight } : styles.choiceWrapperHalf,
           ]}
         >
-          <ChoiceCard
-            key={`left-${currentBattle.left.itemId}`}
-            choice={currentBattle.left}
-            domain={domain}
-            layout="battleTop"
-          />
+          <Animated.View
+            style={[
+              styles.choiceContent,
+              {
+                transform: [
+                  { translateY: topCardTranslate },
+                  {
+                    rotate: topCardRotate.interpolate({
+                      inputRange: [-1, 1],
+                      outputRange: ['-8deg', '8deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <ChoiceCard
+              key={`left-${currentBattle.left.itemId}`}
+              choice={currentBattle.left}
+              domain={domain}
+              layout="battleTop"
+            />
+          </Animated.View>
         </Animated.View>
 
         <Animated.View
@@ -981,25 +1088,32 @@ export default function BattleScreen() {
             styles.choiceWrapperVertical,
             styles.bottomChoice,
             dismissedCard === 'bottom' ? styles.choiceDismissed : null,
-            {
-              transform: [
-                { translateY: bottomCardTranslate },
-                {
-                  rotate: bottomCardRotate.interpolate({
-                    inputRange: [-1, 1],
-                    outputRange: ['-8deg', '8deg'],
-                  }),
-                },
-              ],
-            },
+            splitHeight > 0 ? { height: bottomCardHeight } : styles.choiceWrapperHalf,
           ]}
         >
-          <ChoiceCard
-            key={`right-${currentBattle.right.itemId}`}
-            choice={currentBattle.right}
-            domain={domain}
-            layout="battleBottom"
-          />
+          <Animated.View
+            style={[
+              styles.choiceContent,
+              {
+                transform: [
+                  { translateY: bottomCardTranslate },
+                  {
+                    rotate: bottomCardRotate.interpolate({
+                      inputRange: [-1, 1],
+                      outputRange: ['-8deg', '8deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <ChoiceCard
+              key={`right-${currentBattle.right.itemId}`}
+              choice={currentBattle.right}
+              domain={domain}
+              layout="battleBottom"
+            />
+          </Animated.View>
         </Animated.View>
       </View>
 
@@ -1431,6 +1545,16 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
     () => resolveTrailerSource(choice.mediaTrailer ?? undefined),
     [choice.mediaTrailer],
   );
+  const externalTrailerUri = useMemo(() => getExternalTrailerUri(trailerSource), [trailerSource]);
+  const externalTrailerLabel = useMemo(() => {
+    if (!trailerSource) {
+      return 'Open trailer';
+    }
+    if (trailerSource.type === 'web' && trailerSource.provider === 'youtube') {
+      return 'Open on YouTube';
+    }
+    return 'Open trailer in browser';
+  }, [trailerSource]);
   const [trailerActive, setTrailerActive] = useState(false);
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [trailerLoading, setTrailerLoading] = useState(false);
@@ -1488,7 +1612,21 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
     const script = buildGenericVideoCommandScript(command);
     webViewRef.current?.injectJavaScript(script);
   }, [trailerSource]);
-
+  const stopTrailer = useCallback(() => {
+    if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.stopAsync().catch(() => undefined);
+    } else if (trailerSource?.type === 'web') {
+      sendWebCommand('stop');
+    }
+    if (trailerErrorTimeout.current) {
+      clearTimeout(trailerErrorTimeout.current);
+      trailerErrorTimeout.current = null;
+    }
+    setTrailerActive(false);
+    setTrailerPaused(false);
+    setTrailerLoading(false);
+    setTrailerError(null);
+  }, [sendWebCommand, trailerSource]);
   const handleWebMessage = useCallback((event: WebViewMessageEvent) => {
     const { data } = event.nativeEvent;
     if (!data) {
@@ -1509,6 +1647,18 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
           setTrailerPaused(false);
           setTrailerLoading(false);
         }
+      } else if (payload.type === 'error') {
+        const code = typeof payload.code === 'number' ? payload.code : Number(payload.code);
+        let message = 'Trailer is unavailable right now.';
+        if (code === 101 || code === 150) {
+          message = 'Trailer playback is blocked by the publisher.';
+        } else if (code === 5) {
+          message = 'Trailer cannot play in this format.';
+        }
+        stopTrailer();
+        setTrailerLoading(false);
+        setTrailerPaused(false);
+        setTrailerError(message);
       }
     } catch {
       if (data === 'ready') {
@@ -1516,23 +1666,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
         setTrailerPaused(false);
       }
     }
-  }, []);
-
-  const stopTrailer = useCallback(() => {
-    if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.stopAsync().catch(() => undefined);
-    } else if (trailerSource?.type === 'web') {
-      sendWebCommand('stop');
-    }
-    if (trailerErrorTimeout.current) {
-      clearTimeout(trailerErrorTimeout.current);
-      trailerErrorTimeout.current = null;
-    }
-    setTrailerActive(false);
-    setTrailerPaused(false);
-    setTrailerLoading(false);
-    setTrailerError(null);
-  }, [sendWebCommand, trailerSource]);
+  }, [stopTrailer]);
 
   const startTrailer = useCallback(() => {
     if (!trailerSource) {
@@ -1572,6 +1706,19 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
     setTrailerPaused(false);
     setTrailerLoading(false);
   }, [trailerActive, trailerPaused, sendWebCommand, trailerSource]);
+
+  const openExternalTrailer = useCallback(() => {
+    if (!externalTrailerUri) {
+      return;
+    }
+    Linking.openURL(externalTrailerUri)
+      .then(() => {
+        stopTrailer();
+      })
+      .catch(() => {
+        setTrailerError('Unable to open trailer externally');
+      });
+  }, [externalTrailerUri, stopTrailer]);
 
   const togglePause = useCallback(() => {
     if (trailerPaused) {
@@ -1618,10 +1765,12 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
                 if (trailerErrorTimeout.current) {
                   clearTimeout(trailerErrorTimeout.current);
                 }
-                trailerErrorTimeout.current = setTimeout(() => {
-                  setTrailerError(null);
-                  trailerErrorTimeout.current = null;
-                }, 1600);
+                if (!externalTrailerUri) {
+                  trailerErrorTimeout.current = setTimeout(() => {
+                    setTrailerError(null);
+                    trailerErrorTimeout.current = null;
+                  }, 1600);
+                }
               }}
             />
           ) : (
@@ -1642,10 +1791,12 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
                 if (trailerErrorTimeout.current) {
                   clearTimeout(trailerErrorTimeout.current);
                 }
-                trailerErrorTimeout.current = setTimeout(() => {
-                  setTrailerError(null);
-                  trailerErrorTimeout.current = null;
-                }, 1600);
+                if (!externalTrailerUri) {
+                  trailerErrorTimeout.current = setTimeout(() => {
+                    setTrailerError(null);
+                    trailerErrorTimeout.current = null;
+                  }, 1600);
+                }
               }}
             />
           )}
@@ -1754,6 +1905,15 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
       {trailerError ? (
         <View style={styles.movieBattleTrailerOverlay}>
           <Text style={styles.movieBattleTrailerError}>{trailerError}</Text>
+          {externalTrailerUri ? (
+            <TouchableOpacity
+              style={styles.movieBattleTrailerExternalButton}
+              onPress={openExternalTrailer}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.movieBattleTrailerExternalText}>{externalTrailerLabel}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -1843,6 +2003,16 @@ function resolveTrailerSource(value?: string | null): TrailerSource | null {
 
 const YOUTUBE_BRIDGE_GLOBAL = '__lorTrailerBridge';
 
+function getExternalTrailerUri(source: TrailerSource | null): string | null {
+  if (!source) {
+    return null;
+  }
+  if (source.type === 'web' && source.provider === 'youtube' && source.videoId) {
+    return `https://www.youtube.com/watch?v=${source.videoId}`;
+  }
+  return source.uri;
+}
+
 function buildYouTubePlayerHtml(videoId: string): string {
   return `
 <!DOCTYPE html>
@@ -1902,6 +2072,9 @@ function buildYouTubePlayerHtml(videoId: string): string {
             },
             onStateChange: function(event) {
               window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'state', state: event.data }));
+            },
+            onError: function(event) {
+              window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', code: event.data }));
             }
           }
         });
@@ -1946,6 +2119,16 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
   const mediaPrimary = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
   const [imageFailed, setImageFailed] = useState(false);
   const trailerSource = useMemo(() => resolveTrailerSource(choice.mediaTrailer ?? undefined), [choice.mediaTrailer]);
+  const externalTrailerUri = useMemo(() => getExternalTrailerUri(trailerSource), [trailerSource]);
+  const externalTrailerLabel = useMemo(() => {
+    if (!trailerSource) {
+      return 'Open trailer';
+    }
+    if (trailerSource.type === 'web' && trailerSource.provider === 'youtube') {
+      return 'Open on YouTube';
+    }
+    return 'Open trailer in browser';
+  }, [trailerSource]);
   const [trailerActive, setTrailerActive] = useState(false);
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [trailerLoading, setTrailerLoading] = useState(false);
@@ -1972,6 +2155,22 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
     webViewRef.current?.injectJavaScript(script);
   }, [trailerSource]);
 
+  const stopTrailer = useCallback(() => {
+    if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
+      inlineTrailerRef.current.stopAsync().catch(() => undefined);
+    } else if (trailerSource?.type === 'web') {
+      sendWebCommand('stop');
+    }
+    if (trailerErrorTimeout.current) {
+      clearTimeout(trailerErrorTimeout.current);
+      trailerErrorTimeout.current = null;
+    }
+    setTrailerActive(false);
+    setTrailerPaused(false);
+    setTrailerLoading(false);
+    setTrailerError(null);
+  }, [sendWebCommand, trailerSource]);
+
   const handleWebMessage = useCallback((event: WebViewMessageEvent) => {
     const { data } = event.nativeEvent;
     if (!data) {
@@ -1992,6 +2191,18 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
           setTrailerPaused(false);
           setTrailerLoading(false);
         }
+      } else if (payload.type === 'error') {
+        const code = typeof payload.code === 'number' ? payload.code : Number(payload.code);
+        let message = 'Trailer is unavailable right now.';
+        if (code === 101 || code === 150) {
+          message = 'Trailer playback is blocked by the publisher.';
+        } else if (code === 5) {
+          message = 'Trailer cannot play in this format.';
+        }
+        stopTrailer();
+        setTrailerLoading(false);
+        setTrailerPaused(false);
+        setTrailerError(message);
       }
     } catch {
       if (data === 'ready') {
@@ -1999,7 +2210,7 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
         setTrailerPaused(false);
       }
     }
-  }, []);
+  }, [stopTrailer]);
 
   const imageKey = useMemo(() => (
     mediaPrimary ? `${choice.itemId}:${mediaPrimary}` : `${choice.itemId}:fallback`
@@ -2008,22 +2219,6 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
   useEffect(() => {
     setImageFailed(false);
   }, [imageKey]);
-
-  const stopTrailer = useCallback(() => {
-    if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.stopAsync().catch(() => undefined);
-    } else if (trailerSource?.type === 'web') {
-      sendWebCommand('stop');
-    }
-    if (trailerErrorTimeout.current) {
-      clearTimeout(trailerErrorTimeout.current);
-      trailerErrorTimeout.current = null;
-    }
-    setTrailerActive(false);
-    setTrailerPaused(false);
-    setTrailerLoading(false);
-    setTrailerError(null);
-  }, [sendWebCommand, trailerSource]);
 
   const startTrailer = useCallback(() => {
     if (!trailerSource) {
@@ -2064,6 +2259,19 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
     setTrailerLoading(false);
   }, [trailerActive, trailerPaused, sendWebCommand, trailerSource]);
 
+  const openExternalTrailer = useCallback(() => {
+    if (!externalTrailerUri) {
+      return;
+    }
+    Linking.openURL(externalTrailerUri)
+      .then(() => {
+        stopTrailer();
+      })
+      .catch(() => {
+        setTrailerError('Unable to open trailer externally');
+      });
+  }, [externalTrailerUri, stopTrailer]);
+
   const togglePause = useCallback(() => {
     if (trailerPaused) {
       resumeTrailer();
@@ -2102,10 +2310,12 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
               if (trailerErrorTimeout.current) {
                 clearTimeout(trailerErrorTimeout.current);
               }
-              trailerErrorTimeout.current = setTimeout(() => {
-                setTrailerError(null);
-                trailerErrorTimeout.current = null;
-              }, 1600);
+              if (!externalTrailerUri) {
+                trailerErrorTimeout.current = setTimeout(() => {
+                  setTrailerError(null);
+                  trailerErrorTimeout.current = null;
+                }, 1600);
+              }
             }}
           />
         ) : (
@@ -2126,10 +2336,12 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
               if (trailerErrorTimeout.current) {
                 clearTimeout(trailerErrorTimeout.current);
               }
-              trailerErrorTimeout.current = setTimeout(() => {
-                setTrailerError(null);
-                trailerErrorTimeout.current = null;
-              }, 1600);
+              if (!externalTrailerUri) {
+                trailerErrorTimeout.current = setTimeout(() => {
+                  setTrailerError(null);
+                  trailerErrorTimeout.current = null;
+                }, 1600);
+              }
             }}
           />
         );
@@ -2208,6 +2420,15 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
         {trailerError ? (
           <View style={styles.cardTrailerOverlay}>
             <Text style={styles.cardTrailerError}>{trailerError}</Text>
+            {externalTrailerUri ? (
+              <TouchableOpacity
+                style={styles.cardTrailerExternalButton}
+                onPress={openExternalTrailer}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.cardTrailerExternalText}>{externalTrailerLabel}</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -2349,12 +2570,18 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   choiceWrapper: {
-    flex: 1,
     width: '100%',
     overflow: 'hidden',
   },
   choiceWrapperVertical: {
+    justifyContent: 'center',
+  },
+  choiceWrapperHalf: {
     flex: 1,
+  },
+  choiceContent: {
+    flex: 1,
+    justifyContent: 'center',
   },
   topChoice: {
     backgroundColor: PANEL_BASE,
@@ -2707,6 +2934,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'FredokaOne_400Regular',
     letterSpacing: 0.5,
+    textAlign: 'center',
+    paddingHorizontal: 18,
+  },
+  movieBattleTrailerExternalButton: {
+    marginTop: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  movieBattleTrailerExternalText: {
+    color: SECONDARY_ACCENT,
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
   },
   movieBattleTrailerButton: {
     marginTop: 12,
@@ -2827,6 +3070,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#FFFFFF',
     fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    paddingHorizontal: 18,
+  },
+  cardTrailerExternalButton: {
+    marginTop: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  cardTrailerExternalText: {
+    color: SECONDARY_ACCENT,
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
   },
   cardMeta: {
     flex: 0,
