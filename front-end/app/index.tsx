@@ -41,7 +41,6 @@ const TEXT_PRIMARY = '#FFFFFF';
 const TEXT_MUTED = 'rgba(255, 255, 255, 0.75)';
 const TEXT_SUBTLE = 'rgba(255, 255, 255, 0.55)';
 const STEP_TITLES = [
-  'Learn the basics',
   'Create or join',
   'Pick a category',
   'Set your timer',
@@ -50,8 +49,8 @@ const STEP_TITLES = [
   'Review & start',
 ];
 const TOTAL_STEPS = STEP_TITLES.length;
-const NUMBER_PICKER_VISIBLE_ROWS = 5;
-const NUMBER_PICKER_ITEM_HEIGHT = 64;
+const NUMBER_PICKER_VISIBLE_ROWS = 8;
+const NUMBER_PICKER_ITEM_HEIGHT = 80;
 const TOP_SELECTION_GRADIENT: readonly [ColorValue, ColorValue] = [
   'rgba(10,10,10,0.6)',
   'rgba(10,10,10,0.15)',
@@ -115,7 +114,7 @@ const ENTRY_CHOICES: SelectionOption<'create' | 'join'>[] = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const [currentStep, setCurrentStep] = useState(0);
   const [domain, setDomain] = useState<Domain>('restaurants');
@@ -143,6 +142,7 @@ export default function HomeScreen() {
   const [dismissedDomain, setDismissedDomain] = useState<Domain | null>(null);
   const [domainLocked, setDomainLocked] = useState(false);
   const VERTICAL_SWIPE_THRESHOLD = Math.min(screenHeight * 0.18, 200);
+  const HORIZONTAL_SWIPE_THRESHOLD = Math.min(screenWidth * 0.18, 140);
   const modeTopTranslate = useRef(new Animated.Value(0)).current;
   const modeBottomTranslate = useRef(new Animated.Value(0)).current;
   const [dismissedMode, setDismissedMode] = useState<'group' | 'solo' | null>(null);
@@ -164,14 +164,39 @@ export default function HomeScreen() {
   const goBack = useCallback(() => {
     setCurrentStep((prev) => {
       const next = Math.max(prev - 1, 0);
-      if (next <= 1) {
+      if (next <= 0) {
         setFlowRoute(null);
       }
       return next;
     });
   }, [setFlowRoute]);
 
-  const entryPanEnabled = currentStep === 1 && !entryLocked;
+  const showNavigationArrows = useMemo(() => {
+    if (showInviteModal || showJoinModal) return false;
+    if (isStarting || joiningRoom || isJoiningExisting) return false;
+    return true;
+  }, [isJoiningExisting, isStarting, joiningRoom, showInviteModal, showJoinModal]);
+
+  const horizontalSwipeEnabled = useMemo(() => showNavigationArrows, [showNavigationArrows]);
+  const isCardStackStep = useMemo(() => [0, 1, 4].includes(currentStep), [currentStep]);
+
+  const horizontalSwipePan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: (_, gesture) => horizontalSwipeEnabled && Math.abs(gesture.dx) > Math.abs(gesture.dy) && Math.abs(gesture.dx) > 6,
+    onMoveShouldSetPanResponder: (_, gesture) => horizontalSwipeEnabled && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2 && Math.abs(gesture.dx) > 18,
+    onPanResponderRelease: (_, { dx, vx }) => {
+      if (!horizontalSwipeEnabled) {
+        return;
+      }
+      const velocityThreshold = 0.55;
+      if ((dx <= -HORIZONTAL_SWIPE_THRESHOLD || vx <= -velocityThreshold) && currentStep < TOTAL_STEPS - 1 && !isCardStackStep) {
+        goNext();
+      } else if ((dx >= HORIZONTAL_SWIPE_THRESHOLD || vx >= velocityThreshold) && currentStep > 0) {
+        goBack();
+      }
+    },
+  }), [HORIZONTAL_SWIPE_THRESHOLD, currentStep, goBack, goNext, horizontalSwipeEnabled, isCardStackStep]);
+
+  const entryPanEnabled = currentStep === 0 && !entryLocked;
 
   const resetEntryState = useCallback((options?: { keepFlowRoute?: boolean }) => {
     setDismissedEntry(null);
@@ -188,7 +213,7 @@ export default function HomeScreen() {
       setFlowRoute('create');
       setEntryLocked(true);
       setTimeout(() => {
-        goToStep(2);
+        goToStep(1);
         resetEntryState({ keepFlowRoute: true });
       }, 240);
       return;
@@ -202,7 +227,7 @@ export default function HomeScreen() {
   }, [goToStep, resetEntryState, setFlowRoute, setShowJoinModal, setJoinError]);
 
   const animateEntryDismiss = useCallback((removed: 'create' | 'join', direction: number) => {
-    if (entryLocked || currentStep !== 1) {
+    if (entryLocked || currentStep !== 0) {
       return;
     }
     setEntryLocked(true);
@@ -219,8 +244,9 @@ export default function HomeScreen() {
     });
   }, [completeEntrySelection, currentStep, entryBottomTranslate, entryLocked, entryTopTranslate, screenHeight, setDismissedEntry, setEntryLocked]);
 
+  const entryLastDirection = useRef<'up' | 'down' | null>(null);
+
   const entryStackPan = useMemo(() => {
-    let activeDirection: 'up' | 'down' | null = null;
     const resetTransforms = () => {
       Animated.spring(entryTopTranslate, {
         toValue: 0,
@@ -232,47 +258,38 @@ export default function HomeScreen() {
         useNativeDriver: true,
         bounciness: 12,
       }).start();
-      activeDirection = null;
+      entryLastDirection.current = null;
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => entryPanEnabled,
       onMoveShouldSetPanResponder: (_, gesture) => entryPanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
-        if (!activeDirection) {
-          if (dy < 0) {
-            activeDirection = 'up';
-          } else if (dy > 0) {
-            activeDirection = 'down';
-          }
-        }
-        if (activeDirection === 'up') {
+        if (dy < -1) {
           entryTopTranslate.setValue(Math.min(0, dy));
           entryBottomTranslate.setValue(0);
-        } else if (activeDirection === 'down') {
+          entryLastDirection.current = 'up';
+        } else if (dy > 1) {
           entryBottomTranslate.setValue(Math.max(0, dy));
           entryTopTranslate.setValue(0);
+          entryLastDirection.current = 'down';
         }
       },
       onPanResponderRelease: (_, { dy, vy }) => {
-        if (activeDirection === 'up') {
+        const direction = entryLastDirection.current;
+        if (direction === 'up') {
           const shouldDismiss = dy <= -VERTICAL_SWIPE_THRESHOLD || vy <= -0.9;
           if (shouldDismiss) {
-            activeDirection = null;
             animateEntryDismiss('create', -1);
-          } else {
-            resetTransforms();
+            return;
           }
-        } else if (activeDirection === 'down') {
+        } else if (direction === 'down') {
           const shouldDismiss = dy >= VERTICAL_SWIPE_THRESHOLD || vy >= 0.9;
           if (shouldDismiss) {
-            activeDirection = null;
             animateEntryDismiss('join', 1);
-          } else {
-            resetTransforms();
+            return;
           }
-        } else {
-          resetTransforms();
         }
+        resetTransforms();
       },
       onPanResponderTerminate: resetTransforms,
     });
@@ -281,7 +298,7 @@ export default function HomeScreen() {
     setDomain(chosen);
     setDomainLocked(true);
     setTimeout(() => {
-      goToStep(3);
+      goToStep(2);
       setDomainLocked(false);
       setDismissedDomain(null);
       restaurantTranslate.setValue(0);
@@ -290,7 +307,7 @@ export default function HomeScreen() {
   }, [goToStep, movieTranslate, restaurantTranslate, setDomain]);
 
   const animateDismiss = useCallback((removed: Domain, direction: number) => {
-    if (domainLocked || currentStep !== 2) {
+    if (domainLocked || currentStep !== 1) {
       return;
     }
     setDomainLocked(true);
@@ -311,10 +328,11 @@ export default function HomeScreen() {
     });
   }, [completeDomainSelection, currentStep, domainLocked, movieTranslate, restaurantTranslate, screenHeight, setDismissedDomain, setDomainLocked]);
 
-  const domainPanEnabled = currentStep === 2 && !domainLocked;
+  const domainPanEnabled = currentStep === 1 && !domainLocked;
+
+  const domainLastDirection = useRef<'up' | 'down' | null>(null);
 
   const domainStackPan = useMemo(() => {
-    let activeDirection: 'up' | 'down' | null = null;
     const resetTransforms = () => {
       Animated.spring(restaurantTranslate, {
         toValue: 0,
@@ -326,60 +344,51 @@ export default function HomeScreen() {
         useNativeDriver: true,
         bounciness: 12,
       }).start();
-      activeDirection = null;
+      domainLastDirection.current = null;
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => domainPanEnabled,
       onMoveShouldSetPanResponder: (_, gesture) => domainPanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
-        if (!activeDirection) {
-          if (dy < 0) {
-            activeDirection = 'up';
-          } else if (dy > 0) {
-            activeDirection = 'down';
-          }
-        }
-        if (activeDirection === 'up') {
+        if (dy < -1) {
           restaurantTranslate.setValue(Math.min(0, dy));
           movieTranslate.setValue(0);
-        } else if (activeDirection === 'down') {
+          domainLastDirection.current = 'up';
+        } else if (dy > 1) {
           movieTranslate.setValue(Math.max(0, dy));
           restaurantTranslate.setValue(0);
+          domainLastDirection.current = 'down';
         }
       },
       onPanResponderRelease: (_, { dy, vy }) => {
-        if (activeDirection === 'up') {
+        const direction = domainLastDirection.current;
+        if (direction === 'up') {
           const shouldDismiss = dy <= -VERTICAL_SWIPE_THRESHOLD || vy <= -0.9;
           if (shouldDismiss) {
-            activeDirection = null;
             animateDismiss('restaurants', -1);
-          } else {
-            resetTransforms();
+            return;
           }
-        } else if (activeDirection === 'down') {
+        } else if (direction === 'down') {
           const shouldDismiss = dy >= VERTICAL_SWIPE_THRESHOLD || vy >= 0.9;
           if (shouldDismiss) {
-            activeDirection = null;
             animateDismiss('movies', 1);
-          } else {
-            resetTransforms();
+            return;
           }
-        } else {
-          resetTransforms();
         }
+        resetTransforms();
       },
       onPanResponderTerminate: resetTransforms,
     });
   }, [animateDismiss, domainPanEnabled, movieTranslate, restaurantTranslate, VERTICAL_SWIPE_THRESHOLD]);
 
   useEffect(() => {
-    if (currentStep === 1) {
+    if (currentStep === 0) {
       resetEntryState();
     }
   }, [currentStep, resetEntryState]);
 
   useEffect(() => {
-    if (currentStep === 2) {
+    if (currentStep === 1) {
       setDismissedDomain(null);
       setDomainLocked(false);
       restaurantTranslate.setValue(0);
@@ -388,13 +397,13 @@ export default function HomeScreen() {
   }, [currentStep, movieTranslate, restaurantTranslate, setDismissedDomain, setDomainLocked]);
 
   useEffect(() => {
-    if (currentStep >= 2 && flowRoute !== 'create') {
-      goToStep(1);
+    if (currentStep >= 1 && flowRoute !== 'create') {
+      goToStep(0);
     }
   }, [currentStep, flowRoute, goToStep]);
 
   useEffect(() => {
-    if (currentStep === 5) {
+    if (currentStep === 4) {
       setDismissedMode(null);
       setModeLocked(false);
       modeTopTranslate.setValue(0);
@@ -406,7 +415,7 @@ export default function HomeScreen() {
     setGroupMode(selection === 'group');
     setModeLocked(true);
     setTimeout(() => {
-      goToStep(6);
+      goToStep(5);
       setModeLocked(false);
       setDismissedMode(null);
       modeTopTranslate.setValue(0);
@@ -415,7 +424,7 @@ export default function HomeScreen() {
   }, [goToStep, modeBottomTranslate, modeTopTranslate, setGroupMode]);
 
   const animateModeDismiss = useCallback((removed: 'group' | 'solo', direction: number) => {
-    if (modeLocked || currentStep !== 5) {
+    if (modeLocked || currentStep !== 4) {
       return;
     }
     setModeLocked(true);
@@ -431,10 +440,11 @@ export default function HomeScreen() {
     });
   }, [completeModeSelection, currentStep, modeBottomTranslate, modeLocked, modeTopTranslate, screenHeight, setDismissedMode, setModeLocked]);
 
-  const modePanEnabled = currentStep === 5 && !modeLocked;
+  const modePanEnabled = currentStep === 4 && !modeLocked;
+
+  const modeLastDirection = useRef<'up' | 'down' | null>(null);
 
   const modeStackPan = useMemo(() => {
-    let activeDirection: 'up' | 'down' | null = null;
     const resetTransforms = () => {
       Animated.spring(modeTopTranslate, {
         toValue: 0,
@@ -446,60 +456,42 @@ export default function HomeScreen() {
         useNativeDriver: true,
         bounciness: 12,
       }).start();
-      activeDirection = null;
+      modeLastDirection.current = null;
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => modePanEnabled,
       onMoveShouldSetPanResponder: (_, gesture) => modePanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
-        if (!activeDirection) {
-          if (dy < 0) {
-            activeDirection = 'up';
-          } else if (dy > 0) {
-            activeDirection = 'down';
-          }
-        }
-        if (activeDirection === 'up') {
+        if (dy < -1) {
           modeTopTranslate.setValue(Math.min(0, dy));
           modeBottomTranslate.setValue(0);
-        } else if (activeDirection === 'down') {
+          modeLastDirection.current = 'up';
+        } else if (dy > 1) {
           modeBottomTranslate.setValue(Math.max(0, dy));
           modeTopTranslate.setValue(0);
+          modeLastDirection.current = 'down';
         }
       },
       onPanResponderRelease: (_, { dy, vy }) => {
-        if (activeDirection === 'up') {
+        const direction = modeLastDirection.current;
+        if (direction === 'up') {
           const shouldDismiss = dy <= -VERTICAL_SWIPE_THRESHOLD || vy <= -0.9;
           if (shouldDismiss) {
-            activeDirection = null;
             animateModeDismiss('group', -1);
-          } else {
-            resetTransforms();
+            return;
           }
-        } else if (activeDirection === 'down') {
+        } else if (direction === 'down') {
           const shouldDismiss = dy >= VERTICAL_SWIPE_THRESHOLD || vy >= 0.9;
           if (shouldDismiss) {
-            activeDirection = null;
             animateModeDismiss('solo', 1);
-          } else {
-            resetTransforms();
+            return;
           }
-        } else {
-          resetTransforms();
         }
+        resetTransforms();
       },
       onPanResponderTerminate: resetTransforms,
     });
   }, [animateModeDismiss, modeBottomTranslate, modePanEnabled, modeTopTranslate, VERTICAL_SWIPE_THRESHOLD]);
-
-  useEffect(() => {
-    if (currentStep === 3) {
-      setDismissedMode(null);
-      setModeLocked(false);
-      modeTopTranslate.setValue(0);
-      modeBottomTranslate.setValue(0);
-    }
-  }, [currentStep, modeBottomTranslate, modeTopTranslate]);
 
   const handleStart = useCallback(async () => {
     if (isStarting) return;
@@ -581,29 +573,8 @@ export default function HomeScreen() {
     }
   }, [isJoiningExisting, joinCode, joinDisplayName, router]);
 
-  const renderIntroStep = () => (
-    <View style={styles.introContainer}>
-      <Text style={styles.introTitle}>Swipe practice</Text>
-      <View style={styles.introIllustration}>
-        <View style={styles.introCardTop}>
-          <View style={styles.introArrowUp} />
-          <View style={styles.introCard} />
-        </View>
-        <View style={styles.introCardBottom}>
-          <View style={styles.introCard} />
-          <View style={styles.introArrowDown} />
-        </View>
-        <Text style={styles.introSwipeLabel}>Swipe to choose</Text>
-      </View>
-      <TouchableOpacity style={styles.primaryButton} onPress={() => goToStep(1)}>
-        <Text style={styles.primaryButtonText}>Start setup</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   const renderEntryStep = () => (
     <View style={styles.selectionContainer}>
-      <Text style={styles.selectionInstruction}>Swipe away the path you don’t need. Swipe up to remove the top card, or down to remove the bottom card.</Text>
       <View style={styles.selectionStack} {...entryStackPan.panHandlers}>
         <Animated.View
           style={[
@@ -661,7 +632,6 @@ export default function HomeScreen() {
 
   const renderDomainStep = () => (
     <View style={styles.selectionContainer}>
-      <Text style={styles.selectionInstruction}>Swipe away the category you don’t want to battle. Swipe up to remove the top card, or down to remove the bottom card.</Text>
       <View style={styles.selectionStack} {...domainStackPan.panHandlers}>
         <Animated.View
           style={[
@@ -719,8 +689,6 @@ export default function HomeScreen() {
 
   const renderTimerStep = () => (
     <View style={styles.pickerStage}>
-      <Text style={styles.stageTitle}>Set the decision timer</Text>
-      <Text style={styles.stageSubtitle}>Scroll to choose how long each matchup should last.</Text>
       <NumberPicker
         label="Seconds"
         min={MIN_TIMER}
@@ -728,35 +696,28 @@ export default function HomeScreen() {
         value={timer}
         onChange={setTimer}
         suffix="s"
-        active={currentStep === 3}
+        active={currentStep === 2}
       />
-      <TouchableOpacity style={styles.primaryButton} onPress={goNext}>
-        <Text style={styles.primaryButtonText}>Next</Text>
-      </TouchableOpacity>
+      <Text style={styles.stageSwipeHint}>Swipe left to continue or right to go back.</Text>
     </View>
   );
 
   const renderQuestionStep = () => (
     <View style={styles.pickerStage}>
-      <Text style={styles.stageTitle}>How many matchups?</Text>
-      <Text style={styles.stageSubtitle}>Scroll to line up the number of rounds for this battle.</Text>
       <NumberPicker
         label="Rounds"
         min={MIN_QUESTIONS}
         max={MAX_QUESTIONS}
         value={questionCount}
         onChange={setQuestionCount}
-        active={currentStep === 4}
+        active={currentStep === 3}
       />
-      <TouchableOpacity style={styles.primaryButton} onPress={goNext}>
-        <Text style={styles.primaryButtonText}>Next</Text>
-      </TouchableOpacity>
+      <Text style={styles.stageSwipeHint}>Swipe left to continue or right to go back.</Text>
     </View>
   );
 
   const renderModeStep = () => (
     <View style={styles.selectionContainer}>
-      <Text style={styles.selectionInstruction}>Swipe away the battle mode you don’t want. Swipe up to remove the top card, or down to remove the bottom card.</Text>
       <View style={styles.selectionStack} {...modeStackPan.panHandlers}>
         <Animated.View
           style={[
@@ -839,15 +800,14 @@ export default function HomeScreen() {
     </View>
   );
 
-  const stepContent = useMemo(() => {
-    if (currentStep === 0) return renderIntroStep();
-    if (currentStep === 1) return renderEntryStep();
-    if (currentStep === 2) return renderDomainStep();
-    if (currentStep === 3) return renderTimerStep();
-    if (currentStep === 4) return renderQuestionStep();
-    if (currentStep === 5) return renderModeStep();
+  const stepContent = (() => {
+    if (currentStep === 0) return renderEntryStep();
+    if (currentStep === 1) return renderDomainStep();
+    if (currentStep === 2) return renderTimerStep();
+    if (currentStep === 3) return renderQuestionStep();
+    if (currentStep === 4) return renderModeStep();
     return renderSummaryStep();
-  }, [currentStep]);
+  })();
 
   return (
     <KeyboardAvoidingView
@@ -866,8 +826,15 @@ export default function HomeScreen() {
           <Text style={styles.stepTitle}>{STEP_TITLES[currentStep]}</Text>
           <Text style={styles.stepCounter}>{currentStep + 1}/{TOTAL_STEPS}</Text>
         </View>
-        <View style={styles.stage}>
-          {stepContent}
+        <View
+          style={styles.stageContainer}
+        >
+          <View
+            style={styles.stage}
+            {...(horizontalSwipeEnabled ? horizontalSwipePan.panHandlers : {})}
+          >
+            {stepContent}
+          </View>
         </View>
       </View>
 
@@ -1270,6 +1237,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'FredokaOne_400Regular',
   },
+  stageContainer: {
+    flex: 1,
+    width: '100%',
+    position: 'relative',
+  },
   stage: {
     flex: 1,
     justifyContent: 'center',
@@ -1418,8 +1390,10 @@ const styles = StyleSheet.create({
   },
   pickerStage: {
     flex: 1,
-    justifyContent: 'space-between',
-    paddingVertical: 12,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingTop: 0,
+    paddingBottom: 48,
   },
   stageTitle: {
     color: TEXT_PRIMARY,
@@ -1435,9 +1409,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 24,
   },
+  stageSwipeHint: {
+    color: TEXT_SUBTLE,
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    marginTop: 24,
+    letterSpacing: 0.5,
+  },
   pickerContainer: {
-    flex: 1,
     alignItems: 'center',
+    width: '100%',
   },
   pickerLabel: {
     color: TEXT_SUBTLE,
@@ -1450,7 +1432,7 @@ const styles = StyleSheet.create({
   pickerWheel: {
     width: '100%',
     maxWidth: 220,
-    flex: 1,
+    height: NUMBER_PICKER_VISIBLE_ROWS * NUMBER_PICKER_ITEM_HEIGHT * 1.5,
     position: 'relative',
   },
   pickerHighlight: {
