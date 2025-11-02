@@ -1647,18 +1647,6 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
           setTrailerPaused(false);
           setTrailerLoading(false);
         }
-      } else if (payload.type === 'error') {
-        const code = typeof payload.code === 'number' ? payload.code : Number(payload.code);
-        let message = 'Trailer is unavailable right now.';
-        if (code === 101 || code === 150) {
-          message = 'Trailer playback is blocked by the publisher.';
-        } else if (code === 5) {
-          message = 'Trailer cannot play in this format.';
-        }
-        stopTrailer();
-        setTrailerLoading(false);
-        setTrailerPaused(false);
-        setTrailerError(message);
       }
     } catch {
       if (data === 'ready') {
@@ -1666,7 +1654,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
         setTrailerPaused(false);
       }
     }
-  }, [stopTrailer]);
+  }, []);
 
   const startTrailer = useCallback(() => {
     if (!trailerSource) {
@@ -2072,9 +2060,6 @@ function buildYouTubePlayerHtml(videoId: string): string {
             },
             onStateChange: function(event) {
               window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'state', state: event.data }));
-            },
-            onError: function(event) {
-              window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', code: event.data }));
             }
           }
         });
@@ -2191,18 +2176,6 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
           setTrailerPaused(false);
           setTrailerLoading(false);
         }
-      } else if (payload.type === 'error') {
-        const code = typeof payload.code === 'number' ? payload.code : Number(payload.code);
-        let message = 'Trailer is unavailable right now.';
-        if (code === 101 || code === 150) {
-          message = 'Trailer playback is blocked by the publisher.';
-        } else if (code === 5) {
-          message = 'Trailer cannot play in this format.';
-        }
-        stopTrailer();
-        setTrailerLoading(false);
-        setTrailerPaused(false);
-        setTrailerError(message);
       }
     } catch {
       if (data === 'ready') {
@@ -2210,7 +2183,7 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
         setTrailerPaused(false);
       }
     }
-  }, [stopTrailer]);
+  }, []);
 
   const imageKey = useMemo(() => (
     mediaPrimary ? `${choice.itemId}:${mediaPrimary}` : `${choice.itemId}:fallback`
