@@ -1,46 +1,56 @@
-# 🎲 Left or Right App
+# Left or Right App
 
-A fun mobile app built with **Expo (React Native)** that helps you make decisions by putting your options into a head-to-head battle until one winner remains.  
+Mobile app (Expo/React Native) + Go backend API for head-to-head decisions.
 
-## ✨ Features
-- Add as many options as you like
-- Adjustable decision timer (3–60 seconds)
-- Flash + vibration feedback for urgency
-- Battle system with left vs. right choices
-- Smooth animations (fade, pulse, list expansion)
-- Playful **Fredoka One** font styling
-- Dark red themed buttons with rounded corners
+## Prerequisites
+- Node.js >= 18
+- Go (1.24+)
+- Docker (for local Postgres)
 
-## 📱 Screens
-- **Home Screen**
-  - Add options
-  - Toggle to show/hide options
-  - Remove options with 🗑
-  - Set decision timer
-  - Start the battle
-- **Battle Screen**
-  - Options are displayed left vs. right
-  - Winner stays in position
-  - Animations (fade + pulse)
-  - Auto-selection if timer expires
-  - Final winner revealed
+## Run Backend
+From repo root:
 
-## 🚀 Getting Started
-
-### Prerequisites
-- Node.js (>= 18)
-- Expo CLI
-- Git
-
-### Installation
 ```bash
-# Clone the repo
-git clone https://github.com/your-username/left-or-right.git
-cd left-or-right
+cd back-end
 
-# Install dependencies
+# 1) Start postgres (uses back-end/.env + initdb SQL files)
+docker compose up -d db
+
+# 2) Run API server
+go run ./cmd
+```
+
+By default, backend listens on `:8081` (see `back-end/.env`).
+
+Optional: run backend on `8080` instead:
+
+```bash
+SERVER_ADDR=:8080 go run ./cmd
+```
+
+## Run Frontend
+From repo root:
+
+```bash
+cd front-end
 npm install
-
-# Run the app
 npx expo start
+```
 
+## Frontend API URL
+Frontend reads API URL from root `.env`:
+
+```env
+EXPO_PUBLIC_API_URL=...
+```
+
+Make sure it matches your backend port:
+- If backend is on `8081`, use `http://<your-ip>:8081`
+- If backend is on `8080`, use `http://<your-ip>:8080`
+
+## Stop Backend Services
+From `back-end/`:
+
+```bash
+docker compose down
+```
