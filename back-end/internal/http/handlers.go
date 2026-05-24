@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +67,7 @@ func (s *Server) Router() http.Handler {
 	r.Post("/battles/finish", s.postBattleFinish)
 	r.Get("/sessions/{id}", s.getSession)
 	r.Get("/restaurants/{id}/images", s.getRestaurantImages)
+	r.Get("/google-places/photo", s.getGooglePlacesPhoto)
 	r.Get("/ws", s.handleWS)
 	r.Options("/*", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -270,6 +274,102 @@ func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{"id": rid, "url": url, "isPrimary": prim, "order": ord})
 	}
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+func validGooglePhotoName(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.Contains(name, "..") {
+		return false
+	}
+	parts := strings.Split(name, "/")
+	return len(parts) == 4 &&
+		parts[0] == "places" &&
+		parts[1] != "" &&
+		parts[2] == "photos" &&
+		parts[3] != ""
+}
+
+func normalizePhotoDimension(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", true
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v < 1 || v > 4800 {
+		return "", false
+	}
+	return strconv.Itoa(v), true
+}
+
+func (s *Server) getGooglePlacesPhoto(w http.ResponseWriter, r *http.Request) {
+	photoName := r.URL.Query().Get("name")
+	if !validGooglePhotoName(photoName) {
+		http.Error(w, "invalid photo name", http.StatusBadRequest)
+		return
+	}
+
+	maxHeight, ok := normalizePhotoDimension(r.URL.Query().Get("maxHeightPx"))
+	if !ok {
+		http.Error(w, "invalid maxHeightPx (must be 1..4800)", http.StatusBadRequest)
+		return
+	}
+	maxWidth, ok := normalizePhotoDimension(r.URL.Query().Get("maxWidthPx"))
+	if !ok {
+		http.Error(w, "invalid maxWidthPx (must be 1..4800)", http.StatusBadRequest)
+		return
+	}
+
+	if maxHeight == "" && maxWidth == "" {
+		maxHeight = "800"
+	}
+
+	apiKey := strings.TrimSpace(os.Getenv("GOOGLE_PLACES_API_KEY"))
+	if apiKey == "" {
+		http.Error(w, "google places api key is not configured", http.StatusInternalServerError)
+		return
+	}
+
+	u := url.URL{
+		Scheme: "https",
+		Host:   "places.googleapis.com",
+		Path:   "/v1/" + photoName + "/media",
+	}
+	query := url.Values{}
+	if maxHeight != "" {
+		query.Set("maxHeightPx", maxHeight)
+	}
+	if maxWidth != "" {
+		query.Set("maxWidthPx", maxWidth)
+	}
+	u.RawQuery = query.Encode()
+
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
+	if err != nil {
+		http.Error(w, "failed to build request", http.StatusInternalServerError)
+		return
+	}
+	req.Header.Set("X-Goog-Api-Key", apiKey)
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		http.Error(w, "failed to fetch image", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "" {
+		w.Header().Set("Cache-Control", cc)
+	}
+	if cl := resp.Header.Get("Content-Length"); cl != "" {
+		w.Header().Set("Content-Length", cl)
+	}
+
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
 }
 
 // -------------------- helpers --------------------

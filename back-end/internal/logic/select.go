@@ -74,12 +74,21 @@ func jaccard(a, b map[string]struct{}) float64 {
 }
 func priceGap(a, b any) float64 {
 	ord := func(x any) int {
-		switch x.(string) {
-		case "$": return 1
-		case "$$": return 2
-		case "$$$": return 3
-		case "$$$$": return 4
-		default: return 0
+		s, ok := x.(string)
+		if !ok {
+			return 0
+		}
+		switch s {
+		case "$":
+			return 1
+		case "$$":
+			return 2
+		case "$$$":
+			return 3
+		case "$$$$":
+			return 4
+		default:
+			return 0
 		}
 	}
 	pa, pb := ord(a), ord(b)
