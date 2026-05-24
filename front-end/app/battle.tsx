@@ -415,8 +415,7 @@ export default function BattleScreen() {
     }
   }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember, battlesPlayed, mergeChoiceDetails]);
 
-  const resetCardTransforms = useCallback((options?: { preserveHeights?: boolean }) => {
-    const preserveHeights = options?.preserveHeights ?? false;
+  const resetCardTransforms = useCallback(() => {
     Animated.parallel([
       Animated.spring(topCardTranslate, {
         toValue: 0,
@@ -443,24 +442,7 @@ export default function BattleScreen() {
         friction: 14,
       }),
     ]).start();
-
-    if (!preserveHeights && splitHeight) {
-      Animated.parallel([
-        Animated.spring(topCardHeight, {
-          toValue: splitHeight * CARD_DEFAULT_RATIO,
-          useNativeDriver: false,
-          tension: 140,
-          friction: 18,
-        }),
-        Animated.spring(bottomCardHeight, {
-          toValue: splitHeight * CARD_DEFAULT_RATIO,
-          useNativeDriver: false,
-          tension: 140,
-          friction: 18,
-        }),
-      ]).start();
-    }
-  }, [topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, splitHeight, topCardHeight, bottomCardHeight]);
+  }, [topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   const removeCardAndSubmit = useCallback((removed: 'top' | 'bottom', autoTimeout: boolean) => {
     if (autoPickTriggeredRef.current) return;
@@ -476,20 +458,6 @@ export default function BattleScreen() {
     setDismissedCard(removed);
     const translate = removed === 'top' ? topCardTranslate : bottomCardTranslate;
     const rotate = removed === 'top' ? topCardRotate : bottomCardRotate;
-    const minimizedHeight = removed === 'top' ? topCardHeight : bottomCardHeight;
-    const expandedHeight = removed === 'top' ? bottomCardHeight : topCardHeight;
-    const minimizedTarget = splitHeight ? splitHeight * CARD_MIN_RATIO : null;
-    const expandedTarget = splitHeight ? splitHeight * CARD_MAX_RATIO : null;
-
-    let completed = 0;
-    const expected = minimizedTarget !== null && expandedTarget !== null ? 2 : 1;
-    const handleDone = () => {
-      completed += 1;
-      if (completed >= expected) {
-        void submitSelection(fallbackWinner, autoTimeout);
-        resetCardTransforms({ preserveHeights: true });
-      }
-    };
 
     Animated.parallel([
       Animated.timing(translate, {
@@ -502,25 +470,11 @@ export default function BattleScreen() {
         duration: 220,
         useNativeDriver: true,
       }),
-    ]).start(handleDone);
-
-    if (minimizedTarget !== null && expandedTarget !== null) {
-      Animated.parallel([
-        Animated.timing(minimizedHeight, {
-          toValue: minimizedTarget,
-          duration: 260,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }),
-        Animated.timing(expandedHeight, {
-          toValue: expandedTarget,
-          duration: 260,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }),
-      ]).start(handleDone);
-    }
-  }, [resetCardTransforms, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, topCardHeight, bottomCardHeight, splitHeight]);
+    ]).start(() => {
+      void submitSelection(fallbackWinner, autoTimeout);
+      resetCardTransforms();
+    });
+  }, [resetCardTransforms, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   const panResponder = useMemo(() => {
     if (!currentBattle || isLoading || (isGroupMode && hasVoted)) {
@@ -536,25 +490,6 @@ export default function BattleScreen() {
         bottomCardTranslate.setValue(Math.max(0, clamped));
         topCardRotate.setValue(Math.min(0, clamped / 120));
         bottomCardRotate.setValue(Math.max(0, clamped / 120));
-        const upwardProgress = clamped < 0 ? Math.min(1, Math.abs(clamped) / 160) : 0;
-        const downwardProgress = clamped > 0 ? Math.min(1, Math.abs(clamped) / 160) : 0;
-        if (!splitHeight) {
-          return;
-        }
-        if (upwardProgress > 0) {
-          const topRatio = CARD_DEFAULT_RATIO - (CARD_DEFAULT_RATIO - CARD_MIN_RATIO) * upwardProgress;
-          const bottomRatio = 1 - topRatio;
-          topCardHeight.setValue(splitHeight * topRatio);
-          bottomCardHeight.setValue(splitHeight * bottomRatio);
-        } else if (downwardProgress > 0) {
-          const bottomRatio = CARD_DEFAULT_RATIO - (CARD_DEFAULT_RATIO - CARD_MIN_RATIO) * downwardProgress;
-          const topRatio = 1 - bottomRatio;
-          topCardHeight.setValue(splitHeight * topRatio);
-          bottomCardHeight.setValue(splitHeight * bottomRatio);
-        } else {
-          topCardHeight.setValue(splitHeight * CARD_DEFAULT_RATIO);
-          bottomCardHeight.setValue(splitHeight * CARD_DEFAULT_RATIO);
-        }
       },
       onPanResponderTerminate: () => {
         autoPickTriggeredRef.current = false;
@@ -575,7 +510,7 @@ export default function BattleScreen() {
         }
       },
     });
-  }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, topCardHeight, bottomCardHeight, splitHeight]);
+  }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   const panHandlers = panResponder ? panResponder.panHandlers : undefined;
 

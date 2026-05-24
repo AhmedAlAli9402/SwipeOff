@@ -8,6 +8,8 @@ front-end/node_modules/
 dist/
 web-build/
 expo-env.d.ts
+.env
+back-end/.env
 
 # Native
 .kotlin/
