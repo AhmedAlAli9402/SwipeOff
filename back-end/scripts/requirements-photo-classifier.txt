@@ -1,0 +1,6 @@
+open_clip_torch
+ImageHash
+Pillow
+psycopg[binary]
+requests
+torch

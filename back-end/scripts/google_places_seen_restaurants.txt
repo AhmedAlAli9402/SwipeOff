@@ -1,0 +1,30 @@
+# Normalized restaurant names that the Google Places importer should not import again.
+# Format:
+# name_key<TAB>display_name<TAB>google_place_id<TAB>seen_at
+#
+# Keep entries here even if you remove a restaurant from the database and do not
+# want the importer to fetch it again. You can also add rows manually using the
+# normalized name key, for example:
+# mcdonalds	McDonald's	manual	2026-05-21T00:00:00Z
+tabreez restaurant	Tabreez Restaurant	ChIJMQ8zO5avST4ReAphnUXZycY	2026-05-21T08:38:09+03:00
+barbecue town	Barbecue Town	ChIJvSYlNSivST4Rm5zNlfIwd64	2026-05-21T08:38:09+03:00
+cocos	Coco's	ChIJ5cQg7TOvST4RjKldp9mLgss	2026-05-21T08:38:09+03:00
+agaily and karak	Agaily & Karak	ChIJ5R4xYHmlST4Ry8x3PIKkKtg	2026-05-21T08:38:09+03:00
+sabar ayoob restaurant and grills	Sabar Ayoob Restaurant & Grills	ChIJhT5aIpe6ST4RoJT5Wm_V-sM	2026-05-21T08:38:09+03:00
+marmaris restaurant	Marmaris Restaurant	ChIJZVHSLmelST4RpJywH9KglGE	2026-05-21T08:38:09+03:00
+fyr	FYR	ChIJoZ1cIgulST4RZfXhtVxZD6Y	2026-05-21T08:38:09+03:00
+bagh restaurant and caf	Bagh Restaurant & Café	ChIJcYv7OR-7ST4RypRmxslbd1E	2026-05-21T08:38:09+03:00
+khan baghdad	Khan Baghdad	ChIJBU5BSgCvST4RFKjAx4usUok	2026-05-21T08:38:09+03:00
+alromansiah	AlRomansiah	ChIJM-S9mBCvST4RPLgqQe2Tgmg	2026-05-21T08:38:09+03:00
+la brezza cafe	La Brezza Cafe	ChIJzbacxDSlST4RX6TpWVVsBHs	2026-05-21T08:38:09+03:00
+caf lilou	Café Lilou	ChIJ-9PvjGWlST4RhfyHlhU993I	2026-05-21T08:38:09+03:00
+biba	Biba	ChIJzed3YPqlST4RAnFW_bLEazA	2026-05-21T08:38:09+03:00
+solymar beach	Solymar Beach	ChIJJ4QV_bunST4R9z0eGSBS7K4	2026-05-21T08:38:09+03:00
+villa mamas bahrain	Villa Mamas Bahrain	ChIJf7Ztr36wST4R_dwoEOXv-ng	2026-05-21T08:38:09+03:00
+zyara restaurant	Zyara Restaurant	ChIJ2-lmvUKlST4RdpWl0byiq6Q	2026-05-21T08:38:10+03:00
+nook bahrain	Nook Bahrain	ChIJOz_xlxevST4RazRRW468oqg	2026-05-21T08:38:12+03:00
+sangam restaurant bahrain	Sangam Restaurant - Bahrain	ChIJT_Cn6malST4RExJVI4R0LBo	2026-05-22T15:02:00+03:00
+kadoura seafood restaurant	Kadoura | seafood restaurant	ChIJP_cX0dmlST4RhoO1SQtFzXo	2026-05-22T15:02:01+03:00
+storia restaurant bh	Storia Restaurant BH	ChIJuQMxEXSlST4RIQhJWfWF3b4	2026-05-22T15:02:01+03:00
+chilis seef boulevard	Chili's Seef Boulevard	ChIJu6ptXgClST4RxZL3hkDRkCY	2026-05-22T15:02:02+03:00
+fatto	Fatto	ChIJkatbkGWlST4RDgzRDODQgKI	2026-05-22T15:02:02+03:00
