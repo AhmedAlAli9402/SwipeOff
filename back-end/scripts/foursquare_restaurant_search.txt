@@ -1,0 +1,50 @@
+// package main
+
+// import (
+// 	"fmt"
+// 	"io"
+// 	"log"
+// 	"net/http"
+// 	"os"
+
+// 	"github.com/joho/godotenv"
+// )
+
+// const (
+// 	placesURL        = "https://places-api.foursquare.com/places/search?ll=26.2235,50.5876&radius=15000&categories=13065&limit=30"
+// 	apiVersionHeader = "2025-06-17"
+// )
+
+// func main() {
+// 	// Best effort: load back-end/.env when running from repo root or back-end dir.
+// 	_ = godotenv.Load()
+// 	_ = godotenv.Load(".env")
+// 	_ = godotenv.Load("back-end/.env")
+
+// 	apiKey := os.Getenv("FOURSQUARE_RESTAURANT_API_KEY")
+// 	if apiKey == "" {
+// 		log.Fatal("FOURSQUARE_RESTAURANT_API_KEY is not set")
+// 	}
+
+// 	req, err := http.NewRequest(http.MethodGet, placesURL, nil)
+// 	if err != nil {
+// 		log.Fatal(err)
+// 	}
+// 	req.Header.Set("Authorization", "Bearer "+apiKey)
+// 	req.Header.Set("X-Places-Api-Version", apiVersionHeader)
+
+// 	client := &http.Client{}
+// 	resp, err := client.Do(req)
+// 	if err != nil {
+// 		log.Fatal(err)
+// 	}
+// 	defer resp.Body.Close()
+
+// 	body, err := io.ReadAll(resp.Body)
+// 	if err != nil {
+// 		log.Fatal(err)
+// 	}
+
+// 	fmt.Printf("status: %s\n", resp.Status)
+// 	fmt.Println(string(body))
+// }
