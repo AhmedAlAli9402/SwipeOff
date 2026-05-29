@@ -4,3 +4,6 @@
 
 expo-env.d.ts
 # @end expo-cli
+env
+back-end/env
+front-end/env
