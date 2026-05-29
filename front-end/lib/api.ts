@@ -67,7 +67,7 @@ export interface RestaurantImage {
   order: number;
 }
 
-const DEFAULT_BASE_URL = 'http://10.10.5.13:8081';
+const DEFAULT_BASE_URL = 'http://10.124.213.210:8081';
 
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
 
