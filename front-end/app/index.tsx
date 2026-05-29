@@ -42,6 +42,7 @@ const TEXT_MUTED = 'rgba(255, 255, 255, 0.75)';
 const TEXT_SUBTLE = 'rgba(255, 255, 255, 0.55)';
 const STEP_TITLES = [
   'Create or join',
+  'Choose setup',
   'Pick a category',
   'Set your timer',
   'Choose rounds',
@@ -112,6 +113,21 @@ const ENTRY_CHOICES: SelectionOption<'create' | 'join'>[] = [
   },
 ];
 
+const SETUP_CHOICES: SelectionOption<'default' | 'custom'>[] = [
+  {
+    key: 'default',
+    title: 'Default settings',
+    description: 'Restaurants, 10 seconds, 10 rounds, solo battle.',
+    accent: PRIMARY_ACCENT,
+  },
+  {
+    key: 'custom',
+    title: 'Custom setup',
+    description: 'Pick the category, timer, rounds, and battle mode yourself.',
+    accent: '#D4FF00',
+  },
+];
+
 export default function HomeScreen() {
   const router = useRouter();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -151,6 +167,11 @@ export default function HomeScreen() {
   const entryBottomTranslate = useRef(new Animated.Value(0)).current;
   const [dismissedEntry, setDismissedEntry] = useState<'create' | 'join' | null>(null);
   const [entryLocked, setEntryLocked] = useState(false);
+  const setupTopTranslate = useRef(new Animated.Value(0)).current;
+  const setupBottomTranslate = useRef(new Animated.Value(0)).current;
+  const [dismissedSetup, setDismissedSetup] = useState<'default' | 'custom' | null>(null);
+  const [setupLocked, setSetupLocked] = useState(false);
+  const [setupRoute, setSetupRoute] = useState<'default' | 'custom' | null>(null);
   const [flowRoute, setFlowRoute] = useState<'create' | 'join' | null>(null);
 
   const goToStep = useCallback((step: number) => {
@@ -163,13 +184,17 @@ export default function HomeScreen() {
 
   const goBack = useCallback(() => {
     setCurrentStep((prev) => {
+      if (prev === TOTAL_STEPS - 1 && setupRoute === 'default') {
+        return 1;
+      }
       const next = Math.max(prev - 1, 0);
       if (next <= 0) {
         setFlowRoute(null);
+        setSetupRoute(null);
       }
       return next;
     });
-  }, [setFlowRoute]);
+  }, [setFlowRoute, setupRoute]);
 
   const showNavigationArrows = useMemo(() => {
     if (showInviteModal || showJoinModal) return false;
@@ -178,7 +203,7 @@ export default function HomeScreen() {
   }, [isJoiningExisting, isStarting, joiningRoom, showInviteModal, showJoinModal]);
 
   const horizontalSwipeEnabled = useMemo(() => showNavigationArrows, [showNavigationArrows]);
-  const isCardStackStep = useMemo(() => [0, 1, 4].includes(currentStep), [currentStep]);
+  const isCardStackStep = useMemo(() => [0, 1, 2, 5].includes(currentStep), [currentStep]);
 
   const horizontalSwipePan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: (_, gesture) => horizontalSwipeEnabled && Math.abs(gesture.dx) > Math.abs(gesture.dy) && Math.abs(gesture.dx) > 6,
@@ -294,11 +319,109 @@ export default function HomeScreen() {
       onPanResponderTerminate: resetTransforms,
     });
   }, [animateEntryDismiss, entryBottomTranslate, entryPanEnabled, entryTopTranslate, VERTICAL_SWIPE_THRESHOLD]);
+
+  const setupPanEnabled = currentStep === 1 && !setupLocked;
+
+  const resetSetupState = useCallback((options?: { keepSetupRoute?: boolean }) => {
+    setDismissedSetup(null);
+    setupTopTranslate.setValue(0);
+    setupBottomTranslate.setValue(0);
+    setSetupLocked(false);
+    if (!options?.keepSetupRoute) {
+      setSetupRoute(null);
+    }
+  }, [setupBottomTranslate, setupTopTranslate]);
+
+  const completeSetupSelection = useCallback((selection: 'default' | 'custom') => {
+    setSetupRoute(selection);
+    setSetupLocked(true);
+    setTimeout(() => {
+      if (selection === 'default') {
+        setDomain('restaurants');
+        setTimer(DEFAULT_TIMER);
+        setQuestionCount(DEFAULT_QUESTIONS);
+        setGroupMode(false);
+        goToStep(TOTAL_STEPS - 1);
+      } else {
+        goToStep(2);
+      }
+      resetSetupState({ keepSetupRoute: true });
+    }, 240);
+  }, [goToStep, resetSetupState, setDomain, setGroupMode, setQuestionCount, setTimer]);
+
+  const animateSetupDismiss = useCallback((removed: 'default' | 'custom', direction: number) => {
+    if (setupLocked || currentStep !== 1) {
+      return;
+    }
+    setSetupLocked(true);
+    const animatedValue = removed === 'default' ? setupTopTranslate : setupBottomTranslate;
+    Animated.timing(animatedValue, {
+      toValue: direction * (screenHeight + 160),
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      setDismissedSetup(removed);
+      completeSetupSelection(removed === 'default' ? 'custom' : 'default');
+    });
+  }, [completeSetupSelection, currentStep, screenHeight, setupBottomTranslate, setupLocked, setupTopTranslate]);
+
+  const setupLastDirection = useRef<'up' | 'down' | null>(null);
+
+  const setupStackPan = useMemo(() => {
+    const resetTransforms = () => {
+      Animated.spring(setupTopTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 12,
+      }).start();
+      Animated.spring(setupBottomTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 12,
+      }).start();
+      setupLastDirection.current = null;
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => setupPanEnabled,
+      onMoveShouldSetPanResponder: (_, gesture) => setupPanEnabled && Math.abs(gesture.dy) > 6,
+      onPanResponderMove: (_, { dy }) => {
+        if (dy < -1) {
+          setupTopTranslate.setValue(Math.min(0, dy));
+          setupBottomTranslate.setValue(0);
+          setupLastDirection.current = 'up';
+        } else if (dy > 1) {
+          setupBottomTranslate.setValue(Math.max(0, dy));
+          setupTopTranslate.setValue(0);
+          setupLastDirection.current = 'down';
+        }
+      },
+      onPanResponderRelease: (_, { dy, vy }) => {
+        const direction = setupLastDirection.current;
+        if (direction === 'up') {
+          const shouldDismiss = dy <= -VERTICAL_SWIPE_THRESHOLD || vy <= -0.9;
+          if (shouldDismiss) {
+            animateSetupDismiss('default', -1);
+            return;
+          }
+        } else if (direction === 'down') {
+          const shouldDismiss = dy >= VERTICAL_SWIPE_THRESHOLD || vy >= 0.9;
+          if (shouldDismiss) {
+            animateSetupDismiss('custom', 1);
+            return;
+          }
+        }
+        resetTransforms();
+      },
+      onPanResponderTerminate: resetTransforms,
+    });
+  }, [animateSetupDismiss, setupBottomTranslate, setupPanEnabled, setupTopTranslate, VERTICAL_SWIPE_THRESHOLD]);
+
   const completeDomainSelection = useCallback((chosen: Domain) => {
     setDomain(chosen);
     setDomainLocked(true);
     setTimeout(() => {
-      goToStep(2);
+      goToStep(3);
       setDomainLocked(false);
       setDismissedDomain(null);
       restaurantTranslate.setValue(0);
@@ -307,7 +430,7 @@ export default function HomeScreen() {
   }, [goToStep, movieTranslate, restaurantTranslate, setDomain]);
 
   const animateDismiss = useCallback((removed: Domain, direction: number) => {
-    if (domainLocked || currentStep !== 1) {
+    if (domainLocked || currentStep !== 2) {
       return;
     }
     setDomainLocked(true);
@@ -328,7 +451,7 @@ export default function HomeScreen() {
     });
   }, [completeDomainSelection, currentStep, domainLocked, movieTranslate, restaurantTranslate, screenHeight, setDismissedDomain, setDomainLocked]);
 
-  const domainPanEnabled = currentStep === 1 && !domainLocked;
+  const domainPanEnabled = currentStep === 2 && !domainLocked;
 
   const domainLastDirection = useRef<'up' | 'down' | null>(null);
 
@@ -389,6 +512,12 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (currentStep === 1) {
+      resetSetupState();
+    }
+  }, [currentStep, resetSetupState]);
+
+  useEffect(() => {
+    if (currentStep === 2) {
       setDismissedDomain(null);
       setDomainLocked(false);
       restaurantTranslate.setValue(0);
@@ -403,7 +532,13 @@ export default function HomeScreen() {
   }, [currentStep, flowRoute, goToStep]);
 
   useEffect(() => {
-    if (currentStep === 4) {
+    if (currentStep >= 2 && setupRoute !== 'custom' && currentStep !== TOTAL_STEPS - 1) {
+      goToStep(1);
+    }
+  }, [currentStep, goToStep, setupRoute]);
+
+  useEffect(() => {
+    if (currentStep === 5) {
       setDismissedMode(null);
       setModeLocked(false);
       modeTopTranslate.setValue(0);
@@ -415,7 +550,7 @@ export default function HomeScreen() {
     setGroupMode(selection === 'group');
     setModeLocked(true);
     setTimeout(() => {
-      goToStep(5);
+      goToStep(6);
       setModeLocked(false);
       setDismissedMode(null);
       modeTopTranslate.setValue(0);
@@ -424,7 +559,7 @@ export default function HomeScreen() {
   }, [goToStep, modeBottomTranslate, modeTopTranslate, setGroupMode]);
 
   const animateModeDismiss = useCallback((removed: 'group' | 'solo', direction: number) => {
-    if (modeLocked || currentStep !== 4) {
+    if (modeLocked || currentStep !== 5) {
       return;
     }
     setModeLocked(true);
@@ -440,7 +575,7 @@ export default function HomeScreen() {
     });
   }, [completeModeSelection, currentStep, modeBottomTranslate, modeLocked, modeTopTranslate, screenHeight, setDismissedMode, setModeLocked]);
 
-  const modePanEnabled = currentStep === 4 && !modeLocked;
+  const modePanEnabled = currentStep === 5 && !modeLocked;
 
   const modeLastDirection = useRef<'up' | 'down' | null>(null);
 
@@ -630,6 +765,63 @@ export default function HomeScreen() {
     </View>
   );
 
+  const renderSetupStep = () => (
+    <View style={styles.selectionContainer}>
+      <View style={styles.selectionStack} {...setupStackPan.panHandlers}>
+        <Animated.View
+          style={[
+            styles.domainCardWrapper,
+            styles.domainCardTop,
+            dismissedSetup === 'default' ? styles.domainCardHidden : null,
+            {
+              transform: [
+                { translateY: setupTopTranslate },
+                {
+                  rotate: setupTopTranslate.interpolate({
+                    inputRange: [-240, 0, 240],
+                    outputRange: ['-3deg', '0deg', '3deg'],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <SelectionCard
+            option={SETUP_CHOICES[0]}
+            disabled={!setupPanEnabled}
+            hint={setupPanEnabled ? 'Swipe up to remove this card' : 'Release to reset'}
+            position="top"
+          />
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.domainCardWrapper,
+            styles.domainCardBottom,
+            dismissedSetup === 'custom' ? styles.domainCardHidden : null,
+            {
+              transform: [
+                { translateY: setupBottomTranslate },
+                {
+                  rotate: setupBottomTranslate.interpolate({
+                    inputRange: [-240, 0, 240],
+                    outputRange: ['-3deg', '0deg', '3deg'],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <SelectionCard
+            option={SETUP_CHOICES[1]}
+            disabled={!setupPanEnabled}
+            hint={setupPanEnabled ? 'Swipe down to remove this card' : 'Release to reset'}
+            position="bottom"
+          />
+        </Animated.View>
+      </View>
+    </View>
+  );
+
   const renderDomainStep = () => (
     <View style={styles.selectionContainer}>
       <View style={styles.selectionStack} {...domainStackPan.panHandlers}>
@@ -696,7 +888,7 @@ export default function HomeScreen() {
         value={timer}
         onChange={setTimer}
         suffix="s"
-        active={currentStep === 2}
+        active={currentStep === 3}
       />
       <Text style={styles.stageSwipeHint}>Swipe left to continue or right to go back.</Text>
     </View>
@@ -710,7 +902,7 @@ export default function HomeScreen() {
         max={MAX_QUESTIONS}
         value={questionCount}
         onChange={setQuestionCount}
-        active={currentStep === 3}
+        active={currentStep === 4}
       />
       <Text style={styles.stageSwipeHint}>Swipe left to continue or right to go back.</Text>
     </View>
@@ -802,10 +994,11 @@ export default function HomeScreen() {
 
   const stepContent = (() => {
     if (currentStep === 0) return renderEntryStep();
-    if (currentStep === 1) return renderDomainStep();
-    if (currentStep === 2) return renderTimerStep();
-    if (currentStep === 3) return renderQuestionStep();
-    if (currentStep === 4) return renderModeStep();
+    if (currentStep === 1) return renderSetupStep();
+    if (currentStep === 2) return renderDomainStep();
+    if (currentStep === 3) return renderTimerStep();
+    if (currentStep === 4) return renderQuestionStep();
+    if (currentStep === 5) return renderModeStep();
     return renderSummaryStep();
   })();
 
