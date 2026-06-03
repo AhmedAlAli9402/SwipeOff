@@ -19,6 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/server ./cmd
 FROM gcr.io/distroless/static:nonroot
 WORKDIR /app
 COPY --from=build /out/server /app/server
+COPY --from=build /app/assets /app/assets
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/app/server"]

@@ -131,9 +131,15 @@ func (s *Server) postSessions(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.MarkSeen(ctx, ses.ID, req.Domain, a.ItemID)
 	_ = s.store.MarkSeen(ctx, ses.ID, req.Domain, b.ItemID)
 
-	inviteBase := os.Getenv("APP_BASE_URL")
+	inviteBase := os.Getenv("WEB_APP_BASE_URL")
 	if inviteBase == "" {
-		inviteBase = "https://app"
+		inviteBase = os.Getenv("FRONTEND_BASE_URL")
+	}
+	if inviteBase == "" {
+		inviteBase = os.Getenv("APP_BASE_URL")
+	}
+	if inviteBase == "" {
+		inviteBase = "http://localhost:8081"
 	}
 	inviteURL := fmt.Sprintf("%s/s/%s", strings.TrimRight(inviteBase, "/"), ses.InviteCode)
 
