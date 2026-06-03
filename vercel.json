@@ -4,8 +4,8 @@
   "outputDirectory": "front-end/dist",
   "rewrites": [
     {
-      "source": "/s/:code",
-      "destination": "/s/join.html"
+      "source": "/s/:code*",
+      "destination": "/index.html"
     }
   ]
 }
