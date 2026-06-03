@@ -1,11 +1,11 @@
 {
   "installCommand": "cd front-end && npm install",
-  "buildCommand": "cd front-end && npx expo export --platform web",
+  "buildCommand": "cd front-end && npm run build:web",
   "outputDirectory": "front-end/dist",
   "rewrites": [
     {
       "source": "/s/:code",
-      "destination": "/s/[code].html"
+      "destination": "/s/join.html"
     }
   ]
 }
