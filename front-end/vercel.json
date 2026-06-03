@@ -1,8 +1,10 @@
 {
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/s/:code",
-      "destination": "/s/[code].html"
+      "destination": "/s/join.html"
     }
   ]
 }
