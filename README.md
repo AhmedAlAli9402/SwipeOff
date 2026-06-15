@@ -32,6 +32,7 @@ Backend `.env` (`back-end/.env`) should include:
 
 - `DATABASE_URL`
 - `SERVER_ADDR` (default `:8081`)
+- `WEB_APP_BASE_URL` (public frontend URL used for battle invite links and QR codes)
 - `GOOGLE_PLACES_API_KEY` (for Google importer and image proxy)
 - `FOURSQUARE_RESTAURANT_API_KEY` (for Foursquare template script)
 

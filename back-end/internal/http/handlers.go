@@ -66,6 +66,7 @@ func (s *Server) Router() http.Handler {
 	r.Post("/sessions/join", s.postSessionJoin)
 	r.Post("/battles/finish", s.postBattleFinish)
 	r.Get("/sessions/{id}", s.getSession)
+	r.Get("/sessions/{id}/members", s.getSessionMembers)
 	r.Get("/restaurants/{id}/images", s.getRestaurantImages)
 	r.Get("/google-places/photo", s.getGooglePlacesPhoto)
 	r.Get("/ws", s.handleWS)
@@ -255,6 +256,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		log.Printf("ws attach error: %v", err)
 		_ = conn.Close()
 	}
+}
+
+func (s *Server) getSessionMembers(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	members, err := s.store.ListMembers(r.Context(), id)
+	if err != nil {
+		members = nil
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"members": members})
 }
 
 func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {

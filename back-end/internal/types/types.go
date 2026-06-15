@@ -24,10 +24,10 @@ type Session struct {
 }
 
 type SessionMember struct {
-	ID          UUID
-	SessionID   UUID
-	DisplayName string
-	JoinedAt    time.Time
+	ID          UUID      `json:"id"`
+	SessionID   UUID      `json:"sessionId"`
+	DisplayName string    `json:"displayName"`
+	JoinedAt    time.Time `json:"joinedAt"`
 }
 
 type MemberVote struct {
