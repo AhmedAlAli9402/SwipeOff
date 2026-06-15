@@ -67,7 +67,7 @@ export interface RestaurantImage {
   order: number;
 }
 
-const DEFAULT_BASE_URL = 'http://10.124.213.210:8081';
+const DEFAULT_BASE_URL = 'http://10.10.5.13:8081';
 
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
 
@@ -153,6 +153,17 @@ export async function finishBattle(payload: FinishBattlePayload): Promise<Battle
 
 export async function getRestaurantImages(restaurantId: string): Promise<RestaurantImage[]> {
   return request<RestaurantImage[]>(`/restaurants/${restaurantId}/images`);
+}
+
+export async function getSessionMembers(sessionId: string): Promise<SessionMember[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/sessions/${sessionId}/members`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.members) ? data.members : [];
+  } catch {
+    return [];
+  }
 }
 
 export { ApiError };

@@ -188,9 +188,15 @@ func (r *Room) AddClient(ctx context.Context, memberID string, conn *websocket.C
 	}
 	client := NewClient(conn, memberID, r)
 	r.clients[memberID] = client
+	shouldStart := r.phase == "idle" && r.current.Left.ItemID != "" && r.current.Right.ItemID != "" && len(r.members) >= 2
 	r.mu.Unlock()
 
 	go client.Listen()
+
+	if shouldStart {
+		r.startBattle(r.current)
+		return nil
+	}
 
 	r.broadcastRoomState()
 	r.broadcastEvent("room.member_joined", map[string]any{"member": member})
@@ -210,13 +216,7 @@ func (r *Room) CurrentState() (types.BattleCandidates, string, int) {
 func (r *Room) AddMemberSnapshot(member types.SessionMember) {
 	r.mu.Lock()
 	r.members[member.ID] = member
-	shouldStart := r.phase == "idle" && r.current.Left.ItemID != "" && r.current.Right.ItemID != "" && len(r.members) >= 2
 	r.mu.Unlock()
-
-	if shouldStart {
-		r.startBattle(r.current)
-		return
-	}
 
 	r.broadcastRoomState()
 	r.broadcastEvent("room.member_joined", map[string]any{"member": member})
@@ -256,7 +256,7 @@ func (r *Room) startBattle(battle types.BattleCandidates) {
 	battleNumber := r.battleNumber
 	current := r.current
 	r.deadlineTimer = time.AfterFunc(duration, func() {
-		r.handleDeadline()
+		r.handleDeadline(battleNumber, deadline)
 	})
 	prevWinner := r.lastWinner
 	prevSide := r.lastWinnerSide
@@ -597,7 +597,13 @@ func (r *Room) handleVote(c *Client, data json.RawMessage) {
 	}
 }
 
-func (r *Room) handleDeadline() {
+func (r *Room) handleDeadline(expectedBattleNumber int, expectedDeadline time.Time) {
+	r.mu.Lock()
+	if r.phase != "voting" || r.battleNumber != expectedBattleNumber || !r.deadline.Equal(expectedDeadline) {
+		r.mu.Unlock()
+		return
+	}
+	r.mu.Unlock()
 	r.tryResolve(true, true)
 }
 

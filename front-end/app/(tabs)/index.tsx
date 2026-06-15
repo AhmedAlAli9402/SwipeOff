@@ -12,7 +12,7 @@ export default function PlaceholderTab() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FCEEE9',
+    backgroundColor: '#0A0A0A',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -20,12 +20,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#A8F6FF',
     marginBottom: 8,
   },
   description: {
     fontSize: 16,
-    color: '#555',
+    color: 'rgba(255, 255, 255, 0.72)',
     textAlign: 'center',
   },
 });

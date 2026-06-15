@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Animated,
@@ -6,12 +7,12 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   PanResponder,
   Platform,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -22,9 +23,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { createSession, Domain, ApiError, joinSession, SessionResponse } from '@/lib/api';
+import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember } from '@/lib/api';
+
+type MaterialCommunityIconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
 const MIN_TIMER = 5;
 const MAX_TIMER = 60;
@@ -32,33 +36,36 @@ const DEFAULT_TIMER = 10;
 const MIN_QUESTIONS = 5;
 const MAX_QUESTIONS = 25;
 const DEFAULT_QUESTIONS = 10;
-const PRIMARY_ACCENT = '#FF6B35';
-const SECONDARY_ACCENT = '#FF6B35';
+const PRIMARY_ACCENT = '#EF5544';
+const SECONDARY_ACCENT = '#A8F6FF';
 const SCREEN_BACKGROUND = '#0A0A0A';
 const PANEL_BASE = '#121212';
-const PANEL_BORDER = '#2A2A2A';
 const TEXT_PRIMARY = '#FFFFFF';
 const TEXT_MUTED = 'rgba(255, 255, 255, 0.75)';
 const TEXT_SUBTLE = 'rgba(255, 255, 255, 0.55)';
+const NEUTRAL_ACCENT = '#F4F1E8';
 const STEP_TITLES = [
   'Create or join',
   'Choose setup',
   'Pick a category',
   'Set your timer',
   'Choose rounds',
-  'Choose battle mode',
+  'Choose Swipeoff mode',
   'Review & start',
 ];
 const TOTAL_STEPS = STEP_TITLES.length;
 const NUMBER_PICKER_VISIBLE_ROWS = 8;
 const NUMBER_PICKER_ITEM_HEIGHT = 80;
+const NUMBER_PICKER_HIGHLIGHT_OFFSET = -8;
+const ICE_ACCENT = '#A8F6FF';
+const FIRE_ACCENT = '#EF5544';
 const TOP_SELECTION_GRADIENT: readonly [ColorValue, ColorValue] = [
-  'rgba(10,10,10,0.6)',
-  'rgba(10,10,10,0.15)',
+  'rgba(168, 246, 255, 0.58)',
+  'rgba(14, 67, 94, 0.96)',
 ] as const;
 const BOTTOM_SELECTION_GRADIENT: readonly [ColorValue, ColorValue] = [
-  'rgba(10,10,10,0.25)',
-  'rgba(10,10,10,0.7)',
+  'rgba(86, 14, 16, 0.95)',
+  'rgba(239, 85, 68, 0.58)',
 ] as const;
 
 type SelectionOption<Key extends string> = {
@@ -66,6 +73,13 @@ type SelectionOption<Key extends string> = {
   title: string;
   description: string;
   accent: string;
+};
+
+type SwipeCueStep = 'entry' | 'setup' | 'domain' | 'mode';
+type SwipeCueTarget = 'top' | 'bottom';
+type SwipeCue = {
+  step: SwipeCueStep;
+  target: SwipeCueTarget;
 };
 
 const DOMAIN_CHOICES: SelectionOption<Domain>[] = [
@@ -86,13 +100,13 @@ const DOMAIN_CHOICES: SelectionOption<Domain>[] = [
 const MODE_CHOICES: SelectionOption<'group' | 'solo'>[] = [
   {
     key: 'group',
-    title: 'Group battle',
+    title: 'Group Swipeoff',
     description: 'Invite friends to swipe and vote together in real time.',
     accent: SECONDARY_ACCENT,
   },
   {
     key: 'solo',
-    title: 'Solo battle',
+    title: 'Solo Swipeoff',
     description: 'Take on the matchup yourself and decide every round.',
     accent: PRIMARY_ACCENT,
   },
@@ -101,14 +115,14 @@ const MODE_CHOICES: SelectionOption<'group' | 'solo'>[] = [
 const ENTRY_CHOICES: SelectionOption<'create' | 'join'>[] = [
   {
     key: 'create',
-    title: 'Create battle',
+    title: 'Create Swipeoff',
     description: 'Set up the matchup flow, then invite others once you are ready.',
     accent: PRIMARY_ACCENT,
   },
   {
     key: 'join',
     title: 'Join with code',
-    description: 'Enter the invite code from a friend to jump straight into their battle.',
+    description: 'Enter the invite code to join their Swipeoff.',
     accent: SECONDARY_ACCENT,
   },
 ];
@@ -117,19 +131,20 @@ const SETUP_CHOICES: SelectionOption<'default' | 'custom'>[] = [
   {
     key: 'default',
     title: 'Default settings',
-    description: 'Restaurants, 10 seconds, 10 rounds, solo battle.',
+    description: 'Restaurants, 10 seconds, 10 rounds, solo Swipeoff.',
     accent: PRIMARY_ACCENT,
   },
   {
     key: 'custom',
     title: 'Custom setup',
-    description: 'Pick the category, timer, rounds, and battle mode yourself.',
-    accent: '#D4FF00',
+    description: 'Pick the category, timer, rounds, and Swipeoff mode yourself.',
+    accent: SECONDARY_ACCENT,
   },
 ];
 
 export default function HomeScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const [currentStep, setCurrentStep] = useState(0);
@@ -173,6 +188,13 @@ export default function HomeScreen() {
   const [setupLocked, setSetupLocked] = useState(false);
   const [setupRoute, setSetupRoute] = useState<'default' | 'custom' | null>(null);
   const [flowRoute, setFlowRoute] = useState<'create' | 'join' | null>(null);
+  const [swipeCue, setSwipeCue] = useState<SwipeCue | null>(null);
+  const swipeCueProgress = useRef(new Animated.Value(0)).current;
+  const swipeCueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [activeInfoCard, setActiveInfoCard] = useState<string | null>(null);
+  const [preBattleWinSide, setPreBattleWinSide] = useState<SwipeCueTarget | null>(null);
+  const preBattleWinProgress = useRef(new Animated.Value(0)).current;
+  const stepFadeAnim = useRef(new Animated.Value(1)).current;
 
   const goToStep = useCallback((step: number) => {
     setCurrentStep(Math.max(0, Math.min(step, TOTAL_STEPS - 1)));
@@ -183,10 +205,26 @@ export default function HomeScreen() {
   }, []);
 
   const goBack = useCallback(() => {
-    setCurrentStep((prev) => {
-      if (prev === TOTAL_STEPS - 1 && setupRoute === 'default') {
-        return 1;
+    if (currentStep === TOTAL_STEPS - 1) {
+      if (setupRoute === 'default') {
+        stepFadeAnim.stopAnimation();
+        stepFadeAnim.setValue(1);
+        resetSetupState();
+        setCurrentStep(1);
+      } else {
+        modeTopTranslate.stopAnimation();
+        modeTopTranslate.setValue(0);
+        modeBottomTranslate.stopAnimation();
+        modeBottomTranslate.setValue(0);
+        setDismissedMode(null);
+        setModeLocked(false);
+        stepFadeAnim.stopAnimation();
+        stepFadeAnim.setValue(1);
+        setCurrentStep(5);
       }
+      return;
+    }
+    setCurrentStep((prev) => {
       const next = Math.max(prev - 1, 0);
       if (next <= 0) {
         setFlowRoute(null);
@@ -194,7 +232,17 @@ export default function HomeScreen() {
       }
       return next;
     });
-  }, [setFlowRoute, setupRoute]);
+  }, [currentStep, modeBottomTranslate, modeTopTranslate, setDismissedMode, setFlowRoute, setModeLocked, setupRoute, stepFadeAnim]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
+      if (currentStep > 0) {
+        e.preventDefault();
+        goBack();
+      }
+    });
+    return unsubscribe;
+  }, [navigation, currentStep, goBack]);
 
   const showNavigationArrows = useMemo(() => {
     if (showInviteModal || showJoinModal) return false;
@@ -204,6 +252,16 @@ export default function HomeScreen() {
 
   const horizontalSwipeEnabled = useMemo(() => showNavigationArrows, [showNavigationArrows]);
   const isCardStackStep = useMemo(() => [0, 1, 2, 5].includes(currentStep), [currentStep]);
+  const canGoBack = currentStep > 0 && showNavigationArrows;
+  const canGoForward = showNavigationArrows && currentStep < TOTAL_STEPS - 1 && !isCardStackStep;
+  const progressFillPercent = `${((currentStep + 1) / TOTAL_STEPS) * 100}%`;
+  const footerNavigationHint = currentStep === TOTAL_STEPS - 1
+    ? 'Review and start Swipeoff'
+    : canGoForward
+      ? 'Swipe left to continue'
+      : 'Swipe a card off to choose';
+  const footerNavigationArrows = !canGoForward && currentStep !== TOTAL_STEPS - 1 ? '↑  ↓' : '←  →';
+  const showScreenDivider = currentStep !== 3 && currentStep !== 4;
 
   const horizontalSwipePan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: (_, gesture) => horizontalSwipeEnabled && Math.abs(gesture.dx) > Math.abs(gesture.dy) && Math.abs(gesture.dx) > 6,
@@ -220,6 +278,102 @@ export default function HomeScreen() {
       }
     },
   }), [HORIZONTAL_SWIPE_THRESHOLD, currentStep, goBack, goNext, horizontalSwipeEnabled, isCardStackStep]);
+
+  const cueSwipeOff = useCallback((step: SwipeCueStep, target: SwipeCueTarget, animatedValue: Animated.Value) => {
+    if (swipeCueTimeoutRef.current) {
+      clearTimeout(swipeCueTimeoutRef.current);
+      swipeCueTimeoutRef.current = null;
+    }
+
+    setSwipeCue({ step, target });
+    setActiveInfoCard(null);
+    swipeCueProgress.stopAnimation();
+    swipeCueProgress.setValue(0);
+    const distance = Math.min(VERTICAL_SWIPE_THRESHOLD * 0.62, 104);
+    const previewOffset = target === 'top' ? -distance : distance;
+
+    animatedValue.stopAnimation();
+    Animated.sequence([
+      Animated.timing(animatedValue, {
+        toValue: previewOffset,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.delay(520),
+      Animated.spring(animatedValue, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 10,
+      }),
+    ]).start();
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(swipeCueProgress, {
+          toValue: 1,
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(swipeCueProgress, {
+          toValue: 0,
+          duration: 420,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+      { iterations: 2 },
+    ).start();
+
+    swipeCueTimeoutRef.current = setTimeout(() => {
+      setSwipeCue((current) => (
+        current?.step === step && current.target === target ? null : current
+      ));
+      swipeCueProgress.stopAnimation();
+      swipeCueProgress.setValue(0);
+      swipeCueTimeoutRef.current = null;
+    }, 1500);
+  }, [VERTICAL_SWIPE_THRESHOLD, swipeCueProgress]);
+
+  useEffect(() => () => {
+    if (swipeCueTimeoutRef.current) {
+      clearTimeout(swipeCueTimeoutRef.current);
+      swipeCueTimeoutRef.current = null;
+    }
+    swipeCueProgress.stopAnimation();
+  }, [swipeCueProgress]);
+
+  useEffect(() => {
+    setActiveInfoCard(null);
+    setPreBattleWinSide(null);
+    preBattleWinProgress.stopAnimation();
+    preBattleWinProgress.setValue(0);
+  }, [currentStep, preBattleWinProgress]);
+
+  const triggerPreBattleWin = useCallback((side: SwipeCueTarget) => {
+    setPreBattleWinSide(side);
+    preBattleWinProgress.stopAnimation();
+    preBattleWinProgress.setValue(0);
+    Animated.sequence([
+      Animated.timing(preBattleWinProgress, {
+        toValue: 1,
+        duration: 140,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.delay(180),
+      Animated.timing(preBattleWinProgress, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        setPreBattleWinSide(null);
+      }
+    });
+  }, [preBattleWinProgress]);
 
   const entryPanEnabled = currentStep === 0 && !entryLocked;
 
@@ -256,6 +410,7 @@ export default function HomeScreen() {
       return;
     }
     setEntryLocked(true);
+    triggerPreBattleWin(removed === 'create' ? 'bottom' : 'top');
     const animatedValue = removed === 'create' ? entryTopTranslate : entryBottomTranslate;
     Animated.timing(animatedValue, {
       toValue: direction * (screenHeight + 160),
@@ -267,7 +422,7 @@ export default function HomeScreen() {
       const remaining = removed === 'create' ? 'join' : 'create';
       completeEntrySelection(remaining);
     });
-  }, [completeEntrySelection, currentStep, entryBottomTranslate, entryLocked, entryTopTranslate, screenHeight, setDismissedEntry, setEntryLocked]);
+  }, [completeEntrySelection, currentStep, entryBottomTranslate, entryLocked, entryTopTranslate, screenHeight, setDismissedEntry, setEntryLocked, triggerPreBattleWin]);
 
   const entryLastDirection = useRef<'up' | 'down' | null>(null);
 
@@ -286,7 +441,7 @@ export default function HomeScreen() {
       entryLastDirection.current = null;
     };
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => entryPanEnabled,
+      onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => entryPanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
         if (dy < -1) {
@@ -336,6 +491,7 @@ export default function HomeScreen() {
     setSetupRoute(selection);
     setSetupLocked(true);
     setTimeout(() => {
+      resetSetupState({ keepSetupRoute: true });
       if (selection === 'default') {
         setDomain('restaurants');
         setTimer(DEFAULT_TIMER);
@@ -345,7 +501,6 @@ export default function HomeScreen() {
       } else {
         goToStep(2);
       }
-      resetSetupState({ keepSetupRoute: true });
     }, 240);
   }, [goToStep, resetSetupState, setDomain, setGroupMode, setQuestionCount, setTimer]);
 
@@ -354,6 +509,7 @@ export default function HomeScreen() {
       return;
     }
     setSetupLocked(true);
+    triggerPreBattleWin(removed === 'default' ? 'bottom' : 'top');
     const animatedValue = removed === 'default' ? setupTopTranslate : setupBottomTranslate;
     Animated.timing(animatedValue, {
       toValue: direction * (screenHeight + 160),
@@ -364,7 +520,7 @@ export default function HomeScreen() {
       setDismissedSetup(removed);
       completeSetupSelection(removed === 'default' ? 'custom' : 'default');
     });
-  }, [completeSetupSelection, currentStep, screenHeight, setupBottomTranslate, setupLocked, setupTopTranslate]);
+  }, [completeSetupSelection, currentStep, screenHeight, setupBottomTranslate, setupLocked, setupTopTranslate, triggerPreBattleWin]);
 
   const setupLastDirection = useRef<'up' | 'down' | null>(null);
 
@@ -383,7 +539,7 @@ export default function HomeScreen() {
       setupLastDirection.current = null;
     };
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => setupPanEnabled,
+      onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => setupPanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
         if (dy < -1) {
@@ -434,6 +590,7 @@ export default function HomeScreen() {
       return;
     }
     setDomainLocked(true);
+    triggerPreBattleWin(removed === 'restaurants' ? 'bottom' : 'top');
     const animatedValue = removed === 'restaurants' ? restaurantTranslate : movieTranslate;
     Animated.timing(animatedValue, {
       toValue: direction * (screenHeight + 160),
@@ -449,7 +606,7 @@ export default function HomeScreen() {
         setDomainLocked(false);
       }
     });
-  }, [completeDomainSelection, currentStep, domainLocked, movieTranslate, restaurantTranslate, screenHeight, setDismissedDomain, setDomainLocked]);
+  }, [completeDomainSelection, currentStep, domainLocked, movieTranslate, restaurantTranslate, screenHeight, setDismissedDomain, setDomainLocked, triggerPreBattleWin]);
 
   const domainPanEnabled = currentStep === 2 && !domainLocked;
 
@@ -470,7 +627,7 @@ export default function HomeScreen() {
       domainLastDirection.current = null;
     };
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => domainPanEnabled,
+      onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => domainPanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
         if (dy < -1) {
@@ -511,10 +668,10 @@ export default function HomeScreen() {
   }, [currentStep, resetEntryState]);
 
   useEffect(() => {
-    if (currentStep === 1) {
+    if (currentStep === 1 && !setupLocked) {
       resetSetupState();
     }
-  }, [currentStep, resetSetupState]);
+  }, [currentStep, setupLocked, resetSetupState]);
 
   useEffect(() => {
     if (currentStep === 2) {
@@ -550,11 +707,11 @@ export default function HomeScreen() {
     setGroupMode(selection === 'group');
     setModeLocked(true);
     setTimeout(() => {
-      goToStep(6);
-      setModeLocked(false);
-      setDismissedMode(null);
       modeTopTranslate.setValue(0);
       modeBottomTranslate.setValue(0);
+      setDismissedMode(null);
+      setModeLocked(false);
+      goToStep(6);
     }, 240);
   }, [goToStep, modeBottomTranslate, modeTopTranslate, setGroupMode]);
 
@@ -563,6 +720,7 @@ export default function HomeScreen() {
       return;
     }
     setModeLocked(true);
+    triggerPreBattleWin(removed === 'group' ? 'bottom' : 'top');
     const animatedValue = removed === 'group' ? modeTopTranslate : modeBottomTranslate;
     Animated.timing(animatedValue, {
       toValue: direction * (screenHeight + 160),
@@ -573,7 +731,7 @@ export default function HomeScreen() {
       setDismissedMode(removed);
       completeModeSelection(removed === 'group' ? 'solo' : 'group');
     });
-  }, [completeModeSelection, currentStep, modeBottomTranslate, modeLocked, modeTopTranslate, screenHeight, setDismissedMode, setModeLocked]);
+  }, [completeModeSelection, currentStep, modeBottomTranslate, modeLocked, modeTopTranslate, screenHeight, setDismissedMode, setModeLocked, triggerPreBattleWin]);
 
   const modePanEnabled = currentStep === 5 && !modeLocked;
 
@@ -594,7 +752,7 @@ export default function HomeScreen() {
       modeLastDirection.current = null;
     };
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => modePanEnabled,
+      onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => modePanEnabled && Math.abs(gesture.dy) > 6,
       onPanResponderMove: (_, { dy }) => {
         if (dy < -1) {
@@ -659,7 +817,7 @@ export default function HomeScreen() {
     } catch (err) {
       const message = err instanceof ApiError || err instanceof Error
         ? err.message
-        : 'Unable to start a battle.';
+        : 'Unable to start a Swipeoff.';
       setError(message);
     } finally {
       setIsStarting(false);
@@ -701,16 +859,42 @@ export default function HomeScreen() {
     } catch (err) {
       const message = err instanceof ApiError || err instanceof Error
         ? err.message
-        : 'Unable to join the shared battle.';
+        : 'Unable to join the shared Swipeoff.';
       setJoinError(message);
     } finally {
       setIsJoiningExisting(false);
     }
   }, [isJoiningExisting, joinCode, joinDisplayName, router]);
 
+  const handleEntryCardPress = useCallback((choice: 'create' | 'join') => {
+    if (!entryPanEnabled) return;
+    const target = choice === 'create' ? 'bottom' : 'top';
+    cueSwipeOff('entry', target, target === 'top' ? entryTopTranslate : entryBottomTranslate);
+  }, [cueSwipeOff, entryBottomTranslate, entryPanEnabled, entryTopTranslate]);
+
+  const handleSetupCardPress = useCallback((choice: 'default' | 'custom') => {
+    if (!setupPanEnabled) return;
+    const target = choice === 'default' ? 'bottom' : 'top';
+    cueSwipeOff('setup', target, target === 'top' ? setupTopTranslate : setupBottomTranslate);
+  }, [cueSwipeOff, setupBottomTranslate, setupPanEnabled, setupTopTranslate]);
+
+  const handleDomainCardPress = useCallback((choice: Domain) => {
+    if (!domainPanEnabled) return;
+    const target = choice === 'restaurants' ? 'bottom' : 'top';
+    cueSwipeOff('domain', target, target === 'top' ? restaurantTranslate : movieTranslate);
+  }, [cueSwipeOff, domainPanEnabled, movieTranslate, restaurantTranslate]);
+
+  const handleModeCardPress = useCallback((choice: 'group' | 'solo') => {
+    if (!modePanEnabled) return;
+    const target = choice === 'group' ? 'bottom' : 'top';
+    cueSwipeOff('mode', target, target === 'top' ? modeTopTranslate : modeBottomTranslate);
+  }, [cueSwipeOff, modeBottomTranslate, modePanEnabled, modeTopTranslate]);
+
   const renderEntryStep = () => (
     <View style={styles.selectionContainer}>
       <View style={styles.selectionStack} {...entryStackPan.panHandlers}>
+        <SelectionDragReveal position="top" translate={entryTopTranslate} />
+        <SelectionDragReveal position="bottom" translate={entryBottomTranslate} />
         <Animated.View
           style={[
             styles.domainCardWrapper,
@@ -729,11 +913,17 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="top" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={ENTRY_CHOICES[0]}
             disabled={!entryPanEnabled}
             hint={entryPanEnabled ? 'Swipe up to remove this card' : 'Release to reset'}
             position="top"
+            onPress={() => handleEntryCardPress('create')}
+            showInfo={activeInfoCard === ENTRY_CHOICES[0].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === ENTRY_CHOICES[0].key ? null : ENTRY_CHOICES[0].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
         <Animated.View
@@ -754,13 +944,25 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="bottom" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={ENTRY_CHOICES[1]}
             disabled={!entryPanEnabled}
             hint={entryPanEnabled ? 'Swipe down to remove this card' : 'Release to reset'}
             position="bottom"
+            onPress={() => handleEntryCardPress('join')}
+            showInfo={activeInfoCard === ENTRY_CHOICES[1].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === ENTRY_CHOICES[1].key ? null : ENTRY_CHOICES[1].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
+        {swipeCue?.step === 'entry' ? (
+          <SwipeCueOverlay
+            direction={swipeCue.target === 'top' ? 'up' : 'down'}
+            progress={swipeCueProgress}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -768,6 +970,8 @@ export default function HomeScreen() {
   const renderSetupStep = () => (
     <View style={styles.selectionContainer}>
       <View style={styles.selectionStack} {...setupStackPan.panHandlers}>
+        <SelectionDragReveal position="top" translate={setupTopTranslate} />
+        <SelectionDragReveal position="bottom" translate={setupBottomTranslate} />
         <Animated.View
           style={[
             styles.domainCardWrapper,
@@ -786,11 +990,17 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="top" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={SETUP_CHOICES[0]}
             disabled={!setupPanEnabled}
             hint={setupPanEnabled ? 'Swipe up to remove this card' : 'Release to reset'}
             position="top"
+            onPress={() => handleSetupCardPress('default')}
+            showInfo={activeInfoCard === SETUP_CHOICES[0].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === SETUP_CHOICES[0].key ? null : SETUP_CHOICES[0].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
         <Animated.View
@@ -811,13 +1021,25 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="bottom" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={SETUP_CHOICES[1]}
             disabled={!setupPanEnabled}
             hint={setupPanEnabled ? 'Swipe down to remove this card' : 'Release to reset'}
             position="bottom"
+            onPress={() => handleSetupCardPress('custom')}
+            showInfo={activeInfoCard === SETUP_CHOICES[1].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === SETUP_CHOICES[1].key ? null : SETUP_CHOICES[1].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
+        {swipeCue?.step === 'setup' ? (
+          <SwipeCueOverlay
+            direction={swipeCue.target === 'top' ? 'up' : 'down'}
+            progress={swipeCueProgress}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -825,6 +1047,8 @@ export default function HomeScreen() {
   const renderDomainStep = () => (
     <View style={styles.selectionContainer}>
       <View style={styles.selectionStack} {...domainStackPan.panHandlers}>
+        <SelectionDragReveal position="top" translate={restaurantTranslate} />
+        <SelectionDragReveal position="bottom" translate={movieTranslate} />
         <Animated.View
           style={[
             styles.domainCardWrapper,
@@ -843,11 +1067,17 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="top" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={DOMAIN_CHOICES[0]}
             disabled={!domainPanEnabled}
             hint={domainPanEnabled ? 'Swipe up to remove this card' : 'Release to reset'}
             position="top"
+            onPress={() => handleDomainCardPress('restaurants')}
+            showInfo={activeInfoCard === DOMAIN_CHOICES[0].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === DOMAIN_CHOICES[0].key ? null : DOMAIN_CHOICES[0].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
         <Animated.View
@@ -868,13 +1098,25 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="bottom" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={DOMAIN_CHOICES[1]}
             disabled={!domainPanEnabled}
             hint={domainPanEnabled ? 'Swipe down to remove this card' : 'Release to reset'}
             position="bottom"
+            onPress={() => handleDomainCardPress('movies')}
+            showInfo={activeInfoCard === DOMAIN_CHOICES[1].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === DOMAIN_CHOICES[1].key ? null : DOMAIN_CHOICES[1].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
+        {swipeCue?.step === 'domain' ? (
+          <SwipeCueOverlay
+            direction={swipeCue.target === 'top' ? 'up' : 'down'}
+            progress={swipeCueProgress}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -889,8 +1131,8 @@ export default function HomeScreen() {
         onChange={setTimer}
         suffix="s"
         active={currentStep === 3}
+        variant="neutral"
       />
-      <Text style={styles.stageSwipeHint}>Swipe left to continue or right to go back.</Text>
     </View>
   );
 
@@ -903,14 +1145,16 @@ export default function HomeScreen() {
         value={questionCount}
         onChange={setQuestionCount}
         active={currentStep === 4}
+        variant="neutral"
       />
-      <Text style={styles.stageSwipeHint}>Swipe left to continue or right to go back.</Text>
     </View>
   );
 
   const renderModeStep = () => (
     <View style={styles.selectionContainer}>
       <View style={styles.selectionStack} {...modeStackPan.panHandlers}>
+        <SelectionDragReveal position="top" translate={modeTopTranslate} />
+        <SelectionDragReveal position="bottom" translate={modeBottomTranslate} />
         <Animated.View
           style={[
             styles.domainCardWrapper,
@@ -929,11 +1173,17 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="top" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={MODE_CHOICES[0]}
             disabled={!modePanEnabled}
             hint={modePanEnabled ? 'Swipe up to remove this card' : 'Release to reset'}
             position="top"
+            onPress={() => handleModeCardPress('group')}
+            showInfo={activeInfoCard === MODE_CHOICES[0].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === MODE_CHOICES[0].key ? null : MODE_CHOICES[0].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
         <Animated.View
@@ -954,13 +1204,25 @@ export default function HomeScreen() {
             },
           ]}
         >
+          <PreBattleWinBurst side="bottom" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
           <SelectionCard
             option={MODE_CHOICES[1]}
             disabled={!modePanEnabled}
             hint={modePanEnabled ? 'Swipe down to remove this card' : 'Release to reset'}
             position="bottom"
+            onPress={() => handleModeCardPress('solo')}
+            showInfo={activeInfoCard === MODE_CHOICES[1].key}
+            anyInfoVisible={Boolean(activeInfoCard)}
+            onToggleInfo={() => setActiveInfoCard((current) => (current === MODE_CHOICES[1].key ? null : MODE_CHOICES[1].key))}
+            onDismissInfo={() => setActiveInfoCard(null)}
           />
         </Animated.View>
+        {swipeCue?.step === 'mode' ? (
+          <SwipeCueOverlay
+            direction={swipeCue.target === 'top' ? 'up' : 'down'}
+            progress={swipeCueProgress}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -968,11 +1230,22 @@ export default function HomeScreen() {
   const renderSummaryStep = () => (
     <View style={styles.summaryContainer}>
       <View style={styles.summaryCard}>
-        <Text style={styles.summaryHeading}>Battle setup</Text>
-        <SummaryRow label="Category" value={domain === 'movies' ? 'Movies' : 'Restaurants'} />
-        <SummaryRow label="Timer" value={`${timer} seconds`} />
-        <SummaryRow label="Rounds" value={`${questionCount} matchups`} />
-        <SummaryRow label="Mode" value={groupMode ? 'Group battle' : 'Solo battle'} />
+        <LinearGradient
+          pointerEvents="none"
+          colors={['rgba(168, 246, 255, 0.16)', 'rgba(18, 18, 18, 0.88)', 'rgba(239, 85, 68, 0.14)']}
+          locations={[0, 0.48, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
+        <View style={styles.summaryTopEdge} />
+        <View style={styles.summaryBottomEdge} />
+        <Text style={styles.summaryEyebrow}>Ready</Text>
+        <Text style={styles.summaryHeading}>Swipeoff setup</Text>
+        <View style={styles.summaryRows}>
+          <SummaryRow icon={domain === 'movies' ? 'movie-open' : 'silverware-fork-knife'} label="Category" value={domain === 'movies' ? 'Movies' : 'Restaurants'} accent={ICE_ACCENT} />
+          <SummaryRow icon="timer-outline" label="Timer" value={`${timer} seconds`} accent={ICE_ACCENT} />
+          <SummaryRow icon="format-list-numbered" label="Rounds" value={`${questionCount} matchups`} accent={FIRE_ACCENT} />
+          <SummaryRow icon={groupMode ? 'account-group' : 'account'} label="Mode" value={groupMode ? 'Group Swipeoff' : 'Solo Swipeoff'} accent={FIRE_ACCENT} />
+        </View>
       </View>
 
       {error && <Text style={styles.errorText}>{error}</Text>}
@@ -986,7 +1259,10 @@ export default function HomeScreen() {
         {isStarting ? (
           <ActivityIndicator color={SCREEN_BACKGROUND} />
         ) : (
-          <Text style={styles.primaryButtonText}>Start battle</Text>
+          <View style={styles.primaryButtonContent}>
+            <MaterialCommunityIcons name="sword-cross" size={20} color={SCREEN_BACKGROUND} />
+            <Text style={styles.primaryButtonText}>Start Swipeoff</Text>
+          </View>
         )}
       </TouchableOpacity>
     </View>
@@ -1008,37 +1284,75 @@ export default function HomeScreen() {
       style={styles.outer}
     >
       <View style={styles.screen}>
+        <LinearGradient
+          pointerEvents="none"
+          colors={[
+            'rgba(216, 251, 255, 0.72)',
+            'rgba(93, 176, 204, 0.5)',
+            'rgba(42, 58, 58, 0.78)',
+            'rgba(112, 52, 42, 0.64)',
+            'rgba(239, 85, 68, 0.68)',
+          ]}
+          locations={[0, 0.24, 0.5, 0.76, 1]}
+          style={styles.screenAmbient}
+        />
+        {showScreenDivider ? <View pointerEvents="none" style={styles.screenDividerGlow} /> : null}
         <View style={styles.stepHeader}>
-          {currentStep > 0 ? (
-            <TouchableOpacity style={styles.headerButton} onPress={goBack}>
-              <Text style={styles.headerButtonText}>Back</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.headerPlaceholder} />
-          )}
-          <Text style={styles.stepTitle}>{STEP_TITLES[currentStep]}</Text>
-          <Text style={styles.stepCounter}>{currentStep + 1}/{TOTAL_STEPS}</Text>
+          <View style={styles.stepProgressTrack}>
+            <LinearGradient
+              colors={['#D8FBFF', ICE_ACCENT]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={[styles.stepProgressFill, { width: progressFillPercent }]}
+            />
+            <Text style={styles.stepTitle}>{STEP_TITLES[currentStep]}</Text>
+          </View>
         </View>
-        <View
-          style={styles.stageContainer}
+        <Animated.View
+          style={[styles.stageContainer, { opacity: stepFadeAnim }]}
         >
           <View
+            key={currentStep}
             style={styles.stage}
             {...(horizontalSwipeEnabled ? horizontalSwipePan.panHandlers : {})}
           >
             {stepContent}
           </View>
-        </View>
+        </Animated.View>
+        {showNavigationArrows ? (
+          <View style={styles.bottomNavigation}>
+            <TouchableOpacity
+              style={[styles.footerButton, !canGoBack && styles.footerButtonDisabled]}
+              onPress={goBack}
+              disabled={!canGoBack}
+              activeOpacity={0.82}
+            >
+              <Text style={[styles.footerButtonText, !canGoBack && styles.footerButtonTextDisabled]}>Back</Text>
+            </TouchableOpacity>
+            <View style={styles.footerHint}>
+              <Text style={styles.footerHintArrows}>{footerNavigationArrows}</Text>
+              <Text style={styles.footerHintText}>{footerNavigationHint}</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.footerButton, !canGoForward && styles.footerButtonDisabled]}
+              onPress={goNext}
+              disabled={!canGoForward}
+              activeOpacity={0.82}
+            >
+              <Text style={[styles.footerButtonText, !canGoForward && styles.footerButtonTextDisabled]}>Next</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
 
       <InviteModal
         visible={showInviteModal}
+        sessionId={inviteDetails?.sessionId ?? ''}
         onRequestClose={() => {
           if (!joiningRoom) {
             setShowInviteModal(false);
           }
         }}
-        inviteUrl={inviteUrl}
         inviteCode={inviteDetails?.inviteCode ?? ''}
         qrUri={qrUri}
         hostName={hostName}
@@ -1047,12 +1361,6 @@ export default function HomeScreen() {
         onShareLink={async () => {
           if (!inviteUrl) return;
           await Share.share({ message: inviteUrl });
-        }}
-        onOpenLink={() => {
-          if (!inviteUrl) return;
-          Linking.openURL(inviteUrl).catch(() => {
-            setError('Unable to open invite link.');
-          });
         }}
         onEnterRoom={async () => {
           if (!inviteDetails) return;
@@ -1077,7 +1385,7 @@ export default function HomeScreen() {
           } catch (err) {
             const message = err instanceof ApiError || err instanceof Error
               ? err.message
-              : 'Unable to join the shared battle.';
+              : 'Unable to join the shared Swipeoff.';
             setError(message);
           } finally {
             setJoiningRoom(false);
@@ -1114,47 +1422,207 @@ function clampTimer(value: number): number {
 function SelectionCard({
   option,
   disabled,
-  hint,
   position,
+  onPress,
+  showInfo,
+  anyInfoVisible,
+  onToggleInfo,
+  onDismissInfo,
 }: {
   option: SelectionOption<string>;
   disabled: boolean;
   hint?: string;
   position: 'top' | 'bottom';
+  onPress?: () => void;
+  showInfo: boolean;
+  anyInfoVisible: boolean;
+  onToggleInfo: () => void;
+  onDismissInfo: () => void;
 }) {
-  const helperText = disabled ? 'Release to reset' : hint ?? 'Swipe up or down to remove a card';
   const gradientColors = useMemo<readonly [ColorValue, ColorValue]>(() => (
     position === 'top' ? TOP_SELECTION_GRADIENT : BOTTOM_SELECTION_GRADIENT
   ), [position]);
+  const themeAccent = position === 'top' ? ICE_ACCENT : FIRE_ACCENT;
+  const titleColor = position === 'top' ? '#EAFBFF' : '#FFF3EA';
   const surfaceStyles = [
     styles.selectionSurface,
     position === 'top' ? styles.selectionSurfaceTop : styles.selectionSurfaceBottom,
   ];
+  const handleCardPress = () => {
+    if (showInfo || anyInfoVisible) {
+      onDismissInfo();
+      return;
+    }
+    onPress?.();
+  };
+
   return (
-    <View style={styles.domainCard}>
+    <View style={[
+      styles.domainCard,
+      position === 'top' ? styles.domainCardIceFrame : styles.domainCardFireFrame,
+    ]}>
       <LinearGradient
         colors={gradientColors}
         start={{ x: 0.5, y: position === 'top' ? 0 : 1 }}
         end={{ x: 0.5, y: position === 'top' ? 1 : 0 }}
         style={StyleSheet.absoluteFillObject}
       />
-      <View style={[styles.domainCardAccent, { backgroundColor: option.accent }]} />
-      <View style={surfaceStyles}>
-        <View>
-          <Text style={styles.domainCardTitle}>{option.title}</Text>
-          <Text style={styles.domainCardText}>{option.description}</Text>
+      <TouchableOpacity
+        activeOpacity={0.92}
+        disabled={disabled || (!anyInfoVisible && !onPress)}
+        onPress={handleCardPress}
+        style={surfaceStyles}
+      >
+        <View style={styles.domainCardCenterContent}>
+          <Text
+            style={[styles.domainCardTitle, { color: titleColor, textShadowColor: themeAccent }]}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+          >
+            {option.title}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+            style={styles.domainInfoButton}
+            onPress={onToggleInfo}
+          >
+            <MaterialCommunityIcons
+              name={showInfo ? 'close-circle-outline' : 'information-outline'}
+              size={24}
+              color={themeAccent}
+            />
+          </TouchableOpacity>
+          {showInfo ? (
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => undefined}
+              style={[styles.domainInfoTextPanel, { borderColor: themeAccent }]}
+            >
+              <Text style={styles.domainCardText}>{option.description}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
-        <Text style={styles.domainCardHint}>{helperText}</Text>
-      </View>
+      </TouchableOpacity>
     </View>
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SelectionDragReveal({
+  position,
+  translate,
+}: {
+  position: 'top' | 'bottom';
+  translate: Animated.Value;
+}) {
+  const opacity = translate.interpolate({
+    inputRange: position === 'top' ? [-180, -70, 0] : [0, 70, 180],
+    outputRange: position === 'top' ? [1, 0.45, 0] : [0, 0.45, 1],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.selectionDragReveal,
+        position === 'top' ? styles.selectionDragRevealTop : styles.selectionDragRevealBottom,
+        position === 'top' ? styles.selectionDragRevealFire : styles.selectionDragRevealIce,
+        { opacity },
+      ]}
+    />
+  );
+}
+
+function SwipeCueOverlay({
+  direction,
+  progress,
+}: {
+  direction: 'up' | 'down';
+  progress: Animated.Value;
+}) {
+  const isUp = direction === 'up';
+  const arrowTranslate = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: isUp ? [10, -12] : [-10, 12],
+  });
+  const arrowOpacity = progress.interpolate({
+    inputRange: [0, 0.45, 1],
+    outputRange: [0.55, 1, 0.7],
+  });
+  return (
+    <View
+      pointerEvents="none"
+      style={styles.swipeCueOverlay}
+    >
+      <Animated.Text
+        style={[
+          styles.swipeCueArrow,
+          {
+            opacity: arrowOpacity,
+            transform: [{ translateY: arrowTranslate }],
+          },
+        ]}
+      >
+        {isUp ? '↑' : '↓'}
+      </Animated.Text>
+      <Text style={styles.swipeCueText}>Swipe off to remove</Text>
+    </View>
+  );
+}
+
+function PreBattleWinBurst({
+  side,
+  activeSide,
+  progress,
+}: {
+  side: SwipeCueTarget;
+  activeSide: SwipeCueTarget | null;
+  progress: Animated.Value;
+}) {
+  if (side !== activeSide) {
+    return null;
+  }
+
+  const scale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1.04],
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.preBattleWinBurst,
+        side === 'top' ? styles.preBattleWinBurstIce : styles.preBattleWinBurstFire,
+        {
+          opacity: progress,
+          transform: [{ scale }],
+        },
+      ]}
+    />
+  );
+}
+
+function SummaryRow({
+  icon,
+  label,
+  value,
+  accent,
+}: {
+  icon: MaterialCommunityIconName;
+  label: string;
+  value: string;
+  accent: string;
+}) {
   return (
     <View style={styles.summaryRow}>
+      <View style={[styles.summaryRowAccent, { backgroundColor: accent }]} />
+      <View style={styles.summaryIconShell}>
+        <MaterialCommunityIcons name={icon} size={18} color={accent} />
+      </View>
       <Text style={styles.summaryLabel}>{label}</Text>
-      <Text style={styles.summaryValue}>{value}</Text>
+      <Text style={[styles.summaryValue, { color: accent }]}>{value}</Text>
     </View>
   );
 }
@@ -1167,6 +1635,7 @@ type NumberPickerProps = {
   onChange: (value: number) => void;
   suffix?: string;
   active: boolean;
+  variant: 'ice' | 'fire' | 'neutral';
 };
 
 function NumberPicker({
@@ -1177,7 +1646,29 @@ function NumberPicker({
   onChange,
   suffix = '',
   active,
+  variant,
 }: NumberPickerProps) {
+  const accent = variant === 'fire'
+    ? FIRE_ACCENT
+    : variant === 'ice'
+      ? ICE_ACCENT
+      : NEUTRAL_ACCENT;
+  const brightAccent = variant === 'fire'
+    ? '#F47666'
+    : variant === 'ice'
+      ? '#D8FBFF'
+      : '#FFF9EA';
+  const highlightBorder = variant === 'fire'
+    ? 'rgba(239,85,68,0.82)'
+    : variant === 'ice'
+      ? 'rgba(216,251,255,0.88)'
+      : 'rgba(255,249,234,0.82)';
+  const highlightFill = variant === 'fire'
+    ? 'rgba(239,85,68,0.2)'
+    : variant === 'ice'
+      ? 'rgba(168,246,255,0.18)'
+      : 'rgba(255,249,234,0.14)';
+
   const data = useMemo(() => {
     const items: number[] = [];
     for (let i = min; i <= max; i += 1) {
@@ -1195,7 +1686,7 @@ function NumberPicker({
     if (index >= 0) {
       requestAnimationFrame(() => {
         listRef.current?.scrollToOffset({
-          offset: index * NUMBER_PICKER_ITEM_HEIGHT,
+          offset: index * NUMBER_PICKER_ITEM_HEIGHT - NUMBER_PICKER_HIGHLIGHT_OFFSET,
           animated: false,
         });
       });
@@ -1204,7 +1695,7 @@ function NumberPicker({
 
   const handleMomentumEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offset = event.nativeEvent.contentOffset.y;
-    const index = Math.round(offset / NUMBER_PICKER_ITEM_HEIGHT);
+    const index = Math.round((offset + NUMBER_PICKER_HIGHLIGHT_OFFSET) / NUMBER_PICKER_ITEM_HEIGHT);
     const nextValue = data[index];
     if (typeof nextValue === 'number' && nextValue !== value) {
       onChange(nextValue);
@@ -1213,7 +1704,7 @@ function NumberPicker({
 
   return (
     <View style={styles.pickerContainer}>
-      <Text style={styles.pickerLabel}>{label}</Text>
+      <Text style={[styles.pickerLabel, { color: accent }]}>{label}</Text>
       <View style={styles.pickerWheel}>
         <FlatList
           ref={listRef}
@@ -1223,7 +1714,12 @@ function NumberPicker({
             const selected = item === value;
             return (
               <View style={[styles.pickerItem, selected && styles.pickerItemSelected]}>
-                <Text style={[styles.pickerItemText, selected && styles.pickerItemTextSelected]}>
+                <Text style={[
+                  styles.pickerItemText,
+                  selected && styles.pickerItemTextSelected,
+                  selected ? { color: brightAccent, textShadowColor: accent } : null,
+                ]}
+                >
                   {item}{suffix}
                 </Text>
               </View>
@@ -1242,7 +1738,17 @@ function NumberPicker({
             paddingVertical: padding,
           }}
         />
-        <View pointerEvents="none" style={styles.pickerHighlight} />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.pickerHighlight,
+            {
+              borderColor: highlightBorder,
+              backgroundColor: highlightFill,
+              shadowColor: accent,
+            },
+          ]}
+        />
       </View>
     </View>
   );
@@ -1250,76 +1756,120 @@ function NumberPicker({
 
 function InviteModal({
   visible,
+  sessionId,
   onRequestClose,
-  inviteUrl,
   inviteCode,
   qrUri,
   hostName,
   setHostName,
   joiningRoom,
   onShareLink,
-  onOpenLink,
   onEnterRoom,
 }: {
   visible: boolean;
+  sessionId: string;
   onRequestClose: () => void;
-  inviteUrl: string;
   inviteCode: string;
   qrUri?: string;
   hostName: string;
   setHostName: (name: string) => void;
   joiningRoom: boolean;
   onShareLink: () => Promise<void> | void;
-  onOpenLink: () => Promise<void> | void;
   onEnterRoom: () => Promise<void> | void;
 }) {
+  const [members, setMembers] = useState<SessionMember[]>([]);
+
+  useEffect(() => {
+    if (!visible || !sessionId) {
+      setMembers([]);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      const list = await getSessionMembers(sessionId);
+      if (!cancelled) setMembers(list);
+    };
+    poll();
+    const id = setInterval(poll, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [visible, sessionId]);
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
       <View style={styles.modalBackdrop}>
-        <View style={styles.modalCard}>
-          <Text style={styles.modalTitle}>Group Battle Ready</Text>
-          <Text style={styles.modalSubtitle}>Share the link or QR, then enter your display name to join.</Text>
-          {inviteCode ? (
-            <View style={styles.inviteCodeBadge}>
-              <Text style={styles.inviteCodeText}>Code: {inviteCode}</Text>
+        <ScrollView
+          contentContainerStyle={styles.modalScrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Group Swipeoff Ready</Text>
+
+            <View style={styles.qrContainer}>
+              {qrUri ? (
+                <Image source={{ uri: qrUri }} resizeMode="contain" style={styles.qrImage} />
+              ) : null}
             </View>
-          ) : null}
-          {inviteUrl ? (
-            <Text style={styles.inviteLink}>{inviteUrl}</Text>
-          ) : null}
-          <View style={styles.qrContainer}>
-            {qrUri ? (
-              <Image source={{ uri: qrUri }} resizeMode="contain" style={styles.qrImage} />
+            {inviteCode ? (
+              <View style={styles.inviteCodeBadge}>
+                <Text style={styles.inviteCodeLabel}>Code</Text>
+                <Text style={styles.inviteCodeValue}>{inviteCode}</Text>
+              </View>
             ) : null}
-          </View>
-          <TextInput
-            value={hostName}
-            onChangeText={setHostName}
-            placeholder="Your display name"
-            placeholderTextColor="rgba(255,255,255,0.45)"
-            style={styles.modalInput}
-          />
-          <View style={styles.modalButtons}>
-            <TouchableOpacity style={[styles.modalButton, styles.modalButtonSecondary]} onPress={onOpenLink}>
-              <Text style={styles.modalButtonTextSecondary}>Open link</Text>
+            <TouchableOpacity
+              style={[styles.modalButton, styles.modalButtonSecondary, { marginTop: 16 }]}
+              onPress={onShareLink}
+            >
+              <Text style={styles.modalButtonTextSecondary}>Share invite</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.modalButton, styles.modalButtonSecondary, { marginLeft: 12 }]} onPress={onShareLink}>
-              <Text style={styles.modalButtonTextSecondary}>Share</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={[styles.modalButtons, { marginTop: 16 }]}>
-            <TouchableOpacity style={[styles.modalButton, styles.modalButtonSecondary]} onPress={onRequestClose} disabled={joiningRoom}>
-              <Text style={styles.modalButtonTextSecondary}>Close</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.modalButton, styles.modalButtonPrimary]} onPress={onEnterRoom} disabled={joiningRoom}>
+
+            <View style={styles.modalDivider} />
+
+            <Text style={styles.playersHeader}>
+              {members.length === 0 ? 'Waiting for players…' : `${members.length} player${members.length === 1 ? '' : 's'} joined`}
+            </Text>
+            {members.length > 0 ? (
+              <View style={styles.playerChips}>
+                {members.map((m, i) => (
+                  <View key={m.id ?? i} style={styles.playerChip}>
+                    <Text style={styles.playerChipText}>{m.displayName ?? ''}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            <View style={styles.modalDivider} />
+
+            <TextInput
+              value={hostName}
+              onChangeText={setHostName}
+              placeholder="Your display name"
+              placeholderTextColor="rgba(255,255,255,0.45)"
+              style={styles.modalInput}
+            />
+            <TouchableOpacity
+              style={[styles.modalButton, styles.modalButtonPrimary]}
+              onPress={onEnterRoom}
+              disabled={joiningRoom}
+            >
               {joiningRoom ? (
                 <ActivityIndicator color={TEXT_PRIMARY} />
               ) : (
                 <Text style={styles.modalButtonText}>Enter room</Text>
               )}
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.modalCancelLink}
+              onPress={onRequestClose}
+              disabled={joiningRoom}
+            >
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -1353,7 +1903,7 @@ function JoinModal({
       <View style={styles.modalBackdrop}>
         <View style={styles.modalCard}>
           <Text style={styles.modalTitle}>Join with Code</Text>
-          <Text style={styles.modalSubtitle}>Enter the invite code to hop into a group battle.</Text>
+          <Text style={styles.modalSubtitle}>Enter the invite code to hop into a Group Swipeoff.</Text>
           <TextInput
             value={joinCode}
             onChangeText={onChangeCode}
@@ -1390,54 +1940,135 @@ function JoinModal({
 const styles = StyleSheet.create({
   outer: {
     flex: 1,
-    backgroundColor: SCREEN_BACKGROUND,
+    backgroundColor: '#06080D',
   },
   screen: {
     flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
     paddingHorizontal: 24,
-    paddingTop: Platform.select({ ios: 60, default: 32 }),
-    paddingBottom: 32,
+    paddingTop: Platform.select({ ios: 48, default: 20 }),
+    paddingBottom: 18,
+  },
+  screenAmbient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  screenDividerGlow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: 2,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    shadowColor: '#FFFFFF',
+    shadowOpacity: 0.56,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 0 },
+    zIndex: 1,
   },
   stepHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  headerButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  headerButtonText: {
-    color: TEXT_PRIMARY,
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-  },
-  headerPlaceholder: {
-    width: 74,
-    height: 32,
+    marginBottom: 10,
+    zIndex: 2,
   },
   stepTitle: {
     color: TEXT_PRIMARY,
-    fontSize: 20,
+    fontSize: 17,
     fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    zIndex: 2,
   },
-  stepCounter: {
-    color: TEXT_SUBTLE,
-    fontSize: 14,
-    fontFamily: 'FredokaOne_400Regular',
+  stepProgressTrack: {
+    height: 40,
+    width: '100%',
+    borderRadius: 999,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(216,251,255,0.9)',
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.5,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
+  stepProgressFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    height: '100%',
+    borderRadius: 999,
+    borderRightWidth: 2,
+    borderRightColor: '#FFFFFF',
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
   },
   stageContainer: {
     flex: 1,
     width: '100%',
     position: 'relative',
+    zIndex: 2,
   },
   stage: {
     flex: 1,
     justifyContent: 'center',
+  },
+  bottomNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    zIndex: 2,
+  },
+  footerButton: {
+    width: 76,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(239,110,95,0.8)',
+    backgroundColor: 'rgba(239,85,68,0.22)',
+    shadowColor: FIRE_ACCENT,
+    shadowOpacity: 0.38,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  footerButtonDisabled: {
+    opacity: 0.38,
+  },
+  footerButtonText: {
+    color: TEXT_PRIMARY,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+  },
+  footerButtonTextDisabled: {
+    color: TEXT_SUBTLE,
+  },
+  footerHint: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  footerHintArrows: {
+    color: '#F47666',
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 18,
+    lineHeight: 22,
+  },
+  footerHintText: {
+    color: TEXT_SUBTLE,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 2,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   introContainer: {
     flex: 1,
@@ -1517,48 +2148,121 @@ const styles = StyleSheet.create({
   selectionStack: {
     flex: 1,
     marginHorizontal: -24,
-    borderRadius: 32,
+    borderRadius: 0,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: PANEL_BASE,
+    backgroundColor: 'rgba(18, 18, 18, 0.76)',
+    position: 'relative',
   },
   domainCardWrapper: {
     flex: 1,
     overflow: 'hidden',
+    position: 'relative',
+    zIndex: 2,
   },
   domainCardTop: {
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.12)',
+    borderBottomColor: 'rgba(168,246,255,0.62)',
   },
-  domainCardBottom: {},
+  domainCardBottom: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(239,85,68,0.62)',
+  },
   domainCardHidden: {
     opacity: 0,
   },
   domainCard: {
     flex: 1,
-    backgroundColor: PANEL_BASE,
+    backgroundColor: 'rgba(18, 18, 18, 0.82)',
     overflow: 'hidden',
+    position: 'relative',
+    borderWidth: 3,
+    shadowOpacity: 0.42,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 10,
   },
-  domainCardAccent: {
+  domainCardIceFrame: {
+    borderColor: 'rgba(168, 246, 255, 0.9)',
+    shadowColor: ICE_ACCENT,
+  },
+  domainCardFireFrame: {
+    borderColor: 'rgba(239, 85, 68, 0.84)',
+    shadowColor: FIRE_ACCENT,
+  },
+  selectionDragReveal: {
     position: 'absolute',
-    top: 0,
     left: 0,
     right: 0,
-    height: 4,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    height: '50%',
+    zIndex: 1,
+  },
+  selectionDragRevealTop: {
+    top: 0,
+  },
+  selectionDragRevealBottom: {
+    bottom: 0,
+  },
+  selectionDragRevealIce: {
+    backgroundColor: 'rgba(168, 246, 255, 0.44)',
+    borderTopWidth: 4,
+    borderTopColor: ICE_ACCENT,
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.8,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  selectionDragRevealFire: {
+    backgroundColor: 'rgba(239, 85, 68, 0.34)',
+    borderBottomWidth: 4,
+    borderBottomColor: FIRE_ACCENT,
+    shadowColor: FIRE_ACCENT,
+    shadowOpacity: 0.8,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  preBattleWinBurst: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 8,
+  },
+  preBattleWinBurstIce: {
+    backgroundColor: 'rgba(168, 246, 255, 0.3)',
+    borderBottomWidth: 4,
+    borderBottomColor: ICE_ACCENT,
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.8,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  preBattleWinBurstFire: {
+    backgroundColor: 'rgba(239, 85, 68, 0.26)',
+    borderTopWidth: 4,
+    borderTopColor: FIRE_ACCENT,
+    shadowColor: FIRE_ACCENT,
+    shadowOpacity: 0.8,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 0 },
   },
   domainCardTitle: {
     color: TEXT_PRIMARY,
-    fontSize: 28,
+    fontSize: 44,
     fontFamily: 'FredokaOne_400Regular',
-    marginBottom: 12,
+    textAlign: 'center',
+    maxWidth: '92%',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 18,
+  },
+  domainCardCenterContent: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
   domainCardText: {
     color: TEXT_MUTED,
     fontSize: 14,
     fontFamily: 'FredokaOne_400Regular',
+    lineHeight: 20,
+    textAlign: 'center',
   },
   domainCardHint: {
     marginTop: 22,
@@ -1568,25 +2272,75 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textTransform: 'uppercase',
   },
+  swipeCueOverlay: {
+    position: 'absolute',
+    top: '50%',
+    left: 32,
+    right: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    zIndex: 20,
+    elevation: 20,
+    transform: [{ translateY: -52 }],
+  },
+  swipeCueArrow: {
+    color: FIRE_ACCENT,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 36,
+    lineHeight: 38,
+  },
+  swipeCueText: {
+    marginTop: 6,
+    color: TEXT_PRIMARY,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 12,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
   selectionSurface: {
     flex: 1,
-    paddingHorizontal: 28,
-    paddingVertical: 32,
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   selectionSurfaceTop: {
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
   },
   selectionSurfaceBottom: {
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
+  },
+  domainInfoButton: {
+    marginTop: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  domainInfoTextPanel: {
+    position: 'absolute',
+    top: '100%',
+    marginTop: 10,
+    maxWidth: '92%',
+    width: '92%',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.38)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    zIndex: 8,
   },
   pickerStage: {
     flex: 1,
     justifyContent: 'flex-start',
     alignItems: 'center',
     paddingTop: 0,
-    paddingBottom: 48,
+    paddingBottom: 24,
   },
   stageTitle: {
     color: TEXT_PRIMARY,
@@ -1615,7 +2369,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   pickerLabel: {
-    color: TEXT_SUBTLE,
+    color: ICE_ACCENT,
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
     marginBottom: 16,
@@ -1632,12 +2386,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: (NUMBER_PICKER_VISIBLE_ROWS / 2) * NUMBER_PICKER_ITEM_HEIGHT - (NUMBER_PICKER_ITEM_HEIGHT / 2),
+    top: (NUMBER_PICKER_VISIBLE_ROWS / 2) * NUMBER_PICKER_ITEM_HEIGHT - (NUMBER_PICKER_ITEM_HEIGHT / 2) + NUMBER_PICKER_HIGHLIGHT_OFFSET,
     height: NUMBER_PICKER_ITEM_HEIGHT,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.24)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 2,
+    borderColor: 'rgba(216,251,255,0.88)',
+    backgroundColor: 'rgba(168,246,255,0.18)',
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 0 },
   },
   pickerItem: {
     height: NUMBER_PICKER_ITEM_HEIGHT,
@@ -1653,15 +2411,24 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaOne_400Regular',
   },
   pickerItemTextSelected: {
-    color: TEXT_PRIMARY,
-    fontSize: 36,
+    color: '#D8FBFF',
+    fontSize: 38,
+    textShadowColor: ICE_ACCENT,
+    textShadowRadius: 12,
+    textShadowOffset: { width: 0, height: 0 },
   },
   primaryButton: {
-    marginTop: 24,
-    backgroundColor: PRIMARY_ACCENT,
-    paddingVertical: 18,
-    borderRadius: 18,
+    marginTop: 14,
+    backgroundColor: FIRE_ACCENT,
+    paddingVertical: 15,
+    borderRadius: 999,
     alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(244, 118, 102, 0.9)',
+    shadowColor: FIRE_ACCENT,
+    shadowOpacity: 0.34,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
   },
   primaryButtonDisabled: {
     opacity: 0.7,
@@ -1670,44 +2437,110 @@ const styles = StyleSheet.create({
     color: '#000',
     fontSize: 18,
     fontFamily: 'FredokaOne_400Regular',
+    marginLeft: 8,
+  },
+  primaryButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   summaryContainer: {
     flex: 1,
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 6,
   },
   summaryCard: {
-    backgroundColor: PANEL_BASE,
-    borderRadius: 20,
-    paddingVertical: 24,
-    paddingHorizontal: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    flex: 1,
+    maxHeight: 430,
+    backgroundColor: 'rgba(18, 18, 18, 0.82)',
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    borderWidth: 3,
+    borderColor: 'rgba(168,246,255,0.5)',
+    overflow: 'hidden',
+    justifyContent: 'center',
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.24,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  summaryTopEdge: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: ICE_ACCENT,
+  },
+  summaryBottomEdge: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: FIRE_ACCENT,
+  },
+  summaryEyebrow: {
+    color: ICE_ACCENT,
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+    marginBottom: 8,
   },
   summaryHeading: {
     color: TEXT_PRIMARY,
-    fontSize: 20,
+    fontSize: 28,
     fontFamily: 'FredokaOne_400Regular',
-    marginBottom: 16,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  summaryRows: {
+    width: '100%',
   },
   summaryRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    minHeight: 54,
+    marginBottom: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: 'rgba(0,0,0,0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  summaryRowAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+  },
+  summaryIconShell: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
   summaryLabel: {
     color: TEXT_SUBTLE,
     fontSize: 15,
     fontFamily: 'FredokaOne_400Regular',
+    flex: 1,
   },
   summaryValue: {
-    color: TEXT_PRIMARY,
     fontSize: 16,
     fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'right',
+    flexShrink: 1,
   },
   errorText: {
-    color: '#FF8A80',
+    color: FIRE_ACCENT,
     fontSize: 14,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
@@ -1720,18 +2553,18 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalCard: {
-    backgroundColor: PANEL_BASE,
+    backgroundColor: 'rgba(10,28,44,0.98)',
     borderRadius: 20,
     paddingHorizontal: 24,
     paddingVertical: 32,
     minHeight: 390,
-    borderWidth: 1,
-    borderColor: PANEL_BORDER,
+    borderWidth: 1.5,
+    borderColor: 'rgba(168,246,255,0.38)',
   },
   modalTitle: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 22,
-    color: TEXT_PRIMARY,
+    color: ICE_ACCENT,
     textAlign: 'center',
     marginBottom: 12,
   },
@@ -1745,7 +2578,7 @@ const styles = StyleSheet.create({
   inviteLink: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: SECONDARY_ACCENT,
+    color: ICE_ACCENT,
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -1758,11 +2591,11 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: PANEL_BORDER,
+    borderColor: 'rgba(168,246,255,0.34)',
   },
   modalInput: {
     borderWidth: 1,
-    borderColor: PANEL_BORDER,
+    borderColor: 'rgba(168,246,255,0.24)',
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -1784,13 +2617,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalButtonPrimary: {
-    backgroundColor: PRIMARY_ACCENT,
+    backgroundColor: FIRE_ACCENT,
     marginLeft: 12,
   },
   modalButtonSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(168,246,255,0.08)',
     borderWidth: 1,
-    borderColor: PANEL_BORDER,
+    borderColor: 'rgba(168,246,255,0.28)',
   },
   modalButtonText: {
     fontFamily: 'FredokaOne_400Regular',
@@ -1804,15 +2637,81 @@ const styles = StyleSheet.create({
   },
   inviteCodeBadge: {
     alignSelf: 'center',
-    backgroundColor: 'rgba(255, 107, 53, 0.18)',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 20,
-    marginBottom: 16,
+    backgroundColor: 'rgba(239, 85, 68, 0.22)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(239, 85, 68, 0.55)',
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: 18,
+    marginBottom: 4,
+    alignItems: 'center',
+  },
+  inviteCodeLabel: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 11,
+    color: FIRE_ACCENT,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    marginBottom: 2,
+  },
+  inviteCodeValue: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 28,
+    color: FIRE_ACCENT,
+    letterSpacing: 5,
+    textShadowColor: 'rgba(239,85,68,0.5)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 10,
   },
   inviteCodeText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 15,
-    color: PRIMARY_ACCENT,
+    color: FIRE_ACCENT,
+  },
+  modalScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  modalDivider: {
+    height: 1,
+    backgroundColor: 'rgba(168,246,255,0.2)',
+    marginVertical: 20,
+  },
+  playersHeader: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 12,
+    color: 'rgba(168,246,255,0.7)',
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+    marginBottom: 10,
+  },
+  playerChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  playerChip: {
+    backgroundColor: 'rgba(239,85,68,0.22)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(239,85,68,0.5)',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  playerChipText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    color: FIRE_ACCENT,
+  },
+  modalCancelLink: {
+    alignSelf: 'center',
+    marginTop: 14,
+    paddingVertical: 6,
+  },
+  modalCancelText: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.4)',
   },
 });
