@@ -28,3 +28,13 @@ kadoura seafood restaurant	Kadoura | seafood restaurant	ChIJP_cX0dmlST4RhoO1SQtF
 storia restaurant bh	Storia Restaurant BH	ChIJuQMxEXSlST4RIQhJWfWF3b4	2026-05-22T15:02:01+03:00
 chilis seef boulevard	Chili's Seef Boulevard	ChIJu6ptXgClST4RxZL3hkDRkCY	2026-05-22T15:02:02+03:00
 fatto	Fatto	ChIJkatbkGWlST4RDgzRDODQgKI	2026-05-22T15:02:02+03:00
+the collective restaurant	The collective Restaurant	ChIJ206-2BilST4RdaTYMLJ0zs4	2026-06-16T13:40:32+03:00
+nac	NAC	ChIJ4RAhKmixST4RpP-9N3NdEwc	2026-06-16T13:40:38+03:00
+claw bbq bahrain	CLAW BBQ Bahrain	ChIJQ8uFkSmpST4Rsm9Wo6YvXmE	2026-06-16T13:40:45+03:00
+mei ling	Mei Ling	ChIJRRSBAwCvST4R-86P5Idq05g	2026-06-16T13:40:51+03:00
+time out market bahrain	Time Out Market Bahrain	ChIJ-QviWjGlST4RGLLiBhd2vqc	2026-06-16T13:40:58+03:00
+nomad urban eatery seef	Nomad Urban Eatery, Seef	ChIJvZWUY2qlST4R5_8ujtdUeuY	2026-06-16T13:41:04+03:00
+chef eyad bahrain	Chef Eyad Bahrain	ChIJZWL8TB2lST4R70H1Yrzg5OQ	2026-06-16T13:41:11+03:00
+scalini bahrain	Scalini Bahrain	ChIJLWNtQDylST4R8-KY2-ka8-A	2026-06-16T13:41:17+03:00
+osteria pap	Osteria Papà	ChIJo-TT2kmvST4R8-xGiW2ONBk	2026-06-16T13:41:23+03:00
+patio restaurant	Patio Restaurant - مطعم باتيو	ChIJ2XcL5_WlST4R45NkTjH1e7c	2026-06-16T13:41:30+03:00

@@ -45,7 +45,7 @@ func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
-		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link"},
 		AllowCredentials: false,
@@ -70,6 +70,32 @@ func (s *Server) Router() http.Handler {
 	r.Get("/restaurants/{id}/images", s.getRestaurantImages)
 	r.Get("/google-places/photo", s.getGooglePlacesPhoto)
 	r.Get("/ws", s.handleWS)
+
+	adminToken := strings.TrimSpace(os.Getenv("ADMIN_TOKEN"))
+	if adminToken != "" {
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(adminAuthMiddleware(adminToken))
+			r.Get("/stats", s.adminGetStats)
+			r.Get("/restaurants", s.adminListRestaurants)
+			r.Post("/restaurants", s.adminCreateRestaurant)
+			r.Get("/restaurants/{id}", s.adminGetRestaurant)
+			r.Put("/restaurants/{id}", s.adminUpdateRestaurant)
+			r.Delete("/restaurants/{id}", s.adminDeleteRestaurant)
+			r.Get("/restaurants/{id}/images", s.adminListRestaurantImages)
+			r.Post("/restaurants/{id}/images", s.adminAddRestaurantImage)
+			r.Put("/restaurants/images/{imageId}", s.adminUpdateRestaurantImage)
+			r.Delete("/restaurants/images/{imageId}", s.adminDeleteRestaurantImage)
+			r.Get("/movies", s.adminListMovies)
+			r.Post("/movies", s.adminCreateMovie)
+			r.Get("/movies/{id}", s.adminGetMovie)
+			r.Put("/movies/{id}", s.adminUpdateMovie)
+			r.Delete("/movies/{id}", s.adminDeleteMovie)
+			r.Post("/import/restaurants", s.adminImportRestaurants)
+		})
+	} else {
+		log.Println("ADMIN_TOKEN not set; admin routes disabled")
+	}
+
 	r.Options("/*", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
