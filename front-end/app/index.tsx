@@ -254,7 +254,7 @@ export default function HomeScreen() {
   const isCardStackStep = useMemo(() => [0, 1, 2, 5].includes(currentStep), [currentStep]);
   const canGoBack = currentStep > 0 && showNavigationArrows;
   const canGoForward = showNavigationArrows && currentStep < TOTAL_STEPS - 1 && !isCardStackStep;
-  const progressFillPercent = `${((currentStep + 1) / TOTAL_STEPS) * 100}%`;
+  const progressFillPercent: `${number}%` = `${((currentStep + 1) / TOTAL_STEPS) * 100}%`;
   const footerNavigationHint = currentStep === TOTAL_STEPS - 1
     ? 'Review and start Swipeoff'
     : canGoForward
@@ -1298,6 +1298,10 @@ export default function HomeScreen() {
         />
         {showScreenDivider ? <View pointerEvents="none" style={styles.screenDividerGlow} /> : null}
         <View style={styles.stepHeader}>
+          <View style={styles.stepTitleRow}>
+            <Text style={styles.stepTitle}>{STEP_TITLES[currentStep]}</Text>
+            <Text style={styles.stepCounter}>{currentStep + 1} / {TOTAL_STEPS}</Text>
+          </View>
           <View style={styles.stepProgressTrack}>
             <LinearGradient
               colors={['#D8FBFF', ICE_ACCENT]}
@@ -1305,7 +1309,6 @@ export default function HomeScreen() {
               end={{ x: 1, y: 0.5 }}
               style={[styles.stepProgressFill, { width: progressFillPercent }]}
             />
-            <Text style={styles.stepTitle}>{STEP_TITLES[currentStep]}</Text>
           </View>
         </View>
         <Animated.View
@@ -1327,7 +1330,10 @@ export default function HomeScreen() {
               disabled={!canGoBack}
               activeOpacity={0.82}
             >
-              <Text style={[styles.footerButtonText, !canGoBack && styles.footerButtonTextDisabled]}>Back</Text>
+              <View style={styles.footerButtonContent}>
+                <MaterialCommunityIcons name="chevron-left" size={18} color={!canGoBack ? TEXT_SUBTLE : TEXT_PRIMARY} />
+                <Text style={[styles.footerButtonText, !canGoBack && styles.footerButtonTextDisabled]}>Back</Text>
+              </View>
             </TouchableOpacity>
             <View style={styles.footerHint}>
               <Text style={styles.footerHintArrows}>{footerNavigationArrows}</Text>
@@ -1339,7 +1345,10 @@ export default function HomeScreen() {
               disabled={!canGoForward}
               activeOpacity={0.82}
             >
-              <Text style={[styles.footerButtonText, !canGoForward && styles.footerButtonTextDisabled]}>Next</Text>
+              <View style={styles.footerButtonContent}>
+                <Text style={[styles.footerButtonText, !canGoForward && styles.footerButtonTextDisabled]}>Next</Text>
+                <MaterialCommunityIcons name="chevron-right" size={18} color={!canGoForward ? TEXT_SUBTLE : TEXT_PRIMARY} />
+              </View>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -1419,6 +1428,17 @@ function clampTimer(value: number): number {
   return Math.min(MAX_TIMER, Math.max(MIN_TIMER, Math.round(value)));
 }
 
+const CARD_ICONS: Record<string, MaterialCommunityIconName> = {
+  create: 'plus-circle-outline',
+  join: 'qrcode-scan',
+  restaurants: 'silverware-fork-knife',
+  movies: 'movie-open-outline',
+  default: 'lightning-bolt-outline',
+  custom: 'tune-variant',
+  group: 'account-group-outline',
+  solo: 'account-outline',
+};
+
 function SelectionCard({
   option,
   disabled,
@@ -1474,6 +1494,12 @@ function SelectionCard({
         style={surfaceStyles}
       >
         <View style={styles.domainCardCenterContent}>
+          <MaterialCommunityIcons
+            name={CARD_ICONS[option.key] ?? 'circle-outline'}
+            size={52}
+            color={themeAccent}
+            style={styles.domainCardIcon}
+          />
           <Text
             style={[styles.domainCardTitle, { color: titleColor, textShadowColor: themeAccent }]}
             numberOfLines={2}
@@ -1967,31 +1993,33 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   stepHeader: {
-    marginBottom: 10,
+    marginBottom: 12,
     zIndex: 2,
+  },
+  stepTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   stepTitle: {
     color: TEXT_PRIMARY,
-    fontSize: 17,
+    fontSize: 18,
     fontFamily: 'FredokaOne_400Regular',
-    textAlign: 'center',
-    zIndex: 2,
+    flex: 1,
+  },
+  stepCounter: {
+    color: ICE_ACCENT,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    opacity: 0.9,
   },
   stepProgressTrack: {
-    height: 40,
+    height: 6,
     width: '100%',
     borderRadius: 999,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(216,251,255,0.9)',
-    shadowColor: ICE_ACCENT,
-    shadowOpacity: 0.5,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 8,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   stepProgressFill: {
     position: 'absolute',
@@ -2000,11 +2028,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: '100%',
     borderRadius: 999,
-    borderRightWidth: 2,
-    borderRightColor: '#FFFFFF',
     shadowColor: ICE_ACCENT,
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 0 },
   },
   stageContainer: {
@@ -2037,6 +2063,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.38,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 0 },
+  },
+  footerButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   footerButtonDisabled: {
     opacity: 0.38,
@@ -2241,6 +2272,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.8,
     shadowRadius: 22,
     shadowOffset: { width: 0, height: 0 },
+  },
+  domainCardIcon: {
+    marginBottom: 10,
+    opacity: 0.92,
   },
   domainCardTitle: {
     color: TEXT_PRIMARY,
