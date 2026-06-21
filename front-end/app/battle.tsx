@@ -8,10 +8,10 @@ import {
   Easing,
   LayoutChangeEvent,
   Linking,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  Vibration,
   View,
   PanResponder,
   useWindowDimensions,
@@ -19,7 +19,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
 import type { WebView as WebViewType, WebViewMessageEvent } from 'react-native-webview';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   API_BASE_URL,
@@ -57,7 +57,6 @@ type BattleSide = 'left' | 'right';
 const RESTAURANT_GALLERY_CACHE: Record<string, string[]> = {};
 const RESTAURANT_GALLERY_PENDING_CACHE: Record<string, Promise<string[]>> = {};
 const RESTAURANT_PRELOAD_TIMEOUT_MS = 650;
-const CARD_ENTRANCE_DISTANCE = 180;
 const WINNER_ICE_DEEP = 'rgba(14, 67, 94, 0.96)';
 const WINNER_FIRE_DEEP = 'rgba(86, 14, 16, 0.95)';
 const WINNER_ICE_SOFT = 'rgba(168, 246, 255, 0.58)';
@@ -150,10 +149,27 @@ function clampQuestionValue(raw: string | undefined): number | null {
   return Math.max(1, Math.round(parsed));
 }
 
+const ScreenAmbient = memo(() => (
+  <>
+    <LinearGradient
+      pointerEvents="none"
+      colors={['rgba(168, 246, 255, 0.62)', 'rgba(35, 120, 160, 0.28)', 'rgba(6, 8, 13, 0.92)']}
+      locations={[0, 0.42, 1]}
+      style={[styles.screenAmbientHalf, styles.screenAmbientTop]}
+    />
+    <LinearGradient
+      pointerEvents="none"
+      colors={['rgba(6, 8, 13, 0.92)', 'rgba(120, 30, 22, 0.32)', 'rgba(239, 85, 68, 0.48)']}
+      locations={[0, 0.58, 1]}
+      style={[styles.screenAmbientHalf, styles.screenAmbientBottom]}
+    />
+  </>
+));
+
 export default function BattleScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<BattleParams>();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const sessionId = toSingle(params.sessionId);
   const domainParam = toSingle(params.domain);
@@ -196,7 +212,6 @@ export default function BattleScreen() {
   const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
   const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
   const [dismissedCard, setDismissedCard] = useState<'top' | 'bottom' | null>(null);
-  const [swipeWinnerSide, setSwipeWinnerSide] = useState<BattleSide | null>(null);
   const SWIPE_THRESHOLD = 80;
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -222,7 +237,6 @@ export default function BattleScreen() {
   const bottomCardRotate = useRef(new Animated.Value(0)).current;
   const topCardHeight = useRef(new Animated.Value(0)).current;
   const bottomCardHeight = useRef(new Animated.Value(0)).current;
-  const winBurstAnim = useRef(new Animated.Value(0)).current;
   const topRoundEntranceAnim = useRef(new Animated.Value(1)).current;
   const bottomRoundEntranceAnim = useRef(new Animated.Value(1)).current;
   const [splitHeight, setSplitHeight] = useState(0);
@@ -285,7 +299,6 @@ export default function BattleScreen() {
       autoPickTimeoutRef.current = null;
     }
     setDismissedCard(null);
-    setSwipeWinnerSide(null);
     resetCardTransformsImmediate();
     setCardHeightsImmediate(CARD_DEFAULT_RATIO);
     const stickyWinnerId = stickyWinnerRef.current?.id ?? lastWinnerIdRef.current;
@@ -308,8 +321,8 @@ export default function BattleScreen() {
         if (!shouldEnter) return;
         Animated.timing(anim, {
           toValue: 1,
-          duration: 680,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          duration: 900,
+          easing: Easing.bezier(0.22, 1, 0.36, 1),
           useNativeDriver: true,
         }).start();
       });
@@ -322,9 +335,7 @@ export default function BattleScreen() {
     const preloadPromise = domain === 'restaurants' && incomingChoices.length > 0
       ? Promise.all(incomingChoices.map((choice) => preloadRestaurantChoiceImages(choice))).then(() => undefined)
       : Promise.resolve();
-    const timeoutPromise = new Promise<void>((resolve) => {
-      setTimeout(resolve, RESTAURANT_PRELOAD_TIMEOUT_MS);
-    });
+    const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, RESTAURANT_PRELOAD_TIMEOUT_MS));
     void Promise.race([preloadPromise, timeoutPromise]).then(startEntranceAnimations);
 
     setHasVoted(false);
@@ -472,7 +483,6 @@ export default function BattleScreen() {
         setHasVoted(true);
         setLastWinnerId(winner.itemId);
         lastWinnerIdRef.current = winner.itemId;
-        Vibration.vibrate(60);
       } catch (error) {
         console.warn('vote error', error);
         setError('Unable to send your vote.');
@@ -481,7 +491,6 @@ export default function BattleScreen() {
       return;
     }
 
-    Vibration.vibrate(80);
     setLastWinnerId(winner.itemId);
     lastWinnerIdRef.current = winner.itemId;
     setError(null);
@@ -549,7 +558,11 @@ export default function BattleScreen() {
         const incomingWinnerId = response.winner?.itemId ?? winner.itemId;
         const preserveWinnerOnRight = snapshot.right.itemId === incomingWinnerId;
 
-        resetCardTransformsImmediate();
+        if (domain === 'restaurants') {
+          void preloadRestaurantChoiceImages(next.left).catch(() => {});
+          void preloadRestaurantChoiceImages(next.right).catch(() => {});
+        }
+
         if (preserveWinnerOnRight) {
           setCurrentBattle({ left: next.right, right: next.left });
         } else {
@@ -616,47 +629,22 @@ export default function BattleScreen() {
     setDismissedCard(removed);
     const translate = removed === 'top' ? topCardTranslate : bottomCardTranslate;
     const rotate = removed === 'top' ? topCardRotate : bottomCardRotate;
-    const nextWinnerSide: BattleSide = removed === 'top' ? 'right' : 'left';
-
-    setSwipeWinnerSide(nextWinnerSide);
-    winBurstAnim.stopAnimation();
-    winBurstAnim.setValue(0);
-    Animated.sequence([
-      Animated.timing(winBurstAnim, {
-        toValue: 1,
-        duration: 140,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.delay(180),
-      Animated.timing(winBurstAnim, {
-        toValue: 0,
-        duration: 360,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (finished) {
-        setSwipeWinnerSide(null);
-      }
-    });
 
     Animated.parallel([
       Animated.timing(translate, {
-        toValue: removed === 'top' ? -320 : 320,
-        duration: 220,
+        toValue: removed === 'top' ? -600 : 600,
+        duration: 260,
         useNativeDriver: true,
       }),
       Animated.timing(rotate, {
         toValue: removed === 'top' ? -0.4 : 0.4,
-        duration: 220,
+        duration: 260,
         useNativeDriver: true,
       }),
     ]).start(() => {
-      resetCardTransformsImmediate();
       void submitSelection(fallbackWinner, autoTimeout);
     });
-  }, [resetCardTransformsImmediate, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate, winBurstAnim]);
+  }, [resetCardTransformsImmediate, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   const panResponder = useMemo(() => {
     if (!currentBattle || isLoading || (isGroupMode && hasVoted)) {
@@ -697,9 +685,9 @@ export default function BattleScreen() {
   }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   const panHandlers = panResponder ? panResponder.panHandlers : undefined;
-  const cardEntranceFrom = lastRemovedCardRef.current ?? 'slot';
-  const topEntranceStart = cardEntranceFrom === 'bottom' ? CARD_ENTRANCE_DISTANCE : -CARD_ENTRANCE_DISTANCE;
-  const bottomEntranceStart = cardEntranceFrom === 'top' ? -CARD_ENTRANCE_DISTANCE : CARD_ENTRANCE_DISTANCE;
+  const cardEntranceDistance = splitHeight > 0 ? splitHeight * 0.55 : 420;
+  const topEntranceStart = -cardEntranceDistance;
+  const bottomEntranceStart = cardEntranceDistance;
 
   const renderGroupScoreboard = useCallback(() => {
     if (!isGroupMode || tally.total === 0) {
@@ -1078,19 +1066,26 @@ export default function BattleScreen() {
   }
 
   if (finalChoice) {
+    const accent = sideAccent(winnerSide);
+    const titleColor = winnerTitleColor(winnerSide);
     return (
       <WinnerScreenShell side={winnerSide}>
-        <View style={[styles.winnerPanel, { borderColor: sideAccent(winnerSide), shadowColor: sideAccent(winnerSide) }]}>
+        <ScrollView
+          style={{ width: '100%', flex: 1 }}
+          contentContainerStyle={styles.winnerContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <Text style={[styles.winnerEyebrow, { color: accent, borderColor: accent }]}>
+            WINNER
+          </Text>
           <Text
-            style={[
-              styles.finalTitle,
-              { color: winnerTitleColor(winnerSide), textShadowColor: sideAccent(winnerSide) },
-            ]}
+            style={[styles.finalTitle, { color: titleColor, textShadowColor: accent }]}
             numberOfLines={2}
           >
-            {finalChoice.title} wins
+            {finalChoice.title}
           </Text>
-          <View style={[styles.resultCardFrame, { height: resultCardHeight }]}>
+          <View style={[styles.resultCardFrame, { height: resultCardHeight, shadowColor: accent }]}>
             <ChoiceCard
               key={finalChoice.itemId}
               choice={finalChoice}
@@ -1102,35 +1097,47 @@ export default function BattleScreen() {
           </View>
           {renderGroupScoreboard()}
           {battlesPlayed > 0 ? (
-            <Text style={styles.progressSummary}>
-              {questionLimit
-                ? `Battles played: ${Math.min(battlesPlayed, questionLimit)} / ${questionLimit}`
-                : `Battles played: ${battlesPlayed}`}
-            </Text>
+            <View style={styles.statsRow}>
+              <Text style={styles.statPill}>
+                {questionLimit
+                  ? `${Math.min(battlesPlayed, questionLimit)} / ${questionLimit} rounds`
+                  : `${battlesPlayed} rounds`}
+              </Text>
+            </View>
           ) : null}
-          <TouchableOpacity style={[styles.backButton, { backgroundColor: sideAccent(winnerSide) }]} onPress={() => router.replace('/') }>
+          <TouchableOpacity
+            style={[styles.backButton, { backgroundColor: accent, shadowColor: accent }]}
+            onPress={() => router.replace('/')}
+            activeOpacity={0.82}
+          >
             <Text style={styles.backButtonText}>Start a new battle</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </WinnerScreenShell>
     );
   }
 
   if (!currentBattle && resolvedWinner) {
+    const accent = sideAccent(winnerSide);
+    const titleColor = winnerTitleColor(winnerSide);
     return (
       <WinnerScreenShell side={winnerSide}>
-        <View style={[styles.winnerPanel, { borderColor: sideAccent(winnerSide), shadowColor: sideAccent(winnerSide) }]}>
+        <ScrollView
+          style={{ width: '100%', flex: 1 }}
+          contentContainerStyle={styles.winnerContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <Text style={[styles.winnerEyebrow, { color: accent, borderColor: accent }]}>
+            LEADING
+          </Text>
           <Text
-            style={[
-              styles.finalTitle,
-              { color: winnerTitleColor(winnerSide), textShadowColor: sideAccent(winnerSide) },
-            ]}
+            style={[styles.finalTitle, { color: titleColor, textShadowColor: accent }]}
             numberOfLines={2}
           >
-            {resolvedWinner.title} holds the lane
+            {resolvedWinner.title}
           </Text>
-          <Text style={[styles.sideRuleText, { color: winnerTitleColor(winnerSide), textShadowColor: sideAccent(winnerSide) }]}>Winner selected</Text>
-          <View style={[styles.resultCardFrame, { height: resultCardHeight }]}>
+          <View style={[styles.resultCardFrame, { height: resultCardHeight, shadowColor: accent }]}>
             <ChoiceCard
               key={resolvedWinner.itemId}
               choice={resolvedWinner}
@@ -1141,11 +1148,13 @@ export default function BattleScreen() {
             />
           </View>
           {renderGroupScoreboard()}
-          <Text style={styles.waitingHint}>
-            {phase === 'completed' ? 'Session wrapping up…' : 'Loading the next matchup…'}
-          </Text>
-          <ActivityIndicator size="large" color={sideAccent(winnerSide)} style={{ marginTop: 18 }} />
-        </View>
+          <View style={styles.statsRow}>
+            <Text style={styles.statPill}>
+              {phase === 'completed' ? 'Session wrapping up…' : 'Loading next matchup…'}
+            </Text>
+          </View>
+          <ActivityIndicator size="large" color={accent} style={{ marginTop: 16 }} />
+        </ScrollView>
       </WinnerScreenShell>
     );
   }
@@ -1207,44 +1216,21 @@ export default function BattleScreen() {
 
   const userVoteSide: BattleSide | null = dismissedCard === 'top' ? 'right' : dismissedCard === 'bottom' ? 'left' : null;
 
-  const timerFillPercent = `${Math.min(100, Math.max(0, ((maxTime - Math.max(countdown, 0)) / maxTime) * 100))}%`;
-  const roundFillPercent = questionLimit
-    ? `${Math.min(100, Math.max(0, ((battlesPlayed + 1) / questionLimit) * 100))}%`
-    : '0%';
+  const barWidth = screenWidth - 48;
+  const timerFillScale = Math.min(1, Math.max(0, (maxTime - Math.max(countdown, 0)) / maxTime));
+  const roundFillScale = questionLimit
+    ? Math.min(1, Math.max(0, (battlesPlayed + 1) / questionLimit))
+    : 0;
   const roundLabel = questionLimit
     ? `${Math.min(battlesPlayed + 1, questionLimit)} / ${questionLimit}`
     : `Battle ${battlesPlayed + 1}`;
 
   return (
     <View style={styles.screen}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={[
-          'rgba(168, 246, 255, 0.62)',
-          'rgba(35, 120, 160, 0.28)',
-          'rgba(6, 8, 13, 0.92)',
-        ]}
-        locations={[0, 0.42, 1]}
-        style={[styles.screenAmbientHalf, styles.screenAmbientTop]}
-      />
-      <LinearGradient
-        pointerEvents="none"
-        colors={[
-          'rgba(6, 8, 13, 0.92)',
-          'rgba(120, 30, 22, 0.32)',
-          'rgba(239, 85, 68, 0.48)',
-        ]}
-        locations={[0, 0.58, 1]}
-        style={[styles.screenAmbientHalf, styles.screenAmbientBottom]}
-      />
+      <ScreenAmbient />
       <View pointerEvents="none" style={styles.arenaDividerGlow} />
       <View style={styles.roundHeader}>
-        <LinearGradient
-          colors={['#D8FBFF', ICE_ACCENT]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={[styles.roundHeaderFill, { width: roundFillPercent }]}
-        />
+        <View style={[styles.roundHeaderFill, { width: barWidth * roundFillScale }]} />
         <Text style={styles.roundHeaderText}>{roundLabel}</Text>
       </View>
 
@@ -1262,6 +1248,9 @@ export default function BattleScreen() {
             splitHeight > 0 ? { height: topCardHeight } : styles.choiceWrapperHalf,
           ]}
         >
+          {dismissedCard === 'top' && (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.topChoiceDismissed]} />
+          )}
           {dismissedCard !== 'top' && (
             <Animated.View
               pointerEvents="none"
@@ -1278,26 +1267,6 @@ export default function BattleScreen() {
               ]}
             />
           )}
-          {swipeWinnerSide === 'left' ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.winBurst,
-                styles.winBurstIce,
-                {
-                  opacity: winBurstAnim,
-                  transform: [
-                    {
-                      scale: winBurstAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.96, 1.04],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-          ) : null}
           {dismissedCard === 'top' && isGroupMode ? (
             <GroupVoteScorePanel
               leftTitle={currentBattle.left.title}
@@ -1312,10 +1281,6 @@ export default function BattleScreen() {
                 styles.choiceContentCard,
                 styles.choiceContentCardIce,
                 {
-                  opacity: topRoundEntranceAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.72, 1],
-                  }),
                   transform: [
                     {
                       translateY: topRoundEntranceAnim.interpolate({
@@ -1359,6 +1324,9 @@ export default function BattleScreen() {
             splitHeight > 0 ? { height: bottomCardHeight } : styles.choiceWrapperHalf,
           ]}
         >
+          {dismissedCard === 'bottom' && (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.bottomChoiceDismissed]} />
+          )}
           {dismissedCard !== 'bottom' && (
             <Animated.View
               pointerEvents="none"
@@ -1375,26 +1343,6 @@ export default function BattleScreen() {
               ]}
             />
           )}
-          {swipeWinnerSide === 'right' ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.winBurst,
-                styles.winBurstFire,
-                {
-                  opacity: winBurstAnim,
-                  transform: [
-                    {
-                      scale: winBurstAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.96, 1.04],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-          ) : null}
           {dismissedCard === 'bottom' && isGroupMode ? (
             <GroupVoteScorePanel
               leftTitle={currentBattle.left.title}
@@ -1409,10 +1357,6 @@ export default function BattleScreen() {
                 styles.choiceContentCard,
                 styles.choiceContentCardFire,
                 {
-                  opacity: bottomRoundEntranceAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.72, 1],
-                  }),
                   transform: [
                     {
                       translateY: bottomRoundEntranceAnim.interpolate({
@@ -1452,22 +1396,12 @@ export default function BattleScreen() {
         pointerEvents="none"
         style={styles.timerFillShell}
       >
-        <LinearGradient
-          colors={['#F47666', FIRE_ACCENT]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={[styles.timerFill, { width: timerFillPercent }]}
-        />
+        <View style={[styles.timerFill, { width: barWidth * timerFillScale }]} />
       </View>
 
 
       {error && <Text style={styles.errorText}>{error}</Text>}
 
-      {isLoading && (
-        <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color={FIRE_ACCENT} />
-        </View>
-      )}
     </View>
   );
 }
@@ -3055,6 +2989,12 @@ const styles = StyleSheet.create({
   bottomChoice: {
     backgroundColor: 'rgba(60, 11, 12, 0.74)',
   },
+  topChoiceDismissed: {
+    backgroundColor: 'rgba(239, 85, 68, 0.22)',
+  },
+  bottomChoiceDismissed: {
+    backgroundColor: 'rgba(168, 246, 255, 0.22)',
+  },
   choiceDismissed: {
     opacity: 0,
   },
@@ -3088,28 +3028,6 @@ const styles = StyleSheet.create({
     shadowRadius: 28,
     shadowOffset: { width: 0, height: 0 },
   },
-  winBurst: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 1,
-  },
-  winBurstIce: {
-    backgroundColor: 'rgba(168, 246, 255, 0.3)',
-    borderBottomWidth: 4,
-    borderBottomColor: ICE_ACCENT,
-    shadowColor: ICE_ACCENT,
-    shadowOpacity: 0.8,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  winBurstFire: {
-    backgroundColor: 'rgba(239, 85, 68, 0.26)',
-    borderTopWidth: 4,
-    borderTopColor: FIRE_ACCENT,
-    shadowColor: FIRE_ACCENT,
-    shadowOpacity: 0.8,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 0 },
-  },
   errorText: {
     textAlign: 'center',
     color: '#FF7A7A',
@@ -3123,7 +3041,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 24,
     marginBottom: 6,
     borderRadius: 999,
-    overflow: 'hidden',
     backgroundColor: 'rgba(168, 246, 255, 0.16)',
     borderWidth: 2,
     borderColor: 'rgba(216,251,255,0.92)',
@@ -3141,6 +3058,8 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     height: '100%',
+    borderRadius: 999,
+    backgroundColor: ICE_ACCENT,
     shadowColor: ICE_ACCENT,
     shadowOpacity: 0.5,
     shadowRadius: 10,
@@ -3162,7 +3081,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 24,
     marginBottom: 8,
     borderRadius: 999,
-    overflow: 'hidden',
     backgroundColor: 'rgba(255, 107, 95, 0.1)',
     borderWidth: 2,
     borderColor: 'rgba(239,110,95,0.8)',
@@ -3180,6 +3098,8 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     height: '100%',
+    borderRadius: 999,
+    backgroundColor: FIRE_ACCENT,
     shadowColor: FIRE_ACCENT,
     shadowOpacity: 0.55,
     shadowRadius: 10,
@@ -3425,6 +3345,22 @@ const styles = StyleSheet.create({
   },
   movieBattleMetaRatingSolo: {
     marginLeft: 0,
+  },
+  ratingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  ratingIcon: {
+    marginRight: 2,
+  },
+  ratingChipText: {
+    fontSize: 13,
+    fontFamily: 'FredokaOne_400Regular',
   },
   movieBattleHint: {
     fontSize: 12,
@@ -3787,6 +3723,25 @@ const styles = StyleSheet.create({
     shadowRadius: 28,
     shadowOffset: { width: 0, height: 0 },
   },
+  winnerContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 28,
+  },
+  winnerEyebrow: {
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 6,
+    textTransform: 'uppercase',
+    paddingHorizontal: 18,
+    paddingVertical: 5,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    marginBottom: 14,
+    overflow: 'hidden',
+  },
   sideRuleText: {
     fontSize: 13,
     fontFamily: 'FredokaOne_400Regular',
@@ -3796,13 +3751,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   finalTitle: {
-    fontSize: 28,
+    fontSize: 34,
     color: '#FFFFFF',
     fontFamily: 'FredokaOne_400Regular',
-    marginBottom: 14,
+    marginBottom: 18,
     textAlign: 'center',
-    textShadowRadius: 14,
+    textShadowRadius: 18,
     textShadowOffset: { width: 0, height: 0 },
+    lineHeight: 40,
   },
   winnerPanel: {
     width: '100%',
@@ -3823,18 +3779,48 @@ const styles = StyleSheet.create({
   resultCardFrame: {
     width: '100%',
     alignSelf: 'stretch',
+    borderRadius: 18,
+    overflow: 'hidden',
+    shadowOpacity: 0.55,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 20,
+  },
+  statsRow: {
+    marginTop: 16,
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  statPill: {
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+    letterSpacing: 1.2,
+    color: 'rgba(255,255,255,0.55)',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
+    overflow: 'hidden',
   },
   backButton: {
-    marginTop: 18,
-    paddingVertical: 12,
+    marginTop: 22,
+    width: '100%',
+    paddingVertical: 16,
     paddingHorizontal: 28,
-    borderRadius: 18,
-    backgroundColor: FIRE_ACCENT,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowOpacity: 0.55,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 14,
   },
   backButtonText: {
-    fontSize: 16,
+    fontSize: 17,
     color: SCREEN_BACKGROUND,
     fontFamily: 'FredokaOne_400Regular',
+    letterSpacing: 0.4,
   },
   tallyRow: {
     flexDirection: 'row',
