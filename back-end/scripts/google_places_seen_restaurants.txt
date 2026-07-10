@@ -38,3 +38,1005 @@ chef eyad bahrain	Chef Eyad Bahrain	ChIJZWL8TB2lST4R70H1Yrzg5OQ	2026-06-16T13:41
 scalini bahrain	Scalini Bahrain	ChIJLWNtQDylST4R8-KY2-ka8-A	2026-06-16T13:41:17+03:00
 osteria pap	Osteria Papà	ChIJo-TT2kmvST4R8-xGiW2ONBk	2026-06-16T13:41:23+03:00
 patio restaurant	Patio Restaurant - مطعم باتيو	ChIJ2XcL5_WlST4R45NkTjH1e7c	2026-06-16T13:41:30+03:00
+frisca restaurant and caf	Frisca Restaurant & Café	ChIJeW3tsh-lST4RBiYLkK2NuBU	2026-07-10T16:01:48+03:00
+the bossman	The Bossman	ChIJ39MLUAGlST4RBNKSTkjcBpI	2026-07-10T16:01:49+03:00
+namaste indya restaurant bahrain	Namaste Indya Restaurant, Bahrain	ChIJX5ovxialST4RTkPxEuDsivM	2026-07-10T16:01:49+03:00
+sliders seef	Sliders - SEEF	ChIJt4PXtwelST4Rho8gql4vCPY	2026-07-10T16:01:49+03:00
+aysha bahlool restaurant	AYSHA BAHLOOL RESTAURANT	ChIJCTGiHpSnST4Rxk5_oBV7udg	2026-07-10T16:01:50+03:00
+karavali fish and grills restaurant	Karavali Fish & Grills Restaurant	ChIJD8GGmw6vST4RLUCX1KLVHVw	2026-07-10T16:01:51+03:00
+alkofeia restaurant	Alkofeia Restaurant مطعم الكوفية	ChIJ0V488WGlST4RRPJH3CQ-MyI	2026-07-10T16:01:51+03:00
+saltfire	Saltfire	ChIJ8xAELQCvST4RnZ7RdmJV-KA	2026-07-10T16:01:51+03:00
+alusia bahrain	Alusia Bahrain	ChIJIwsCRWalST4RAb6wqywdbLM	2026-07-10T16:01:52+03:00
+black angus bahrain	BLACK ANGUS BAHRAIN	ChIJw7vzXOypST4RbMYQWNhBW4U	2026-07-10T16:01:52+03:00
+texas longhorn	Texas Longhorn	ChIJURh6oXWvST4RVHUhYp--0e4	2026-07-10T16:01:52+03:00
+trader vics bahrain	Trader Vic's Bahrain	ChIJv1hZXRSlST4Rtp0o3Msxk_s	2026-07-10T16:01:53+03:00
+bab al bahrain restaurant	Bab al Bahrain restaurant	ChIJIdfkolyvST4RPpTPgnv1-B4	2026-07-10T16:01:53+03:00
+brasero atl ntico	Brasero Atlántico	ChIJ_Uf1WwClST4R0pO0by2MZ7A	2026-07-10T16:01:53+03:00
+the backroom by the bossman	The Backroom by The Bossman	ChIJJWAYqG6lST4RWZUdyP_Qlu8	2026-07-10T16:01:53+03:00
+kailash parbat bahrain	Kailash Parbat Bahrain	ChIJoU56wv2lST4RK84TwrznVr4	2026-07-10T16:01:54+03:00
+meat moot smoking	Meat Moot Smoking	ChIJuTw-G1ilST4R6nNS7gvQuKQ	2026-07-10T16:01:54+03:00
+sushisamba bahrain	SUSHISAMBA Bahrain	ChIJf6SpYwClST4RjzgUxbLEtls	2026-07-10T16:01:54+03:00
+lumee street al aali mall	Lumee Street - Al Aali Mall	ChIJM_xM5WWlST4RZRZMljN386c	2026-07-10T16:01:54+03:00
+lapaz batchoy bahrain	LAPAZ BATCHOY BAHRAIN	ChIJNzP6aSKvST4RYqkC_EocyfA	2026-07-10T16:01:55+03:00
+the block restaurant	The Block Restaurant	ChIJEUy9-mqlST4RNhTfZXiwp-k	2026-07-10T16:01:55+03:00
+the tavern eatery and hobbies	The Tavern Eatery and Hobbies	ChIJn7Cz_HqvST4RQZ7WTEYt-Ro	2026-07-10T16:01:56+03:00
+purani dilli restaurant hoora best family indian restaurant in bahrain	Purani Dilli Restaurant, Hoora - Best Family Indian Restaurant in Bahrain	ChIJRz7vfQSvST4RFsFqmJPZ9U0	2026-07-10T16:01:56+03:00
+eathai seef	Eathai - Seef	ChIJ5xqujY2lST4RjnlnrFN25Hs	2026-07-10T16:01:57+03:00
+nino	Nino - نينو	ChIJO7R-hWWlST4R9dKPcnBjfhg	2026-07-10T16:01:57+03:00
+maison saj	Maison Saj	ChIJbSL7gmulST4RywU0p2tTxXk	2026-07-10T16:01:57+03:00
+zoma restaurant	Zoma Restaurant	ChIJa4sGn6WlST4RBliiom316pI	2026-07-10T16:01:58+03:00
+m by mirai restaurant	M by Mirai Restaurant	ChIJLZmOkmWlST4R9ytOLQoJy5s	2026-07-10T16:01:58+03:00
+clay bahrain	Clay Bahrain	ChIJowY18cCvST4R17va1zYJeoo	2026-07-10T16:01:58+03:00
+orla	ORLA	ChIJv6xmv-qpST4Rtd9w4D_Ulv0	2026-07-10T16:01:58+03:00
+naya restaurant	naya restaurant	ChIJe0h60GelST4ReuxRJhsxY2Y	2026-07-10T16:01:59+03:00
+bayram turkish grill restaurant bahrain	Bayram Turkish Grill Restaurant - Bahrain	ChIJlR_HaOy7ST4RUziAqUIUV8A	2026-07-10T16:01:59+03:00
+ast ria	Astéria	ChIJ85dn9jOvST4RuvQpzL-RUck	2026-07-10T16:01:59+03:00
+palestine nights restaurant bahrain	Palestine Nights Restaurant - Bahrain	ChIJm8XlftWlST4RbuKXY7a7xzY	2026-07-10T16:01:59+03:00
+applebees	Applebee's	ChIJ02xhJ-alST4RXXrqfqpV_6E	2026-07-10T16:02:00+03:00
+abrisham bahrain	Abrisham Bahrain | ابريشم البحرين مطعم ايراني	ChIJpeBU3i6xST4Rnij29bnHkk0	2026-07-10T16:02:00+03:00
+bushido	Bushido	ChIJIYvPyW2lST4RnYmbnXMppAc	2026-07-10T16:02:00+03:00
+banu restaurant	Banu Restaurant	ChIJ6f4gRRSvST4RjXd_0jifiEA	2026-07-10T16:02:01+03:00
+roka bahrain	Roka Bahrain	ChIJ9Zs1ucWlST4RapdsOGj4Blk	2026-07-10T16:02:01+03:00
+moon restaurant	MOON RESTAURANT	ChIJ0bcABR6vST4R-DarXb_dsOo	2026-07-10T16:02:01+03:00
+houseboat	Houseboat	ChIJrTWbr5anST4RzCoJTJVeK4Q	2026-07-10T16:02:01+03:00
+caf caf	CaféCAFÉ	ChIJbf26nIilST4R_BI35cXtUF0	2026-07-10T16:02:03+03:00
+caf s go	Café Ségo	ChIJV1vwmd6lST4RZTvGAavTCHQ	2026-07-10T16:02:03+03:00
+chaise cafe and art gallery	Chaise Cafe & Art Gallery	ChIJsc1nukmvST4RDK-u8EBUpus	2026-07-10T16:02:03+03:00
+monet cafe	Monet Cafe	ChIJF4V2jjGvST4RLBl9jU8DNDY	2026-07-10T16:02:04+03:00
+caf chantilly and p tisserie	Café Chantilly & Pâtisserie	ChIJF_VJ-XuwST4RwyE1TjU7czI	2026-07-10T16:02:04+03:00
+puff cafe and terrace	Puff Cafe & Terrace	ChIJvUMjOgClST4RJqnjq1P_PCA	2026-07-10T16:02:04+03:00
+gb cafe bahrain fort site museum	GB Cafe Bahrain Fort Site Museum	ChIJ_UAP5x-lST4R91wK5PuaKCo	2026-07-10T16:02:04+03:00
+joes cafe bahrain	JOE'S CAFE BAHRAIN	ChIJZX--7OulST4Ro3sKlJhXDAk	2026-07-10T16:02:05+03:00
+cake boutique cafe	Cake Boutique Cafe	ChIJA_NzjjmsST4RRN8n4pieAaM	2026-07-10T16:02:05+03:00
+crust and crema	Crust & Crema	ChIJR14V9HuwST4RUMpywRUebzQ	2026-07-10T16:02:05+03:00
+bindaira cafe adliya	Bindaira Cafe - Adliya	ChIJycipLTavST4RoZz-I5Yia0k	2026-07-10T16:02:05+03:00
+urth caffe al liwan	Urth Caffe - Al Liwan	ChIJPf_TlRWxST4RET2Dk_HpUdc	2026-07-10T16:02:06+03:00
+mido du cafe	Mido Du Cafe	ChIJuR5593uwST4RdCBvu73HFoQ	2026-07-10T16:02:06+03:00
+cantine courtyard	Cantine Courtyard	ChIJc4ukVnilST4RfF1rwx98anU	2026-07-10T16:02:06+03:00
+caf la ventana	Café La Ventana	ChIJV4qb0DKvST4R__hz48D1jUc	2026-07-10T16:02:06+03:00
+uno cafe	UNO CAFE	ChIJoex0QwmlST4RgnFsKKSRJh8	2026-07-10T16:02:07+03:00
+m cafe	M Cafe	ChIJt0Sv9HuwST4Rvy-IZ_HCyt0	2026-07-10T16:02:08+03:00
+nomad urban eatery city centre	Nomad Urban Eatery, City Centre	ChIJ8-hlx8mlST4RsHst4eKmUWU	2026-07-10T16:02:08+03:00
+ohana cafe	Ohana Cafe	ChIJJSZVhMWnST4RyKjtAuEOWQg	2026-07-10T16:02:08+03:00
+place cafe	Place cafe	ChIJpVHUGbmxST4Rgr_QnuXnNuQ	2026-07-10T16:02:09+03:00
+innovation themes and coffee	Innovation Themes & Coffee	ChIJDSWzGxivST4RoKIB_Ov7WfU	2026-07-10T16:02:09+03:00
+old school cafe	Old School Cafe	ChIJideAJpSlST4RtNWcdU6nZe4	2026-07-10T16:02:09+03:00
+the orangery the avenues mall	The Orangery-The Avenues Mall	ChIJT2AIX56lST4Rr6fs26t34aE	2026-07-10T16:02:09+03:00
+em sherif sea caf	Em Sherif Sea Café	ChIJYWwyocylST4Rf18pZYG-g4w	2026-07-10T16:02:10+03:00
+voice restaurant and caf	Voice Restaurant & Café	ChIJu_cVNRmlST4R3ksIyEQiYTg	2026-07-10T16:02:10+03:00
+serra cafe	Serra Cafe	ChIJ8RpffqWlST4RBUuqjv_2d_o	2026-07-10T16:02:10+03:00
+my caf riffa	My Café Riffa	ChIJjRhXjzqtST4R2ZNehyqQyjc	2026-07-10T16:02:11+03:00
+chaba thai bubble seef	Chaba Thai Bubble - Seef	ChIJQ_yGKwGlST4RbIMags2ZUws	2026-07-10T16:02:11+03:00
+cappuccino cafe	Cappuccino Cafe	ChIJtY8IRZ26ST4RMCqXsHt7utw	2026-07-10T16:02:11+03:00
+bocca cafe	Bocca Cafe	ChIJTRQDNsSlST4RLilSQhVd0jE	2026-07-10T16:02:11+03:00
+glo caf	glo café	ChIJNTgARpKxST4Rl-Ei8sFku0g	2026-07-10T16:02:12+03:00
+cine cafe	Cine Cafe	ChIJJ-UBrfmlST4R70Yllm5cUrE	2026-07-10T16:02:12+03:00
+darseen cafe	Darseen Cafe	ChIJoeWuwaqoST4RmUemY9n6-WU	2026-07-10T16:02:12+03:00
+palmetto	Palmetto	ChIJpalkwA6wST4RgJWZrKg0TwA	2026-07-10T16:02:12+03:00
+bay view lounge	Bay View Lounge	ChIJRXQ8G-6lST4R5lNAQgAosbg	2026-07-10T16:02:13+03:00
+11 11 make a wish	11:11 Make A Wish	ChIJjXFxsT6vST4RvhelwzAbl5Q	2026-07-10T16:02:14+03:00
+the park bahrain bay	The Park @ Bahrain Bay	ChIJLTeM3-mlST4RQSJhtKtVbGc	2026-07-10T16:02:14+03:00
+doors cafe bahrain	Doors Cafe Bahrain	ChIJRWMOizmvST4RFR6nfOmcsrc	2026-07-10T16:02:14+03:00
+mahtab cafe and restaurant	Mahtab Cafe & Restaurant	ChIJKzB91IelST4RgVumiz-BHLQ	2026-07-10T16:02:15+03:00
+dome cafe	Dome Cafe	ChIJ85RCZNmoST4RtzqsV29Rre4	2026-07-10T16:02:15+03:00
+the coffee bean and tea leaf zayed town	The Coffee Bean & Tea Leaf - Zayed Town	ChIJWfQImLGvST4Ryj_5G-NlW0I	2026-07-10T16:02:15+03:00
+the coffee bean and tea leaf bahrain juffair	The Coffee Bean & Tea Leaf Bahrain - Juffair	ChIJjX752fupST4RcT8yFdIPTIU	2026-07-10T16:02:16+03:00
+arabella caf	Arabella Café	ChIJ3RMWVSixST4RXAMs2s9dug0	2026-07-10T16:02:16+03:00
+ladresse cafe lounge	La’dresse Cafe’ Lounge	ChIJ9429PDavST4Rdo6wjTEdj6M	2026-07-10T16:02:16+03:00
+caruoca cafe and restaurant	Caruoca Cafe & Restaurant	ChIJy_Tw0i2vST4REnwqvF1pUzo	2026-07-10T16:02:16+03:00
+karakchi cafe	Karakchi Cafe	ChIJoWW9mrClST4RruliSSfKKSM	2026-07-10T16:02:17+03:00
+lavenue cafe	L'avenue Cafe	ChIJb7HjBXywST4Reo17N1-xmEQ	2026-07-10T16:02:17+03:00
+villa vanilla restaurant and cafe	Villa Vanilla Restaurant & Cafe	ChIJE9oukZe6ST4RGccd0J_vacw	2026-07-10T16:02:17+03:00
+filicori zecchini bahrain	Filicori Zecchini Bahrain	ChIJNU-5K06lST4RsGsw8obmz8U	2026-07-10T16:02:17+03:00
+hajis traditional cafe	Haji's Traditional Cafe	ChIJVfItDmCvST4RHfyl6YfJN28	2026-07-10T16:02:18+03:00
+new york coffee w l l	New York Coffee W.L.L	ChIJ3ZPG1javST4RFnZAOwIN5Z8	2026-07-10T16:02:18+03:00
+dana espalion cafe	Dana Espalion Cafe	ChIJDYfxZb26ST4RF9HuErRXwq0	2026-07-10T16:02:18+03:00
+furn bistro and bakery the westin bahrain city centre	FURN Bistro & Bakery - The Westin Bahrain City Centre	ChIJ7XBCLH-lST4RRrTgK21dwbc	2026-07-10T16:02:18+03:00
+origin kitchen and culture	Origin Kitchen & Culture	ChIJKXxj6bepST4RGBQdd6QxH0c	2026-07-10T16:02:20+03:00
+alosra restaurant manama	ALOSRA RESTAURANT MANAMA	ChIJ88jKsB-vST4RVbxRRHueVtU	2026-07-10T16:02:20+03:00
+haus restaurant and lounge	Haus Restaurant & Lounge	ChIJoV4cXMKvST4RMHlrDONpJ_8	2026-07-10T16:02:20+03:00
+monsoon	Monsoon	ChIJIZuXXzGvST4RfjOdICFT9T8	2026-07-10T16:02:20+03:00
+fish market restaurant	Fish Market Restaurant	ChIJ-bMilkOlST4RIuAE14DcCPw	2026-07-10T16:02:21+03:00
+zulu restaurant	Zulu restaurant	ChIJi4fWs4yvST4Rr_8IVW-23Dc	2026-07-10T16:02:21+03:00
+la fontaine restaurant	La Fontaine Restaurant	ChIJPyia-VmvST4RFINSMMJCe-I	2026-07-10T16:02:21+03:00
+beefko	Beefko	ChIJPVI_0MWvST4R4V6I3HNmiUE	2026-07-10T16:02:22+03:00
+mirai restaurant and lounge	Mirai Restaurant & Lounge	ChIJ43qf8zOvST4RUUM8zGZ4Vd4	2026-07-10T16:02:22+03:00
+maki bahrain	Maki Bahrain	ChIJpYSwKPSlST4RoUS4amWfKHA	2026-07-10T16:02:22+03:00
+abyssinia restaurant	Abyssinia Restaurant	ChIJzYVOzRqvST4R_C439G4BSKI	2026-07-10T16:02:22+03:00
+bahay kubo restaurant	Bahay Kubo Restaurant	ChIJq7WhPVuvST4R7RzL7QC5lJI	2026-07-10T16:02:24+03:00
+baharat restaurant	Baharat Restaurant	ChIJtYiKL3mlST4R56oXVIjoZC8	2026-07-10T16:02:24+03:00
+oliveto	Oliveto	ChIJ43AucTKvST4RULESEk2isrk	2026-07-10T16:02:24+03:00
+indigo terrace	Indigo Terrace	ChIJKUYE-i6vST4RWsgwFCe_yQo	2026-07-10T16:02:24+03:00
+sachi restaurant	Sachi restaurant	ChIJazxnBQCvST4RMY29njQB5co	2026-07-10T16:02:25+03:00
+elchapo lounge and restaurant	ElChapo Lounge and Restaurant	ChIJpy2mbFSvST4RoCCrJnmdtWI	2026-07-10T16:02:25+03:00
+kozhikode star restaurant	Kozhikode Star Restaurant	ChIJYyIdqmGvST4Rzv90d91tBl0	2026-07-10T16:02:25+03:00
+zaynah restaurant	Zaynah Restaurant	ChIJy7SBcSuvST4RO9NO55V8tFE	2026-07-10T16:02:25+03:00
+volto restaurant and lounge	Volto Restaurant & Lounge	ChIJg3tY7rCvST4R5bhXDjdDGR0	2026-07-10T16:02:26+03:00
+eden garden rooftop restaurant	Eden Garden Rooftop Restaurant	ChIJEZvZZ0ypST4R0zMhF7RTv8k	2026-07-10T16:02:26+03:00
+le sauvage french steakhouse	Le Sauvage - French Steakhouse	ChIJ8QSUr_ilST4RzxKq_S72E-s	2026-07-10T16:02:26+03:00
+mra bakery and restaurant	MRA Bakery & Restaurant	ChIJEb0xi3qvST4RiFARTWuY7yc	2026-07-10T16:02:27+03:00
+darjeeling nepali restaurant	Darjeeling Nepali Restaurant	ChIJGWAAXDqvST4Rgw8RaXPBMD8	2026-07-10T16:02:27+03:00
+top thai restaurant bahrain	Top Thai Restaurant Bahrain	ChIJd4G9YUWvST4RcJcchmjnAxA	2026-07-10T16:02:27+03:00
+masso restaurant	Masso Restaurant	ChIJ6Qn-tSyvST4RrESvXhNL0hM	2026-07-10T16:02:27+03:00
+pinangs restaurant	Pinang's Restaurant	ChIJAcewUAmvST4R-342y5_B99A	2026-07-10T16:02:28+03:00
+legendz steakhouse	Legendz SteakHouse	ChIJ8_ANhYqlST4ReU4HqBW-PIY	2026-07-10T16:02:28+03:00
+kanjippura restaurant manama	KANJIPPURA RESTAURANT MANAMA	ChIJJWTRHBivST4RspQqsWE5wvc	2026-07-10T16:02:29+03:00
+alfbake family restaurant	ALFBAKE Family Restaurant	ChIJ6_xP5DivST4RW--Q7snJ1uY	2026-07-10T16:02:29+03:00
+casa filipina restaurant	Casa Filipina Restaurant	ChIJ1dt1TgivST4RkZYIoj8lSPE	2026-07-10T16:02:29+03:00
+k grill restaurant gudaibiya	K Grill Restaurant - Gudaibiya	ChIJ0wkLPO-vST4RF0K9NbCpUwM	2026-07-10T16:02:30+03:00
+siam square restaurant	Siam Square Restaurant สยามสแควร์	ChIJjz5tu-WpST4R8JnMSrFMw0k	2026-07-10T16:02:30+03:00
+teatro downtown	Teatro Downtown	ChIJNZ8uF2CvST4ROHt2emdaeJw	2026-07-10T16:02:30+03:00
+colony bahrain	COLONY BAHRAIN	ChIJz5SiOgivST4RmKd_5t-HNl4	2026-07-10T16:02:30+03:00
+nu asia al aali complex	Nu Asia - Al Aali Complex	ChIJVx3-kGWlST4RxL1q_c3F-Yk	2026-07-10T16:02:31+03:00
+cigali seafood restaurant	Cigali Seafood Restaurant مطعم سيجالي للمأكولات البحرية	ChIJyUs_JHipST4RJ_PKTubgkFE	2026-07-10T16:02:31+03:00
+boulevard restaurant	Boulevard Restaurant	ChIJO5pgwjKvST4RRlLPl1Dkh6c	2026-07-10T16:02:31+03:00
+via brasil bahrain	Via Brasil Bahrain	ChIJEyBUh7epST4RgGYZeCbOhDw	2026-07-10T16:02:31+03:00
+flavours on 2	Flavours on 2	ChIJNZ8uF2CvST4RyrDkL6_QAMM	2026-07-10T16:02:32+03:00
+sea rock restaurant	Sea Rock Restaurant	ChIJ3bov7FKvST4RcF86nCLNn-o	2026-07-10T16:02:32+03:00
+fakhr e kashmir restaurant	Fakhr e kashmir Restaurant	ChIJuVGGz02vST4RM2OWMR9Oid0	2026-07-10T16:02:32+03:00
+madam honey honey thai restaurant	Madam Honey (Honey Thai Restaurant)	ChIJyaXrg0uvST4Rg9I1tYRQp98	2026-07-10T16:02:32+03:00
+paradise restaurant	Paradise Restaurant	ChIJSR0P3velST4R9tAJyNUBPRg	2026-07-10T16:02:33+03:00
+la taverna sul mar serving italian cuisine	La Taverna Sul Maré (serving Italian Cuisine)	ChIJ-c2xMm-pST4RAGHgWo34VFY	2026-07-10T16:02:33+03:00
+crossroads bahrain	Crossroads Bahrain	ChIJMRItCCWpST4RfxJ2fBsxUZc	2026-07-10T16:02:33+03:00
+kappaalam live gudaibia	Kappaalam Live (Gudaibia)	ChIJ2e7XBA2vST4RN9MBvOSguUk	2026-07-10T16:02:33+03:00
+jack and jill cozy corner	Jack and Jill (Cozy Corner)	ChIJFXbosjyvST4RbOuunkbDAKM	2026-07-10T16:02:34+03:00
+hookah house cafe	Hookah House Cafe هوكا هاوس كافيه	ChIJy4CAFampST4RZT91NqO8P5E	2026-07-10T16:02:35+03:00
+angelo cafe	Angelo cafe	ChIJedVUIc6pST4RBA8JQ5tuwqo	2026-07-10T16:02:35+03:00
+brunch and cake city centre	Brunch & Cake City Centre	ChIJB2dXUgClST4RmtXhBH6SBrM	2026-07-10T16:02:35+03:00
+the orangery	The Orangery	ChIJUe8WzCyvST4RdMgGaZr5-rw	2026-07-10T16:02:36+03:00
+hookah garden cafe	Hookah garden cafe	ChIJ7wYja3-vST4R1ncOi4rTtNI	2026-07-10T16:02:36+03:00
+hookaholic cafe and restaurant	Hookaholic Cafe & Restaurant	ChIJC3jL_RSvST4RbaMYu43Hrt0	2026-07-10T16:02:37+03:00
+tea club restaurant and lounge	Tea Club Restaurant & Lounge	ChIJTan2LCOlST4RxbmBfgXLZtw	2026-07-10T16:02:37+03:00
+caribou coffee diplomatic area	Caribou Coffee-Diplomatic Area	ChIJNTbsD_mlST4RpNVaR-DHk5U	2026-07-10T16:02:37+03:00
+with you 24 cafe and shisha	With You 24 Cafe & Shisha - مقهى و شيشه	ChIJubLeryipST4R9Y8v7FT-SW0	2026-07-10T16:02:38+03:00
+studio 9 cafe	Studio 9 Cafe	ChIJq6qqqlOvST4RXSHHyIhIcnM	2026-07-10T16:02:38+03:00
+beena cafe	Beena Cafe	ChIJIf67SMqpST4RbXS63WdByC8	2026-07-10T16:02:39+03:00
+la maison du cafe	La Maison Du Cafe	ChIJh6qaMDavST4Rnluq81X1YJ4	2026-07-10T16:02:39+03:00
+tim hortons	Tim Hortons	ChIJG7Z-FI6pST4Rz_TRMyIbHO0	2026-07-10T16:02:39+03:00
+coffe chesst	Coffe Chesst	ChIJHxKPL-evST4R7GOHVYNXQfI	2026-07-10T16:02:39+03:00
+angelina paris bahrain the avenues mall tearoom	Angelina Paris Bahrain - The Avenues Mall, Tearoom	ChIJnQuPdOClST4RQzgEM7JG6bM	2026-07-10T16:02:40+03:00
+u make we bake	U Make We Bake مطعم ومقهى	ChIJdzhvD9qoST4Rab7XE2eV00w	2026-07-10T16:02:40+03:00
+central cafe	Central Cafe	ChIJucZ_IRKvST4RfFZcXnu4eqQ	2026-07-10T16:02:40+03:00
+derby cafe	Derby Cafe	ChIJe_Z2gK2oST4RyJnOVU7Wfis	2026-07-10T16:02:40+03:00
+black angus steak house adliya	Black Angus Steak House - Adliya	ChIJPTWbPgCvST4R8zWGCBGhmAQ	2026-07-10T16:02:41+03:00
+escobar	Escobar	ChIJZUeCzQ2vST4RmfQmZkkhSY4	2026-07-10T16:02:42+03:00
+shahbanoo restaurant and grill	SHAHBANOO Restaurant & Grill	ChIJZ11plT2vST4REFyxrF28lC8	2026-07-10T16:02:42+03:00
+indian darbar restaurant	Indian Darbar Restaurant	ChIJwXGrR7uvST4RM_P38-HDwrs	2026-07-10T16:02:42+03:00
+purani dilli restaurant adliya best family restaurant	Purani Dilli Restaurant, Adliya - Best family restaurant	ChIJTdIvVl-vST4Rs-JzTYfS_NI	2026-07-10T16:02:42+03:00
+uncle hamed seafood restaurant since 1995	Uncle Hamed Seafood Restaurant Since 1995	ChIJEVI4UpuvST4RGTzUPeCCh5A	2026-07-10T16:02:43+03:00
+o liban	O Liban	ChIJHRF4p66pST4R7RnHRE6v2r4	2026-07-10T16:02:43+03:00
+satal bahrain	SATAL Bahrain	ChIJC0V9hzavST4RZr4N1YhLFt0	2026-07-10T16:02:43+03:00
+badawi lebanese restaurant adliya	Badawi Lebanese Restaurant - Adliya	ChIJEzcr85uvST4RGzdpUzjkXYg	2026-07-10T16:02:43+03:00
+lorto italian restaurant	L'ORTO - Italian Restaurant	ChIJsVyt8VavST4R16_WuMPoWUw	2026-07-10T16:02:44+03:00
+lanterns adliya	Lanterns Adliya	ChIJZ_YbaRKvST4R31kbXxu3mRk	2026-07-10T16:02:45+03:00
+al adliya gate resturant	Al Adliya Gate Resturant	ChIJk1GVrzCvST4RrTnZ8LHbSB4	2026-07-10T16:02:45+03:00
+cicos italian restaurant	Cico's Italian Restaurant	ChIJQzzbwDCvST4Rw5k_CH1FZVg	2026-07-10T16:02:45+03:00
+camelot restaurant and lounge	Camelot Restaurant and Lounge	ChIJsXh90jOvST4RqpJvRTOmQPk	2026-07-10T16:02:45+03:00
+circa bahrain	Circa Bahrain	ChIJHx1BXaevST4ROu7015fOd9o	2026-07-10T16:02:46+03:00
+kullars indian restaurant	Kullars Indian Restaurant	ChIJbeoXDsSvST4Rs6tgxtkPJMw	2026-07-10T16:02:46+03:00
+1980s a nostalgic restaurant	1980s A Nostalgic Restaurant	ChIJFc-UBQCvST4RgCl12IdCyPU	2026-07-10T16:02:46+03:00
+itsumo bahrain	Itsumo Bahrain	ChIJEQs2FVOvST4R5Fr6TPGXfwk	2026-07-10T16:02:47+03:00
+chapter 1 restaurant and roof top lounge	Chapter 1 Restaurant & Roof Top Lounge	ChIJ58aHg-SvST4RPomDqhY1pGU	2026-07-10T16:02:47+03:00
+goenchin restaurant	Goenchin Restaurant	ChIJjXLWbJyvST4Rxo0BDqduF20	2026-07-10T16:02:47+03:00
+the urban dhaba	The Urban Dhaba	ChIJf-Dv9zmvST4RxLZFMNQHvhM	2026-07-10T16:02:48+03:00
+mi casa w l l	Mi Casa W.L.L	ChIJndaPacevST4RB986dTHI__Q	2026-07-10T16:02:48+03:00
+gallery 21	Gallery 21	ChIJiav33jKvST4RGFbP_fPgcDs	2026-07-10T16:02:49+03:00
+al waha restaurant	Al Waha restaurant	ChIJ90XqDjOvST4RrM3bO-Fh_s4	2026-07-10T16:02:49+03:00
+le chaska restaurant umm al hassam	Le Chaska Restaurant - Umm Al Hassam	ChIJf4mLk72vST4RFsrRGf6gNGA	2026-07-10T16:02:49+03:00
+buffalo wings and rings bahrain	Buffalo Wings & Rings - Bahrain	ChIJ56TMvHivST4RoCLUmGe9okM	2026-07-10T16:02:49+03:00
+the foundry restaurant	The Foundry Restaurant	ChIJ-wJgjjKvST4RStDU-SsLuQ8	2026-07-10T16:02:50+03:00
+seoul restaurant	Seoul Restaurant	ChIJYS84Xf-vST4Rtm7_SBO9pnQ	2026-07-10T16:02:50+03:00
+meisei	Meisei	ChIJbR12YDKvST4RffsnfoKsxOM	2026-07-10T16:02:50+03:00
+parsian restaurant	Parsian Restaurant	ChIJdbK2XJavST4RPQXIAL6FnhA	2026-07-10T16:02:50+03:00
+da rae jung	Da Rae Jung	ChIJM-RSJzevST4R-Xo_EzEaRvA	2026-07-10T16:02:51+03:00
+beijing chinese restaurant	Beijing Chinese Restaurant	ChIJ02Sc8DOvST4RQ3h7UIPYIWc	2026-07-10T16:02:51+03:00
+ourania greek rooftop lounge and restaurant	Ourania Greek Rooftop Lounge & Restaurant	ChIJp1s9EKivST4RULkTo-tpsIs	2026-07-10T16:02:51+03:00
+shoo fee ma fee adliya	Shoo Fee Ma Fee - Adliya	ChIJcSGKLTavST4Rl_vNHYo7UT8	2026-07-10T16:02:51+03:00
+hafedh grills adliya	Hafedh Grills Adliya	ChIJ64a_8XWvST4Rkz8j81aIqsE	2026-07-10T16:02:52+03:00
+takht jamsheed	Takht Jamsheed تخت جمشيد	ChIJKyJuRDOvST4RMT_I2TVpEqA	2026-07-10T16:02:52+03:00
+banana leaf	Banana Leaf	ChIJIyWh0TevST4RhwmRF_4fDh8	2026-07-10T16:02:52+03:00
+roche caf and restaurant	Roche Café & Restaurant	ChIJPb8IuzavST4RiNiuljE_SXU	2026-07-10T16:02:53+03:00
+668 cafe	668 Cafe	ChIJBQfVl0mlST4RE_wZ5OBeB0M	2026-07-10T16:02:54+03:00
+layali turkey coffee shop	Layali turkey coffee shop	ChIJj3N_BCyvST4RYvCdfmwPPxU	2026-07-10T16:02:55+03:00
+machan lanka restaurant and bar	Machan Lanka - Restaurant & Bar	ChIJ13JbKN2vST4RSTaMsdiFNGQ	2026-07-10T16:02:55+03:00
+my caf marassi	My Café Marassi	ChIJPZ01832nST4RV4opiTOP-yM	2026-07-10T16:02:56+03:00
+casa mexicana	Casa Mexicana	ChIJs1FiuzCvST4RuhKVrLPTJjI	2026-07-10T16:02:56+03:00
+tea station cafe	Tea Station Cafe	ChIJj3lCdb6nST4RSosYwpeUXqE	2026-07-10T16:02:57+03:00
+chilis juffair square	Chili’s Juffair Square	ChIJW8RXmsapST4RBj9T-7EtuJ0	2026-07-10T16:02:58+03:00
+shrimp nation	Shrimp Nation	ChIJmx0t9t2pST4Rk_gzuYrKbw8	2026-07-10T16:02:58+03:00
+zaroob juffair square	Zaroob زاروب - Juffair Square	ChIJD7PplmupST4R-Q-va9HAvRs	2026-07-10T16:02:58+03:00
+cocos juffair square	Coco's - Juffair Square	ChIJAxM_-ZOpST4R3Aui26tJNa4	2026-07-10T16:02:58+03:00
+pastries on the fly juffair	Pastries on The Fly Juffair فطاير على الطاير الجفير	ChIJx1AAwMWoST4R2mq79nlzqy0	2026-07-10T16:02:59+03:00
+tgif juffair	TGIF | Juffair	ChIJBU2ZKsyoST4RMt6PQ-ePLJM	2026-07-10T16:02:59+03:00
+resto chikeys juffair	Resto Chikeys Juffair	ChIJazL2gIupST4RvSN30JGeaaQ	2026-07-10T16:02:59+03:00
+fuddruckers juffair	Fuddruckers Juffair- الجفير	ChIJwQ0nBdqoST4RjIJ2_XDp0SM	2026-07-10T16:03:00+03:00
+thai spoon restaurant and cafe	Thai Spoon Restaurant and Cafe	ChIJPa2XOyupST4R3mmeZ9A2hnA	2026-07-10T16:03:00+03:00
+rodeo bahrain	Rodeo Bahrain	ChIJk_JxGeqpST4Rhm-IOCGqPMI	2026-07-10T16:03:00+03:00
+fishion seafood juffair square	Fishion Seafood Juffair Square	ChIJb23RVMepST4RB6ynI5F0yJg	2026-07-10T16:03:00+03:00
+smakmak restaurant	Smakmak Restaurant مطعم سمكمك	ChIJcWO0yHmpST4RBDX6Rf_g0DA	2026-07-10T16:03:01+03:00
+rics country kitchen	Ric's Country Kitchen	ChIJFyzBPdKoST4RF07UyNmOn2c	2026-07-10T16:03:01+03:00
+padthai restaurant	Padthai restaurant	ChIJSxEkYgCpST4R20qfc4jBbVA	2026-07-10T16:03:02+03:00
+juffair restaurant	مطاعم الجفير - Juffair Restaurant	ChIJpcgDK3upST4RnUTnm_HBxgk	2026-07-10T16:03:02+03:00
+cucina italian	Cucina Italian	ChIJazLPB8-oST4R13YLOY0NE8Y	2026-07-10T16:03:02+03:00
+kojo japanese restaurant juffair	Kojo Japanese Restaurant Juffair	ChIJwbBFMvapST4RSN0fH-mECVY	2026-07-10T16:03:03+03:00
+katana torii japanese cuisine	Katana Torii Japanese Cuisine	ChIJibwrFNWpST4RYYgABzn_o8s	2026-07-10T16:03:03+03:00
+nandos juffair	Nando's Juffair	ChIJPS51UVtTSD4RNqhGKKs5s2o	2026-07-10T16:03:04+03:00
+tians kitchen	Tian’s Kitchen	ChIJn65ZnaOpST4RTOlUa7HOgNU	2026-07-10T16:03:04+03:00
+bennigans	Bennigan's	ChIJwQZEAc-oST4RTFiUsQTb2gs	2026-07-10T16:03:04+03:00
+isfahani restaurant	ISFAHANI Restaurant	ChIJf5kzvtqoST4RvbXB7DsRuI0	2026-07-10T16:03:04+03:00
+savoey thai restaurant	Savoey Thai Restaurant	ChIJmwPR2ZupST4RpI5W2YQZuSM	2026-07-10T16:03:05+03:00
+chongsfood2go	Chongsfood2Go	ChIJgUNG-sqpST4ReHgH7A-pICs	2026-07-10T16:03:05+03:00
+salya seafood and more	Salya Seafood & More مطعم ساليا للمأكولات البحرية	ChIJd_RyIwepST4RJpuk-yAVROA	2026-07-10T16:03:05+03:00
+zahrat afghan bukhari restaurant	ZAHRAT AFGHAN BUKHARI RESTAURANT	ChIJGXMQFQCpST4RYp1OfhGeD2g	2026-07-10T16:03:05+03:00
+bukhari restaurant	مطعم بخاري الدمام - Bukhari Restaurant	ChIJhX5Nc_WpST4R7q8fn9yE5Pw	2026-07-10T16:03:06+03:00
+tea time juffair al shabab road	Tea Time - Juffair ,Al shabab road	ChIJA0HlCrupST4RGqtU-asOyyo	2026-07-10T16:03:06+03:00
+fish lounge	Fish Lounge	ChIJ9W-hKNqoST4RqhZ7gYJRNJM	2026-07-10T16:03:06+03:00
+pho vietnamese gate restaurant juffair bahrain	PHO-Vietnamese Gate Restaurant Juffair Bahrain	ChIJodM50HevST4RwMGe5zPbVio	2026-07-10T16:03:06+03:00
+trattoria bahrain	Trattoria Bahrain	ChIJkXb4DvypST4RgJIdk8636vk	2026-07-10T16:03:07+03:00
+d ner master	Döner Master	ChIJS0D4ks2oST4R5vmGGQudSj4	2026-07-10T16:03:07+03:00
+han kook kwan	Han Kook Kwan	ChIJ05NlxM6oST4R06YCX6705Tw	2026-07-10T16:03:07+03:00
+macs restaurant by anahlyns lolos kitchens wll	MAC’s Restaurant by Anahlyn’s (LOLOs Kitchens) WLL	ChIJtR9AjTGpST4RBTzbULW7otQ	2026-07-10T16:03:08+03:00
+chikex al juffair	Chikex - Al Juffair	ChIJmbKcg3epST4RtGHCDurE1ZQ	2026-07-10T16:03:09+03:00
+eat greek bahrain	EAT GREEK BAHRAIN	ChIJi8UAK8moST4R9jGAsjdNVb8	2026-07-10T16:03:09+03:00
+mumbai spices juffair square	Mumbai Spices - Juffair Square	ChIJH5hq1cioST4R0sqQJU2_zfI	2026-07-10T16:03:09+03:00
+jashan by chef pillai	Jashan By Chef Pillai	ChIJXZYsoM2oST4RgCaQdfx4kEs	2026-07-10T16:03:10+03:00
+tea time al fateh juffair	Tea Time Al Fateh Juffair	ChIJN0if8K2pST4RHjF8mhf-3S0	2026-07-10T16:03:10+03:00
+mohammed noor bukhari restaurant juffair	Mohammed Noor Bukhari Restaurant - Juffair	ChIJ0WAICceoST4R4sxmxpp3EIY	2026-07-10T16:03:10+03:00
+green pepper restaurant	Green pepper restaurant	ChIJFxnBZgCpST4RjB3oQNy-EaM	2026-07-10T16:03:10+03:00
+kavkaz restauarant bahrain	Kavkaz Restauarant Bahrain	ChIJMd-3bS-pST4Rn35rPjHMtBc	2026-07-10T16:03:11+03:00
+retro lounge bahrain	Retro Lounge Bahrain	ChIJzYKzoUypST4R1iI0IBUPGfg	2026-07-10T16:03:11+03:00
+franks a lot	Franks A Lot	ChIJu3Kblc2oST4R-DhuRk5BVCQ	2026-07-10T16:03:11+03:00
+mysore cafe oasis mall juffair	Mysore Cafe (Oasis Mall Juffair)	ChIJQzNMnOSpST4RQOSlBfhGLHA	2026-07-10T16:03:12+03:00
+tim hortons juffair square	Tim Hortons - Juffair Square	ChIJOU33s7qpST4R_YBQaDBiDX0	2026-07-10T16:03:12+03:00
+spice village indian restaurant	Spice Village Indian Restaurant	ChIJ12JDvz2pST4RqG3AsGnPmsA	2026-07-10T16:03:12+03:00
+its mirchi restaurant	Its mirchi restaurant	ChIJGVThv3ipST4R8pvNOHTuivA	2026-07-10T16:03:12+03:00
+seoul resturant juffair garden	Seoul Resturant Juffair garden	ChIJPavDslypST4Ryx3cY2Y1x6A	2026-07-10T16:03:13+03:00
+koreana fried chicken	KOREANA FRIED CHICKEN	ChIJO-WoYAmpST4R6pEY_pdGZbg	2026-07-10T16:03:13+03:00
+kalasin thai restaurant	Kalasin Thai Restaurant مطعم كالاسين التايلندي	ChIJqSi_CGqpST4R3pt_5hN8tB0	2026-07-10T16:03:13+03:00
+sushi library	SUSHI LIBRARY	ChIJvTRoieupST4RuYFfMLIJin8	2026-07-10T16:03:15+03:00
+paborito filipino fusion	Paborito Filipino Fusion	ChIJCYs5yh-pST4RFkWxL9TIgAg	2026-07-10T16:03:15+03:00
+vesuvio italian restaurant	Vesuvio Italian Restaurant	ChIJo3NBbcWoST4REZWFgkaj5lY	2026-07-10T16:03:16+03:00
+cafe beirut	Cafe Beirut	ChIJcznCe_qpST4REymZa2qRWcA	2026-07-10T16:03:17+03:00
+simit sarayi ss bakery and pastry	Simit Sarayi SS Bakery & Pastry	ChIJYY-_MQipST4RIFXvcxNV9C0	2026-07-10T16:03:17+03:00
+mama joz pizza juffair bahrain	Mama Joz Pizza || Juffair-Bahrain	ChIJoXsccsWoST4RDjZvs-y-jls	2026-07-10T16:03:17+03:00
+wazzup dog juffair	وازاب دوج الجفير | Wazzup Dog Juffair	ChIJvQ5vaFWwST4RjQB1zwv_fKI	2026-07-10T16:03:17+03:00
+juffair food truck area	Juffair food truck area	ChIJfVKUP9-pST4RRiGqOQQgNms	2026-07-10T16:03:18+03:00
+curry chatty restaurant juffair	Curry chatty Restaurant Juffair	ChIJpb-c93apST4RL8Z_0e7mjrA	2026-07-10T16:03:18+03:00
+swiss butter seef blvd	Swiss Butter - Seef BLVD	ChIJcVSm1b6lST4ROb91VLmYZVE	2026-07-10T16:03:19+03:00
+twist seefmall	Twist Seefmall	ChIJXx5FfGilST4R8gD1pTG67Pw	2026-07-10T16:03:19+03:00
+ghancha	Ghancha غنجة	ChIJ_95eQ5SlST4RMrsC6UEgMAQ	2026-07-10T16:03:19+03:00
+ramenara	RAMENARA	ChIJax273rqlST4RmSBfqJlyYXA	2026-07-10T16:03:20+03:00
+san carlo cicchetti bahrain	San Carlo Cicchetti - Bahrain	ChIJVVVVVWqlST4RbWIBMpiYj_k	2026-07-10T16:03:21+03:00
+al massarah	Al Massarah	ChIJ_SNgL-ulST4RC-DwWGSHCLY	2026-07-10T16:03:21+03:00
+le jardin by cantina kahlo	Le Jardin By Cantina Kahlo	ChIJP5omQr6lST4RNWyzjoKvfvg	2026-07-10T16:03:21+03:00
+opa bahrain	OPA Bahrain	ChIJuY-EvC6lST4Rp7WyQaaXEpo	2026-07-10T16:03:22+03:00
+dar sara	Dar Sara دار سارة	ChIJj1QtrNmlST4Rar8utrT8Kwg	2026-07-10T16:03:22+03:00
+tikka baba grills	TIKKA BABA Grills	ChIJXWEOfAClST4R9eblysucCg0	2026-07-10T16:03:22+03:00
+pickl seef	Pickl Seef	ChIJcSpv84-lST4RkX8M2BaU4go	2026-07-10T16:03:22+03:00
+leila min lebnen	Leila Min Lebnen - ليلى من لبنان	ChIJRf-DmWWlST4RLsoaXlK3kQE	2026-07-10T16:03:23+03:00
+subway seef	Subway Seef	ChIJXbLcPgClST4RA-47DPB6jfg	2026-07-10T16:03:23+03:00
+la rotisserie	La Rotisserie	ChIJJy_kTIqlST4RglPkHqj6KAk	2026-07-10T16:03:24+03:00
+the royal marrakech	The Royal Marrakech	ChIJS6HtLimlST4RA_TUioy9EoU	2026-07-10T16:03:24+03:00
+behtareen	Behtareen	ChIJM4y1NQClST4Rff7Aek3kon0	2026-07-10T16:03:24+03:00
+yasmine lebanese restaurant	Yasmine Lebanese Restaurant	ChIJV-qJpGilST4R8Ae9MAlG_80	2026-07-10T16:03:25+03:00
+kfc seef mall 2	KFC | Seef Mall #2	ChIJt4yjL3ylST4RYa31-wtT3Bk	2026-07-10T16:03:25+03:00
+ruka	Ruka	ChIJTUUmpGmlST4R7s2y1IK15IU	2026-07-10T16:03:25+03:00
+tanatan bahrain	Tanatan Bahrain	ChIJ1dG72WmlST4RIc6T98Zo79c	2026-07-10T16:03:26+03:00
+rendezvous restaurant seef mall	Rendezvous Restaurant - Seef Mall	ChIJVVVVVWqlST4RRI982ZrT77g	2026-07-10T16:03:26+03:00
+frangipani	Frangipani	ChIJsbJKjmilST4RqOBj52qMML8	2026-07-10T16:03:26+03:00
+solros	Solros	ChIJ67QXfwClST4R3YsnvRxlizI	2026-07-10T16:03:27+03:00
+yum yum experience	Yum Yum Experience	ChIJmQJGOyalST4RoPu9Ts1CTEA	2026-07-10T16:03:27+03:00
+paul bakery and restaurant	PAUL Bakery & Restaurant	ChIJEUMiF2ilST4R1ELeJs-G8_U	2026-07-10T16:03:27+03:00
+plan b seef branch	Plan B Seef Branch	ChIJy6dCeSalST4RME_sSv5ZwTM	2026-07-10T16:03:27+03:00
+rayogna	Rayogna	ChIJBaJpAgGlST4REcWONcdLLuw	2026-07-10T16:03:28+03:00
+la table krug	La Table Krug	ChIJ0yuVAxylST4RgxeRV8k91SM	2026-07-10T16:03:28+03:00
+seef corner cafe	Seef corner cafe	ChIJcyPAshelST4RBA8Tvw2cjX0	2026-07-10T16:03:29+03:00
+joe and the juice	Joe & The Juice	ChIJ-_3d6oalST4Rb1PU0FZiJHM	2026-07-10T16:03:30+03:00
+teatime al seef	TeaTime - Al Seef	ChIJ21ENTzClST4RB2DQN95QqFY	2026-07-10T16:03:30+03:00
+mughals restaurant	Mughals Restaurant	ChIJ_RwVEwWnST4R-VnW3xqWdSk	2026-07-10T16:03:31+03:00
+our old house bahraini traditional restaurant	Our Old House - Bahraini Traditional Restaurant (بيتنا القديم - مطعم بحريني شعبي)	ChIJh6q0ibGnST4RnQGCtwTRA6w	2026-07-10T16:03:32+03:00
+alameer restaurant muharraq	Alameer Restaurant - Muharraq	ChIJV_KhUxmnST4RqsHmxUu33kc	2026-07-10T16:03:32+03:00
+al sedra	‏AL SEDRA	ChIJT2zvjOmnST4Rzlt3jqJ5teg	2026-07-10T16:03:32+03:00
+naseef restaurant muharraq	Naseef Restaurant, Muharraq	ChIJS5do34mnST4Re9SHj3o49dM	2026-07-10T16:03:33+03:00
+pakistani tawa restaurant w l l	Pakistani Tawa Restaurant W.L.L	ChIJayQ5A8qnST4Rr3V9idx_rpw	2026-07-10T16:03:33+03:00
+freej bin rashdan bahraini cuisine	Freej Bin Rashdan Bahraini Cuisine	ChIJiYKtWTumST4RLRwKnm15OMw	2026-07-10T16:03:33+03:00
+grill and thrill restaurant	Grill & Thrill Restaurant	ChIJBaXBVwCnST4Rc5zF4yznMUo	2026-07-10T16:03:33+03:00
+donas wonders	Dona’s Wonders	ChIJDYCj0-OnST4RV1KHuRNy0lE	2026-07-10T16:03:34+03:00
+ali pasha grills and lounge	Ali Pasha Grills & Lounge	ChIJNdVzgR2nST4RDWc7nGJOZHs	2026-07-10T16:03:34+03:00
+suaad bh	Suaad_bh	ChIJqSajp76nST4RUuYP4lwCDng	2026-07-10T16:03:34+03:00
+al shoala restaurant	Al Shoala Restaurant	ChIJqW37RxWmST4RdbgKkTTCucM	2026-07-10T16:03:34+03:00
+al aghawati restaurant	مطعم الأغواتي Al-Aghawati Restaurant	ChIJLRz8bzCnST4RlViCDLh-JKk	2026-07-10T16:03:35+03:00
+tandoori tawah restaurant w l l	Tandoori Tawah Restaurant W.L.L	ChIJ3_S8qbWnST4RgDB76hSrLCk	2026-07-10T16:03:35+03:00
+co co dip	Co co dip	ChIJrZQ3nSKnST4RUCdIB3os0ro	2026-07-10T16:03:35+03:00
+alosra restaurant muharraq	AlOsra Restaurant Muharraq	ChIJba1XQxGmST4RuO_C4lJ9GVA	2026-07-10T16:03:35+03:00
+mohammed noor bukhari restaurant muharraq	Mohammed Noor Bukhari Restaurant - Muharraq	ChIJ-ZmsQBWmST4RAkWz-ks16w8	2026-07-10T16:03:36+03:00
+al waleema corner restaurant	Al Waleema Corner Restaurant	ChIJ03j07hymST4RpAwxVF7Q6TQ	2026-07-10T16:03:37+03:00
+pastries on the fly muharraq	Pastries on the Fly Muharraq فطاير على الطاير المحرق	ChIJwY3EfiKmST4RjbSdhEWXr4E	2026-07-10T16:03:37+03:00
+sama aldeerah muharraq	Sama AlDeerah - Muharraq	ChIJ8ZnZ-hWmST4RUaa9KfKpwkU	2026-07-10T16:03:37+03:00
+casa pasta muharraq	Casa Pasta Muharraq | كازا باستا المحرق	ChIJC7kbjTenST4R_u5C6JXHCIc	2026-07-10T16:03:38+03:00
+raazji	Raazji	ChIJqdrlHK6nST4RLrUQsrY0JBo	2026-07-10T16:03:38+03:00
+namkeen thali restaurant	NAMKEEN THALI RESTAURANT	ChIJ42tvOQCpST4RSiHVVYBYk4I	2026-07-10T16:03:38+03:00
+tgi fridays bahrain airport	TGI Fridays - Bahrain Airport	ChIJccSi1uenST4R1AldU0WmaVU	2026-07-10T16:03:38+03:00
+al sayadeen seafood restaurant	Al Sayadeen Seafood Restaurant	ChIJhZbs356oST4RTjK0vFXVH7Q	2026-07-10T16:03:39+03:00
+suyam restaurant	Suyam Restaurant	ChIJW6NpHkepST4R5NsyJ78zI80	2026-07-10T16:03:39+03:00
+qasar al yaman restaurant	Qasar Al Yaman Restaurant	ChIJ1zUrC1mnST4Rh-1TSoTKXZc	2026-07-10T16:03:39+03:00
+apna dera restaurant muharraq branch	Apna Dera Restaurant Muharraq Branch	ChIJ_3tBDjCnST4RZmy8yLFdpfg	2026-07-10T16:03:39+03:00
+riffain restaurant	Riffain Restaurant	ChIJswCgoRamST4RYExCI76sXW4	2026-07-10T16:03:40+03:00
+khor fasht fish restaurant	مطعم خور فشت - Khor Fasht Fish Restaurant	ChIJrz7vkx-mST4RkqNvElOuIag	2026-07-10T16:03:40+03:00
+al jabriya turkish restaurant	Al Jabriya Turkish Restaurant	ChIJI7mTMG6mST4R8RaEReqQNfw	2026-07-10T16:03:40+03:00
+um alshagar grills	Um Alshagar Grills	ChIJ2djat8SnST4R7X5AK558kCE	2026-07-10T16:03:40+03:00
+melas grill	Melas Grill	ChIJGWyDh3eoST4Rv33pcPZev2I	2026-07-10T16:03:41+03:00
+muharraq samboosa	MUHARRAQ SAMBOOSA	ChIJYfDF1RimST4R7PBs1xUKpJs	2026-07-10T16:03:41+03:00
+ruchi restaurant muharraq	Ruchi Restaurant Muharraq	ChIJj8detRGnST4RctTfUNct10g	2026-07-10T16:03:41+03:00
+ya salam	Ya Salam	ChIJ4e8FQ2KnST4RiVCllHui_ss	2026-07-10T16:03:42+03:00
+ajwah kerala restaurant muharraq	Ajwah Kerala Restaurant Muharraq	ChIJ9VeBehGmST4REeaM1EWvuOE	2026-07-10T16:03:42+03:00
+al mearaj plaza	Al Mearaj Plaza	ChIJRRlwfRamST4R3Mi2b2ZHtow	2026-07-10T16:03:43+03:00
+al tawah pastries muharraq	معجنات التاوة- AL TAWAH PASTRIES MUHARRAQ	ChIJvSKyVBGmST4RsNLD6DZsDWI	2026-07-10T16:03:43+03:00
+laal haveli restaurant	Laal Haveli Restaurant	ChIJBWgbBNWnST4R3mN1RSt42kw	2026-07-10T16:03:44+03:00
+house of coffee	House of Coffee. رازجي	ChIJheB90humST4R-nxDWGAiXX8	2026-07-10T16:03:44+03:00
+momo plaza restaurant	Momo Plaza Restaurant	ChIJa1EpUACnST4RiIrg3oVv_7s	2026-07-10T16:03:44+03:00
+nashta point restaurant muharaq	Nashta point restaurant muharaq	ChIJAUYMREinST4RP5fSa8X3wGk	2026-07-10T16:03:44+03:00
+muharraq nights cafe	مقهى ليالي المحرق - MUHARRAQ NIGHTS CAFE	ChIJrZb5lemnST4Rpm17LDuRWXk	2026-07-10T16:03:45+03:00
+tanjah resturant	Tanjah resturant	ChIJNV-JCwCnST4Rdz4gJcAD-6g	2026-07-10T16:03:45+03:00
+al naeem restaurant and grills	Al NAEEM Restaurant and GRILLS	ChIJvXlwxxemST4Ri4fBq2dlL04	2026-07-10T16:03:45+03:00
+mado arad seef mall	Mado - Arad Seef Mall	ChIJO5skRCamST4RMpOe5_feCX8	2026-07-10T16:03:45+03:00
+kingdom of saba restaurant	Kingdom of Saba Restaurant	ChIJx1edRBGmST4Rzbs6NZx1Wow	2026-07-10T16:03:46+03:00
+mutwali mathai	Mutwali Mathai	ChIJo-_1zB6mST4RlUBrhoWMqpY	2026-07-10T16:03:46+03:00
+all spicy restaurant	All Spicy Restaurant	ChIJH4KSHwenST4RFs27vSTMOEc	2026-07-10T16:03:46+03:00
+donas wonders manama	Dona's Wonders Manama	ChIJB_v9D1evST4RVVdCyrgy4zM	2026-07-10T16:03:46+03:00
+jasmis	Jasmi's	ChIJdXACxRqmST4RM8Lh-3Ljfkk	2026-07-10T16:03:47+03:00
+cut by wolfgang puck	CUT by Wolfgang Puck	ChIJg3cCBu6lST4RlKJ_2hUhC6A	2026-07-10T16:03:47+03:00
+gujrat restaurant and grill	Gujrat Restaurant & Grill	ChIJP293upenST4R5slbtmxKok8	2026-07-10T16:03:47+03:00
+brunch and cake marassi galleria	Brunch & Cake Marassi Galleria	ChIJSxr0DQCnST4RLclUXdlMN_0	2026-07-10T16:03:48+03:00
+rio cafeteria	كفتريا ريو RIO CAFETERIA	ChIJW0PEBRimST4RhM8eL7ZYTMA	2026-07-10T16:03:48+03:00
+angelina paris bahrain marassi galleria tearoom	Angelina Paris Bahrain - Marassi Galleria, Tearoom	ChIJEcHprfOnST4RQ4apAATr4z8	2026-07-10T16:03:49+03:00
+gallery lobby lounge	Gallery Lobby Lounge	ChIJ8xt64HSnST4RcGXude6YjiE	2026-07-10T16:03:50+03:00
+grab cafe and minimart	Grab Cafe & Minimart	ChIJKcOGGwOpST4RpurZglnEaAs	2026-07-10T16:03:50+03:00
+alraha muharraq	Alraha muharraq	ChIJS-oabRumST4R2CsdGNvTEIk	2026-07-10T16:03:50+03:00
+al wahid sky pastries and grills muharraq	AL WAHID SKY PASTRIES & GRILLS MUHARRAQ	ChIJbeweUPinST4RSuTvFQnsVsY	2026-07-10T16:03:50+03:00
+red mountain restaurant	Red Mountain Restaurant	ChIJTf3fWRemST4RovaXWReeRms	2026-07-10T16:03:51+03:00
+mearaj express w l l	mearaj express (w.l.l)	ChIJHXe9fBamST4RVxl_bcBPJO0	2026-07-10T16:03:52+03:00
+busaeed cafeteria karak 24 7 muharraq souq	BUSAEED CAFETERIA KARAK 24*7 MUHARRAQ SOUQ	ChIJ2WvkoRymST4RhuVT0WaQPMs	2026-07-10T16:03:52+03:00
+abu alfalafil sandwiches muharraq	ABU ALFALAFIL SANDWICHES (MUHARRAQ)	ChIJ9W1efiKmST4RXK1tkWtY8Z8	2026-07-10T16:03:52+03:00
+magic island muharraq	Magic Island Muharraq	ChIJ6YZuaiamST4Rx1kbrsenH20	2026-07-10T16:03:52+03:00
+taste and bite	Taste & Bite	ChIJ26z7kF-nST4RDU3rhDCFIu4	2026-07-10T16:03:53+03:00
+kudukkachi restaurant	Kudukkachi Restaurant	ChIJ29oy2G6nST4RybOI4udrJl8	2026-07-10T16:03:53+03:00
+mama joz pizza muharraq bahrain	Mama Joz Pizza || Muharraq - Bahrain	ChIJLy116fOnST4Rc1qhfQrsI_A	2026-07-10T16:03:53+03:00
+shawarma zabeel	Shawarma Zabeel	ChIJWQTkz82nST4R81E9AZdDVpQ	2026-07-10T16:03:53+03:00
+black angus amwaj	Black Angus Amwaj	ChIJ88jRbQCnST4RvTqJf1AEtYk	2026-07-10T16:03:54+03:00
+amalia restaurant and cafe	Amalia Restaurant & Cafe	ChIJpdAR_OanST4RRJKocExLZ0E	2026-07-10T16:03:55+03:00
+shrimp pot restaurant amwaj islands	Shrimp Pot Restaurant - Amwaj Islands	ChIJmXN2PUinST4RU628Vwa6Vuc	2026-07-10T16:03:55+03:00
+katana torii japanese cuisine at marina amwaj	Katana Torii Japanese Cuisine at Marina Amwaj	ChIJRxOtVk1TSD4RkawNT4ORrHc	2026-07-10T16:03:55+03:00
+celluloid resto bar	Celluloid Resto Bar	ChIJgSBtxpanST4RBxYgdXTNd2A	2026-07-10T16:03:55+03:00
+lanterns gourmet lounge	Lanterns Gourmet Lounge	ChIJD9uSYY2nST4R5nqQZv-VFkg	2026-07-10T16:03:56+03:00
+angham beirut	Angham Beirut	ChIJRWl9e5SnST4RHjNDb2CVA2o	2026-07-10T16:03:56+03:00
+amwaj lagoon park	Amwaj Lagoon Park	ChIJTSiWQ52nST4RsnG7mV-HfiY	2026-07-10T16:03:56+03:00
+marina cafe	Marina cafe	ChIJFUElh-CnST4RolR2OPMl1NI	2026-07-10T16:03:56+03:00
+hong kong chinese restaurant amwaj	Hong Kong Chinese Restaurant, Amwaj	ChIJ7fH2kAKnST4RUL3KBWoTtWk	2026-07-10T16:03:57+03:00
+vintage restaurant and cafe 2nd floor	Vintage Restaurant And Cafe 2nd floor	ChIJdyf48JOnST4RxoB44snz2SM	2026-07-10T16:03:57+03:00
+el camino mexican food	El Camino Mexican Food	ChIJaXca3OunST4RMoVwoYMman8	2026-07-10T16:03:57+03:00
+fuddruckers	Fuddruckers	ChIJfZiVRD6nST4RMR2AtZerRhs	2026-07-10T16:03:57+03:00
+lemon amwaj	Lemon Amwaj	ChIJ9z-wNJGnST4RHwQnjDHcumQ	2026-07-10T16:03:58+03:00
+route 66 restaurant amwaj bahrain	Route 66 Restaurant - Amwaj, Bahrain	ChIJg8cenM-nST4RdJ6kaHXIPfc	2026-07-10T16:03:58+03:00
+chilis	Chili's	ChIJrZwdhIOnST4RINzuhEgnQxI	2026-07-10T16:03:58+03:00
+citrus all day dining	Citrus - All Day Dining	ChIJt5qQkEmnST4RNql-65ywmvM	2026-07-10T16:03:58+03:00
+rosso bar enoteca ristorante	Rosso - Bar, Enoteca, Ristorante	ChIJrQKLupenST4RAb4kBA_qrnw	2026-07-10T16:03:59+03:00
+sea salt restaurant	Sea Salt Restaurant | مطعم ملح البحر	ChIJCR5dvLSnST4RB-KeN6dLxec	2026-07-10T16:03:59+03:00
+wu restaurant and lounge	WU Restaurant & Lounge	ChIJa8wXuJenST4RDv_f3iSRxYg	2026-07-10T16:03:59+03:00
+venice restaurant	Venice Restaurant	ChIJD7MjpZanST4R8zZPWEHwhfA	2026-07-10T16:04:00+03:00
+sliders amwaj	Sliders Amwaj	ChIJGWAEKiKnST4RdqwJaLOdkso	2026-07-10T16:04:01+03:00
+t and i eatery	T&I Eatery	ChIJ-Zy9fwinST4RiHEIjIoqqmo	2026-07-10T16:04:01+03:00
+chez sophie	Chez Sophie	ChIJg5iUGpOnST4Rc74XAcOkydQ	2026-07-10T16:04:01+03:00
+by kojo amwaj	by Kojo - Amwaj	ChIJd1p63jCnST4Rjsh8r9vFcWI	2026-07-10T16:04:01+03:00
+hazawi restaurant and cafe	Hazawi restaurant &cafe	ChIJv83Ws5anST4RpBSTDuHaSZg	2026-07-10T16:04:02+03:00
+ya hala	Ya Hala	ChIJ_4IEt66nST4RYEBPweoqh5I	2026-07-10T16:04:02+03:00
+muju restaurant and lounge	Muju Restaurant and Lounge	ChIJKwM33P2nST4Rjgv3KWZBv40	2026-07-10T16:04:02+03:00
+raheel restaurant	Raheel Restaurant	ChIJ-0KMKQCnST4RJgCRYVw_SQU	2026-07-10T16:04:03+03:00
+rasmalai restaurant	Rasmalai Restaurant	ChIJCy1iqw2nST4Rr1fXU-ZHE7o	2026-07-10T16:04:03+03:00
+amo shak shak	AMO SHAK SHAK	ChIJp0lgmsqnST4RcUzHf2z_0VQ	2026-07-10T16:04:03+03:00
+amwaj drive isfahani restaurant	Amwaj drive (ISFAHANI Restaurant)	ChIJndPj22inST4Rx9nTqkA8zkY	2026-07-10T16:04:03+03:00
+hong kong gateway restaurant amwaj	Hong Kong Gateway restaurant, Amwaj	ChIJWYKFCACnST4R2g75QYzQuYc	2026-07-10T16:04:03+03:00
+choices	Choices	ChIJLzPnupenST4R9EEL7iwjqy0	2026-07-10T16:04:04+03:00
+huqqa by grafeatii	Huqqa by Grafeatii	ChIJBYUzgqmnST4RIsj5rvSvloc	2026-07-10T16:04:04+03:00
+alrubyana	الروبيانة AlRubyana	ChIJBQl3EWWnST4RtzZl6gntbag	2026-07-10T16:04:04+03:00
+sumo sushi and bento amwaj	Sumo Sushi & Bento - Amwaj	ChIJ6zay_JOnST4R6W6xnr9e3Pk	2026-07-10T16:04:04+03:00
+subway amwaj	Subway Amwaj	ChIJI0ZZiCCnST4RbIh5x_sArrE	2026-07-10T16:04:05+03:00
+toledo restaurant bahrain	Toledo Restaurant Bahrain	ChIJe9U66W6nST4RcSes1Ej_pkE	2026-07-10T16:04:06+03:00
+wok tok	Wok Tok	ChIJfdbRN3CnST4RBzNkf4as0P4	2026-07-10T16:04:06+03:00
+wingman	WINGMAN	ChIJTaiwFYKnST4RvHfXfwT_RRY	2026-07-10T16:04:06+03:00
+yum yum tree	Yum Yum tree	ChIJhUnLTtanST4RWm_5P-N_0J8	2026-07-10T16:04:06+03:00
+alkaab restaurant	AlKaab Restaurant	ChIJu-A5tkanST4REMo9XHpgBzM	2026-07-10T16:04:07+03:00
+dar talal	Dar Talal	ChIJnz6g65enST4RIowxqvJL0ck	2026-07-10T16:04:07+03:00
+majles jaddy cafe and restaurant	Majles Jaddy Cafe & Restaurant	ChIJSbr6ueunST4R1NHuAshtcls	2026-07-10T16:04:07+03:00
+papa johns pizza	Papa Johns Pizza	ChIJvQKOCQCnST4RyXwtpxwCKEY	2026-07-10T16:04:07+03:00
+25 n 50 eatery	25 N 50 Eatery	ChIJu7AkBD2nST4RiNUwBFUtZ_A	2026-07-10T16:04:08+03:00
+shaabi man restaurant	Shaabi Man Restaurant	ChIJ74qteoinST4RU4gjVcKditw	2026-07-10T16:04:08+03:00
+burgerland	Burgerland	ChIJ19czXHenST4RvwrX5TP4Alg	2026-07-10T16:04:08+03:00
+al wahaj restaurant w l l	AL WAHAJ RESTAURANT W.L.L - كفتيريا الوهــاج	ChIJ2fEsv8WnST4RTW_TyQA1KKQ	2026-07-10T16:04:08+03:00
+meal craft and salad craft	Meal Craft & Salad Craft	ChIJCWT_kvenST4RumqDpy3huzE	2026-07-10T16:04:09+03:00
+pizza hut amwaj	Pizza Hut | Amwaj	ChIJXWlHVMOnST4RoG7bHWIlAoo	2026-07-10T16:04:09+03:00
+ugrani mandi restaurant	UGRANI MANDI RESTAURANT	ChIJESCLJJmnST4RMWSX6oQHkdI	2026-07-10T16:04:09+03:00
+phoenix bahrain	Phoenix Bahrain	ChIJWagqBgmoST4RnGfrvQGHkhI	2026-07-10T16:04:11+03:00
+zizo for steak sandwiches	Zizo for steak sandwiches	ChIJ1aa-i3KnST4R4kNeZHz4dWo	2026-07-10T16:04:12+03:00
+gillies moroccan restaurant	Gillies Moroccan Restaurant	ChIJ4dts2MWoST4RJEWo8ZL2pg0	2026-07-10T16:04:12+03:00
+muzn cafe	Muzn Cafe مزن كافيه	ChIJlUavEGynST4R_-WvvcLJpKw	2026-07-10T16:04:13+03:00
+ginger all day dining	Ginger - All Day Dining	ChIJT4hQRHOmST4RIfR9C_e83wA	2026-07-10T16:04:13+03:00
+chilkoza restaurant	CHILKOZA Restaurant	ChIJB_NGp9CnST4RaGjZyn7T4oM	2026-07-10T16:04:13+03:00
+khair rahath restaurant	Khair RAHATH RESTAURANT	ChIJlVTr-aOnST4R3M1CXICt5-c	2026-07-10T16:04:13+03:00
+savory dishes restaurant	Savory Dishes Restaurant	ChIJx1a6hKSlST4RrQTkCjVAz0U	2026-07-10T16:04:14+03:00
+new white house restaurant	New white house restaurant	ChIJZ1oWewCnST4RDrW2wzhMf1E	2026-07-10T16:04:14+03:00
+kanjippura restaurant busaiteen	KANJIPPURA RESTAURANT BUSAITEEN	ChIJv6siPyCnST4RrX37Nkh9xKM	2026-07-10T16:04:14+03:00
+brayhna restaurant	مطعم برايحنا - Brayhna Restaurant	ChIJF_P2NzOnST4Rf6MBiYwE184	2026-07-10T16:04:15+03:00
+chicket broasted chicken	Chicket - Broasted Chicken	ChIJrR50L3qlST4R7xirRduaYoM	2026-07-10T16:04:15+03:00
+siam house restaurant busaiteen	Siam House Restaurant (Busaiteen البسيتين) مطعم البيت التايلندي	ChIJ4TAGetWlST4RB2L49k2OYcw	2026-07-10T16:04:15+03:00
+canteena	Canteena	ChIJ3wQ7z0enST4RkuUWcn5PwBc	2026-07-10T16:04:15+03:00
+sourside fish and chips	Sourside: Fish & Chips	ChIJ5ebaXVulST4R2FyL18L30Ls	2026-07-10T16:04:15+03:00
+hareaf shawarma	Hareaf Shawarma	ChIJSZDhKuanST4R-S8-foVtes4	2026-07-10T16:04:16+03:00
+bhaja taxi	Bhaja Taxi	ChIJ56EvOwCnST4RyFdwn9m-GMQ	2026-07-10T16:04:16+03:00
+ghareeb express busaiteen	Ghareeb Express Busaiteen غريب اكسبرس البسيتين	ChIJJ0eTojinST4RxfCpwjWL6Cs	2026-07-10T16:04:16+03:00
+blue beach restaurant and grils	Blue Beach Restaurant & Grils	ChIJXa9_M7CnST4RVS0Rw7n3koI	2026-07-10T16:04:16+03:00
+busaiteen samboosa saar	بسيتين سمبوسة - سار Busaiteen samboosa - Saar	ChIJqVSBDTaxST4RyaGnrArb7CE	2026-07-10T16:04:17+03:00
+pasta italia busaiteen	Pasta Italia busaiteen	ChIJU38-i26mST4RlOQrpVLX8nw	2026-07-10T16:04:17+03:00
+thai seafood restaurant	Thai Seafood Restaurant	ChIJvaU-wJWlST4RhHlh_HvxRKs	2026-07-10T16:04:18+03:00
+al busaiteen falafel and samboosa 1972	Al Busaiteen Falafel & Samboosa 1972	ChIJm1tPtWCnST4RJ4QJhfIJes4	2026-07-10T16:04:18+03:00
+malabar chayakkada	MALABAR CHAYAKKADA	ChIJ1R4aG7WnST4RL0QTQZzT9xE	2026-07-10T16:04:18+03:00
+scratch restaurant	Scratch Restaurant	ChIJ4dCMnYalST4RM6Epjpfkb1o	2026-07-10T16:04:19+03:00
+dutchips holland fries al sayh	Dutchips - Holland Fries | Al Sayh	ChIJZ_Z_RUSlST4R66hwMlxkRMo	2026-07-10T16:04:19+03:00
+koshary street	Koshary Street | كشري ستريت	ChIJQRR0ylinST4RH-VMzAXpUPk	2026-07-10T16:04:19+03:00
+mega burger	Mega burger	ChIJB0WEAACnST4R_53kdBsbitc	2026-07-10T16:04:19+03:00
+chikex busaiteen	Chikex - Busaiteen	ChIJ778A0QynST4RTWTVLqhXYh8	2026-07-10T16:04:20+03:00
+adam pastries	Adam Pastries	ChIJg5IAzhKmST4RFGK7NyDl8HA	2026-07-10T16:04:20+03:00
+agha jan restaurant	Agha Jan Restaurant	ChIJT66SdbynST4RDaPbEU_Hxx4	2026-07-10T16:04:20+03:00
+panjur partha restaurant	PANJUR PARTHA RESTAURANT	ChIJrew2aACnST4RSH2T_cB_E3Y	2026-07-10T16:04:20+03:00
+golden yolk	Golden yolk	ChIJEWarBKWnST4R_FPT53b4rOM	2026-07-10T16:04:21+03:00
+grenade burger and fried chicken	Grenade Burger & Fried Chicken	ChIJqbGeceOnST4RwyacSC3ZTio	2026-07-10T16:04:21+03:00
+morooj may cafeteria	morooj may cafeteria	ChIJu1xkDW-mST4RVoAgoS-fI1I	2026-07-10T16:04:21+03:00
+almalas althahabi restaurant	Almalas Althahabi Restaurant	ChIJc1Rt2RKmST4RbAPjPvDHdBk	2026-07-10T16:04:21+03:00
+wahid pastries busaiteen	Wahid Pastries Busaiteen	ChIJczVKqG2mST4RH1UmedESyMQ	2026-07-10T16:04:22+03:00
+arabian hut cafeteria	Arabian Hut Cafeteria	ChIJKXBIRm6mST4Rw2FfJexlGuI	2026-07-10T16:04:22+03:00
+tea time busaiteen	Tea Time - Busaiteen	ChIJd8DRynGmST4RyavjOM6yJ20	2026-07-10T16:04:23+03:00
+samaheej cafeteria	SAMAHEEJ CAFETERIA	ChIJq72qTOWnST4RFuqBlWWqJZI	2026-07-10T16:04:23+03:00
+sit alsham	Sit AlSham	ChIJ_zX6KmymST4RKBE2WEkpjro	2026-07-10T16:04:23+03:00
+bombo shawarma	Bombo Shawarma	ChIJFWvy_FWlST4RQ2nM_YPKBlU	2026-07-10T16:04:23+03:00
+fatma kitchen	Fatma kitchen	ChIJx8PDmAulST4RFOu6-cfsS3g	2026-07-10T16:04:24+03:00
+eldomyati pastries and sweets	Eldomyati Pastries & Sweets	ChIJW60OmRGnST4RXMP-FceQbqc	2026-07-10T16:04:24+03:00
+zaweyat qaws al matar shawarma	ZAWEYAT QAWS AL MATAR SHAWARMA زاوية قوس المطر شاورما	ChIJfzjADAmnST4RiepW-NJbxio	2026-07-10T16:04:24+03:00
+right calories healthy restaurant	Right calories healthy restaurant	ChIJU4UmmOynST4RlI0ard-W2rw	2026-07-10T16:04:24+03:00
+bushnab grills	Bushnab Grills	ChIJI-NH6XCmST4RTTADkkiJfu4	2026-07-10T16:04:24+03:00
+aish biyoot	Aish Biyoot عيش بيوت	ChIJw8ytmomnST4R9yQVas3jrKo	2026-07-10T16:04:25+03:00
+spicy souce snack bar	Spicy Souce Snack Bar	ChIJBZ6qkQWnST4RE7MypXStAKI	2026-07-10T16:04:25+03:00
+kiwi	Kiwi	ChIJpR5VRG6mST4RBvSqxe_Kg5M	2026-07-10T16:04:25+03:00
+dehan khaldi kitchen	Dehan Khaldi Kitchen	ChIJO9n52nqmST4RV1VQBafAXEo	2026-07-10T16:04:26+03:00
+aaloo shabeer	Aaloo shabeer ألو شبير	ChIJQ6UiQQCnST4RPGmllqsUJEQ	2026-07-10T16:04:26+03:00
+obsidia cafe	Obsidia Cafe	ChIJu40ucACnST4RdP6DBc4TRPY	2026-07-10T16:04:26+03:00
+3 lines restaurant busaiteen	3 Lines Restaurant Busaiteen	ChIJ-V0brXGmST4R7BZ_NdF4VNU	2026-07-10T16:04:26+03:00
+ten star restaurant	Ten Star Restaurant	ChIJJ0biZW2mST4R1XH2k58-MsU	2026-07-10T16:04:27+03:00
+flavor and seasoning restaurant	Flavor and Seasoning Restaurant	ChIJefm7SmymST4RiuLg0Gmlf9s	2026-07-10T16:04:27+03:00
+lablu cafe	Lablu cafe	ChIJe0E603ynST4RBMzSZ9q1qn4	2026-07-10T16:04:28+03:00
+mudstone cafe	Mudstone Cafe	ChIJCXirKjSnST4RZccSEcITHR4	2026-07-10T16:04:28+03:00
+caribou coffee king hamad hospital	Caribou Coffee - King Hamad Hospital	ChIJi1sZTAumST4RmIZon_FfqhI	2026-07-10T16:04:29+03:00
+ans artisan patisserie	Ans Artisan Patisserie	ChIJEchxouGnST4RKuqxre9AyEA	2026-07-10T16:04:29+03:00
+saltos cafeteria	Saltos Cafeteria	ChIJ8-Hgz9SnST4R27xl6EWedOs	2026-07-10T16:04:29+03:00
+waad cafeteria	Waad Cafeteria	ChIJ30w86C2nST4RnV9QfgSTpYk	2026-07-10T16:04:30+03:00
+uturn cafeteria	uturn cafeteria - كفتيريا يو تيرن	ChIJoVLGkTanST4RTVuLGywoCcc	2026-07-10T16:04:30+03:00
+abu wafa busaiteen	Abu wafa Busaiteen	ChIJl0yJDJenST4RoqeFmPSjygs	2026-07-10T16:04:30+03:00
+nomad urban eatery riffa	Nomad Urban Eatery Riffa	ChIJ0_Wk0JGvST4R85aioZH3Pw8	2026-07-10T16:04:31+03:00
+agora restaurant	AGORA Restaurant	ChIJIySGUeWtST4R_XSvwujeAnc	2026-07-10T16:04:32+03:00
+food city riffa restaurant	Food City Riffa Restaurant	ChIJVSsxnjKtST4Rii4XsYtvB2I	2026-07-10T16:04:32+03:00
+pastries on the fly	Pastries on the Fly	ChIJrV08HQKtST4RbT_SBk4e6Go	2026-07-10T16:04:32+03:00
+angelina paris bahrain al raya riffa tearoom	Angelina Paris Bahrain - Al-Raya Riffa, Tearoom	ChIJz3mcpPWtST4RHWPONo7zrEI	2026-07-10T16:04:32+03:00
+black stripe the courtyard riffa	Black Stripe, The Courtyard, Riffa	ChIJf7fhbJavST4RfOhi4ama4w4	2026-07-10T16:04:33+03:00
+kojo x riffa	Kojo X - Riffa	ChIJu3Y9fJ2vST4RTRpUN0x_ZxE	2026-07-10T16:04:33+03:00
+desi swag restaurant	Desi Swag Restaurant	ChIJxWIq5satST4RDzXV-PGt9g4	2026-07-10T16:04:33+03:00
+sash cafe	Sash Cafe	ChIJ91X2uc-tST4Rye7RlAVse1s	2026-07-10T16:04:33+03:00
+naughty by raaw	Naughty by Raaw	ChIJWSHPTACvST4Rm5RzkE-VT-Y	2026-07-10T16:04:34+03:00
+doctor food	Doctor Food	ChIJhXtqKDCvST4RGaVJemkfBsc	2026-07-10T16:04:34+03:00
+kappaalam live riffa	Kappaalam Live (Riffa)	ChIJbb3LJNetST4RYxJCCuCXKJc	2026-07-10T16:04:34+03:00
+quetta kandahar restaurant	Quetta Kandahar Restaurant	ChIJaTcvG0atST4RoDPTOPm0iNQ	2026-07-10T16:04:34+03:00
+riffa burger	Riffa Burger	ChIJh1kFDqatST4RSSjnPtF5Yrw	2026-07-10T16:04:35+03:00
+qaswa restaurant	Qaswa Restaurant	ChIJixJY9AWtST4RQzNjw4ykUMo	2026-07-10T16:04:35+03:00
+pickl riffa	Pickl Riffa	ChIJxz6-MgCtST4RUvNN2BrRPI4	2026-07-10T16:04:35+03:00
+food world restaurant	Food World Restaurant	ChIJiwR855qtST4Ruk4LCDDoYaY	2026-07-10T16:04:35+03:00
+kahramanat baghdad restaurant	Kahramanat Baghdad Restaurant	ChIJW5WOMOKtST4RyeikBLP3Vd8	2026-07-10T16:04:36+03:00
+abul qasmi restaurant and kitchen	Abul Qasmi Restaurant and Kitchen	ChIJuzNdQ0qtST4RYLBDc2VMeYI	2026-07-10T16:04:37+03:00
+3 lines restaurant riffa	3 Lines Restaurant Riffa	ChIJTXwe-kqsST4RKBhvTKELvnA	2026-07-10T16:04:37+03:00
+dar al zafran restaurant	Dar Al Zafran Restaurant	ChIJidM5KYusST4R7LX4QNEkFjU	2026-07-10T16:04:37+03:00
+meydan taksim restaurant	Meydan Taksim Restaurant	ChIJK7ZN20SsST4RgG_rwLd7xIw	2026-07-10T16:04:37+03:00
+chaba thai bubble riffa	Chaba Thai Bubble - Riffa	ChIJJZvi8uutST4R_Tcnh0fzb38	2026-07-10T16:04:37+03:00
+navaratna restaurant	Navaratna Restaurant	ChIJJVy72ICtST4RPcencP3en-0	2026-07-10T16:04:38+03:00
+hunger dose restaurant and cafe near new indian school al buhair west riffa	Hunger Dose Restaurant and Cafe (Near New Indian School, AL Buhair, West Riffa)	ChIJeXuwJB-rST4RpYW9_TJGWaM	2026-07-10T16:04:38+03:00
+new abul grill	New Abul Grill	ChIJC8iBSfWsST4RKw1icEBSk8w	2026-07-10T16:04:38+03:00
+udupi restaurant east riffa	Udupi Restaurant East Riffa	ChIJiWpqrFqsST4ROR6IANmC1z0	2026-07-10T16:04:39+03:00
+bannu beef pulao restaurant	Bannu Beef Pulao Restaurant	ChIJMceKaDytST4RuHUmOC0QyM8	2026-07-10T16:04:39+03:00
+tren tren riffa restaurant and grills	Tren Tren Riffa Restaurant & Grills	ChIJI-pARfWsST4RjNfsFIRzQIU	2026-07-10T16:04:39+03:00
+razji restaurant	Razji Restaurant	ChIJhzkxDmmtST4R_mMBGzGKpYM	2026-07-10T16:04:39+03:00
+bo johar restaurant	Bo Johar Restaurant	ChIJ08cuW2asST4RL94XzqqeU4U	2026-07-10T16:04:39+03:00
+al kwar riffa	Al Kwar Riffa	ChIJ77kXs2utST4RH6hJkbRhA1Q	2026-07-10T16:04:40+03:00
+wahat hadhramoot restaurant	Wahat Hadhramoot Restaurant	ChIJU5ycuk6sST4RebCCEfW4Qr8	2026-07-10T16:04:40+03:00
+punjabi dera restaurant	Punjabi Dera Restaurant	ChIJSdOQuUatST4R25p3zGAAuxs	2026-07-10T16:04:40+03:00
+d9 restaurant	D9 Restaurant	ChIJQ27EJousST4RGOqZZq5bn2k	2026-07-10T16:04:41+03:00
+mohammed noor bukhari restaurant riffa	Mohammed Noor Bukhari Restaurant - Riffa	ChIJ01NFQjWsST4R5INd5zR8JzY	2026-07-10T16:04:41+03:00
+bacha 100 restaurant	Bacha 100% Restaurant	ChIJfQVXQTmtST4RVK2obUxst7Y	2026-07-10T16:04:42+03:00
+amow orhan	Amow Orhan	ChIJU7t-pz-sST4R2L-_DrKLve8	2026-07-10T16:04:42+03:00
+selfeatery	Selfeatery	ChIJVSOaWQCtST4RK4N8uBSfqzQ	2026-07-10T16:04:42+03:00
+kung fu restaurant	Kung Fu Restaurant	ChIJWdCNTlysST4R5PV5hzTkgX4	2026-07-10T16:04:43+03:00
+chicking international restaurant	ChicKing International Restaurant	ChIJI-Lq5l-sST4RcpJ75EzCxws	2026-07-10T16:04:43+03:00
+new sahara restaurant	New Sahara Restaurant	ChIJs-ZqzYqsST4RQwynvf4MnA8	2026-07-10T16:04:43+03:00
+hong kong gateway restaurant riffa	Hong Kong Gateway Restaurant, Riffa	ChIJn9vxUuWsST4RrY7FRPxJzvY	2026-07-10T16:04:43+03:00
+la vita restaurant	La Vita Restaurant	ChIJRzPkY-itST4RiIt9xUAzCpw	2026-07-10T16:04:43+03:00
+hashem restaurant	Hashem Restaurant	ChIJC3XOBdetST4RohyfarEky78	2026-07-10T16:04:44+03:00
+malabar junction restaurant for indian cuisine	Malabar Junction Restaurant for Indian Cuisine	ChIJCexqU46tST4ReFosGMxKzxE	2026-07-10T16:04:44+03:00
+riffa relax restaurant w l l	Riffa Relax Restaurant W.L.L	ChIJqxA6X1qsST4RlHz1ry_db9g	2026-07-10T16:04:44+03:00
+al hadramout paradise restaurant	Al Hadramout Paradise Restaurant	ChIJ_3ltJEasST4R3yIaG8TYBpE	2026-07-10T16:04:44+03:00
+injee restaurant	Injee Restaurant	ChIJC6rNXBWsST4RHmBhfpmAGtg	2026-07-10T16:04:45+03:00
+abaq almadhi al iraqi restaurant and grills	Abaq Almadhi Al Iraqi Restaurant & Grills	ChIJFc8_ZlysST4RRQlnr-75drY	2026-07-10T16:04:45+03:00
+lazazia exotic fusion	Lazazia - Exotic Fusion	ChIJRU36YNGtST4Rz9oNp9_6AXw	2026-07-10T16:04:45+03:00
+najmat al hind restaurant	Najmat Al Hind Restaurant	ChIJB32h0SatST4RsMnPpVJAx5A	2026-07-10T16:04:45+03:00
+wadi al taybeen restaurant and grills	Wadi Al Taybeen Restaurant & Grills	ChIJL-ZuonitST4R3HrnTNI69GI	2026-07-10T16:04:46+03:00
+mai restaurant	Mai Restaurant	ChIJiZ6qQUOsST4RLxmMrtKr5WQ	2026-07-10T16:04:46+03:00
+dar alshaikh	Dar alshaikh	ChIJPc1obwmtST4RA1fsiB8qS4o	2026-07-10T16:04:46+03:00
+dome cafe riffa views	Dome Cafe, Riffa Views	ChIJF5noTeWsST4Rr_xk44aUryk	2026-07-10T16:04:47+03:00
+the coffee garden	The coffee garden	ChIJRVQK8j2tST4RKiqf_QopN5Q	2026-07-10T16:04:47+03:00
+oak	Oak	ChIJs7GIppatST4RGo72ICXKBcg	2026-07-10T16:04:47+03:00
+caribou coffee reem centre	Caribou Coffee Reem Centre	ChIJc_vn9DmsST4RzrPeKLHa4RY	2026-07-10T16:04:48+03:00
+eathai isa town	Eathai - Isa Town	ChIJr6Ux31-uST4RVLRqWDHZXss	2026-07-10T16:04:49+03:00
+villa rosa pizzeria and restaurant	Villa Rosa Pizzeria & Restaurant	ChIJBz_Sk1uuST4RI0ihE_RazBU	2026-07-10T16:04:49+03:00
+kitchen stories	Kitchen Stories	ChIJtdezvTOvST4RjFKk9_ejg0w	2026-07-10T16:04:49+03:00
+taza borek	Taza Borek	ChIJkZotd1-vST4RKQxx3scNdrY	2026-07-10T16:04:49+03:00
+aljabriya restaurant	Aljabriya Restaurant	ChIJEc8FpLyvST4R_-g7YFRTLV0	2026-07-10T16:04:50+03:00
+al shami al aseel restaurant	Al Shami Al Aseel Restaurant	ChIJzQ1ldm2vST4RbfltWRAWeDU	2026-07-10T16:04:50+03:00
+nu asia zayed town	Nu Asia - Zayed Town	ChIJ1Ra3dd-vST4RtBHQ4WbzxEI	2026-07-10T16:04:50+03:00
+bait alsultan restaurant	Bait AlSultan Restaurant	ChIJOVsRz--vST4RO6B6QdWiXQU	2026-07-10T16:04:50+03:00
+pattiez burger	Pattiez Burger	ChIJg8nRP72vST4RpExBSHa4uyg	2026-07-10T16:04:50+03:00
+mohammed noor bukhari restaurant isa town	Mohammed Noor Bukhari Restaurant - Isa Town	ChIJVyuQ0IquST4RnC5_dURMCOk	2026-07-10T16:04:51+03:00
+al mearaj restaurant isa town	Al Mearaj Restaurant Isa Town	ChIJzQTJ__CvST4RV63cDICw8nU	2026-07-10T16:04:51+03:00
+narjis grill restaurant	Narjis Grill Restaurant	ChIJ1-rv8PSuST4RWXMBvyfNeGk	2026-07-10T16:04:51+03:00
+picniq gourmet	Picniq gourmet	ChIJG-CKYwCvST4RAFTvso_19Dk	2026-07-10T16:04:51+03:00
+hashtag burger	Hashtag Burger	ChIJQW_6HlyuST4Re07Rb6H16FU	2026-07-10T16:04:52+03:00
+doner club	Doner club	ChIJw6WwffKvST4RS2RnoEOUEiI	2026-07-10T16:04:52+03:00
+bayt alrumman	Bayt alrumman	ChIJ17z0eACvST4RMBYuCQugd8Q	2026-07-10T16:04:52+03:00
+fabios bahrain	Fabio's Bahrain	ChIJA0434GmvST4RBzNcD0fF-wg	2026-07-10T16:04:52+03:00
+five spoons restaurant	Five Spoons Restaurant	ChIJ78VAf_GuST4R8wVLfUslpdE	2026-07-10T16:04:53+03:00
+alnairooz restaurant and grill	Alnairooz Restaurant & Grill	ChIJY5OGeI2uST4R4IEVxDWFYGo	2026-07-10T16:04:53+03:00
+kabab mandali restaurant	Kabab Mandali Restaurant	ChIJE9l5eLCvST4RDI0GnhbJ00Q	2026-07-10T16:04:54+03:00
+chikex isa town bahrain	Chikex - Isa Town - Bahrain	ChIJd88wrdmvST4RSE_t3B42VEY	2026-07-10T16:04:54+03:00
+punjabi tadka restaurant	Punjabi tadka restaurant مطعم البنجابي تڑکا	ChIJJ19RWQCvST4ROo5bkf8A2G0	2026-07-10T16:04:54+03:00
+alshoala restaurant	AlShoala Restaurant	ChIJrc8v1feuST4RM4SaXNLZMEk	2026-07-10T16:04:55+03:00
+karami restaurant w l l jidd ali	Karami Restaurant W.L.L –Jidd Ali	ChIJc-vDL_auST4RzE0gp08wTaE	2026-07-10T16:04:55+03:00
+emoji time cafe	Emoji Time Cafe	ChIJF1IiKY2uST4R5IH02YpJMAU	2026-07-10T16:04:55+03:00
+777 burger	777 Burger - ٧٧٧ برجر	ChIJpw6ayiutST4ResDpAPYUCmw	2026-07-10T16:04:55+03:00
+wald al deera restaurant	Wald Al Deera Restaurant	ChIJl2Sn_ZmuST4RUm6vaZFkROU	2026-07-10T16:04:56+03:00
+my corner	My corner	ChIJKQPdIwqvST4RyUO6XUp6UpY	2026-07-10T16:04:56+03:00
+tren tren restaurant jidali	Tren Tren Restaurant (Jidali) _ مطعم ترن ترن جد علي	ChIJZZ1WxUCvST4RrcEkfq8i5VE	2026-07-10T16:04:56+03:00
+3lines restaurant isa town	3Lines Restaurant Isa Town	ChIJHXSagI2uST4RBKlE6iksIsY	2026-07-10T16:04:56+03:00
+pasta express jid ali	Pasta Express - Jid Ali	ChIJr_q8nY2uST4RjHQQDbjB6e0	2026-07-10T16:04:57+03:00
+the sweetened sugar	THE SWEETENED SUGAR	ChIJ0wSBlDavST4RHU9pI_o-mT0	2026-07-10T16:04:57+03:00
+abo nawas restaurant	Abo Nawas Restaurant	ChIJw6EYPFiuST4RqoPp6wUio5Q	2026-07-10T16:04:57+03:00
+babusail foul	Babusail Foul	ChIJBTQXhfSvST4Rlia9eKka-Uw	2026-07-10T16:04:57+03:00
+pinasarap filipino restaurant	Pinasarap Filipino Restaurant	ChIJy3611T2vST4RKoWRzmPbmRs	2026-07-10T16:04:58+03:00
+alkaleej alasmak restaurant	Alkaleej Alasmak restaurant نبيل	ChIJxUMc9vSuST4Riv9v5GF3g7I	2026-07-10T16:04:58+03:00
+lebanese restaurant	Lebanese Restaurant	ChIJww-2bFiuST4RlizinDr5RAg	2026-07-10T16:04:58+03:00
+nahr al iraq restaurant	Nahr Al Iraq Restaurant مطعم نهر العراق	ChIJKxVHDU2vST4RfyBJHYiiFdQ	2026-07-10T16:04:59+03:00
+so good restaurant	So Good Restaurant	ChIJ5U499V6uST4RYFt1nZXdu3Q	2026-07-10T16:04:59+03:00
+seekh burger seekh tikka isa town	Seekh Burger Seekh Tikka (Isa town)	ChIJ47YTHgCvST4RsMG8WtOJQ8Q	2026-07-10T16:04:59+03:00
+pkicebar	Pkicebar	ChIJIzvTDNevST4RMM88UGto3Fc	2026-07-10T16:05:00+03:00
+little italy	Little Italy	ChIJpeE1QbStST4RIWTL4GzpP3A	2026-07-10T16:05:00+03:00
+manal gate cafeteria	Manal Gate Cafeteria	ChIJrWRKRl6uST4RMGF-t8zozp8	2026-07-10T16:05:00+03:00
+sahsah cafe isa town	SAHSAH CAFE ISA TOWN	ChIJD62a9CGvST4RE2QkMPiFf4k	2026-07-10T16:05:01+03:00
+isa town	Isa town	ChIJxabQQQCvST4RVFFiJMXAaZg	2026-07-10T16:05:01+03:00
+subway zayed town	Subway Zayed Town	ChIJo1TH9uavST4RC-8k7LnLH4o	2026-07-10T16:05:01+03:00
+al marsa seafood restaurant	Al Marsa Seafood Restaurant	ChIJCd4vNfGvST4R4XDjh22A5Xc	2026-07-10T16:05:01+03:00
+adani spicy restaurant	Adani Spicy Restaurant	ChIJQXNlXQCvST4Ruwek898G890	2026-07-10T16:05:01+03:00
+al uns restaurant	Al Uns Restaurant	ChIJc0ZsOo2uST4RHdsrlinvEcE	2026-07-10T16:05:02+03:00
+tehran grills jid ali	Tehran Grills - Jid Ali	ChIJfZnc9fSuST4RFOKIjbWCmPA	2026-07-10T16:05:02+03:00
+al tasamuh cafeteria food garage	AL TASAMUH CAFETERIA (FOOD GARAGE)	ChIJ890xIOyvST4RakDXJ-2lYDs	2026-07-10T16:05:02+03:00
+zarin restaurant	Zarin Restaurant	ChIJ-xh7EVGuST4RwKn7Lb8BggE	2026-07-10T16:05:02+03:00
+desi house restaurant	Desi House Restaurant	ChIJabGxE1mvST4RoQn__Lv4C1A	2026-07-10T16:05:03+03:00
+flora restaurant	Flora Restaurant	ChIJubNtR6SvST4RM0OLJ-YlWdA	2026-07-10T16:05:03+03:00
+al hawraa restaurant	مطعم الحوراء Al Hawraa Restaurant	ChIJE-SsQQCvST4Rt-5LmNLeJms	2026-07-10T16:05:03+03:00
+bait al sandwich cafeteria	bait al sandwich Cafeteria	ChIJF3TJpV6uST4R3vvjTAE52d4	2026-07-10T16:05:05+03:00
+golden shadow cafteria	Golden Shadow Cafteria	ChIJEQEP8DivST4RDgag6YPJTRw	2026-07-10T16:05:05+03:00
+karak express	Karak Express	ChIJ00PlrXOvST4Rk_UtbgPc7P8	2026-07-10T16:05:05+03:00
+santa monica cafe	Santa Monica cafe	ChIJ294WdxytST4RyjiyH0s-KhU	2026-07-10T16:05:05+03:00
+ranoosh	Ranoosh فوال رنوش	ChIJ18jYxo2uST4RWehZH9pV-J4	2026-07-10T16:05:06+03:00
+dar bo hessa grills and pastries	Dar Bo Hessa Grills & Pastries	ChIJMyymkkmvST4R0vKEwhj8G5I	2026-07-10T16:05:06+03:00
+fresh feels	fresh feels	ChIJU6o4o4yvST4RycbCn3sc4F0	2026-07-10T16:05:07+03:00
+al ghuraby restaurant and cafeteria	Al Ghuraby Restaurant & Cafeteria	ChIJ43qjDluuST4R4eBF0l8BInc	2026-07-10T16:05:07+03:00
+wahat al bashaer cafeteria b 26a	Wahat Al-Bashaer Cafeteria - B.26A	ChIJNTSckmeuST4RrrI8AaRonWs	2026-07-10T16:05:07+03:00
+num num tree	Num Num tree	ChIJy5g6U0KvST4REX9Sa0x1FtI	2026-07-10T16:05:07+03:00
+al ahali sandwiches	Al Ahali Sandwiches	ChIJd8W5e1iuST4RwfOU2srDwuc	2026-07-10T16:05:08+03:00
+al neam cafeteria	AL NEA'M Cafeteria	ChIJKxO3OSGvST4Rt0PTmgIr8vc	2026-07-10T16:05:08+03:00
+airport corner sandwiches	Airport Corner Sandwiches	ChIJP3PgHZSvST4RO3yE_c8yBAU	2026-07-10T16:05:08+03:00
+popeye pastry	Popeye Pastry	ChIJkZZYPliuST4RxxttE5OnmmA	2026-07-10T16:05:08+03:00
+shala cafeteria	Shala Cafeteria	ChIJARuiCZ6vST4RTEsHdW8AlHY	2026-07-10T16:05:08+03:00
+great foods	Great foods	ChIJgVaqthuvST4Ru88490a5vUY	2026-07-10T16:05:09+03:00
+snack attack	Snack Attack	ChIJgbpeFlyuST4R7tag7Q-FWCQ	2026-07-10T16:05:09+03:00
+fishline seafood restaurant hamad town	Fishline Seafood Restaurant Hamad Town	ChIJ89RGTO2xST4RM0oljWOJAro	2026-07-10T16:05:10+03:00
+al rifaain	Al Rifaain	ChIJpa95_PGxST4RbcSyQWwM364	2026-07-10T16:05:10+03:00
+miral restaurant	MIRAL RESTAURANT	ChIJh3AMeQCxST4RBky5_jHJySI	2026-07-10T16:05:10+03:00
+karami restaurant hamadtown	Karami Restaurant - Hamadtown	ChIJYxEtMaaxST4RNyJtO6XrLk0	2026-07-10T16:05:11+03:00
+al mudeef restaurant	Al Mudeef Restaurant	ChIJXV2-EWixST4RSwn5MuJTle4	2026-07-10T16:05:11+03:00
+khair zaman restaurant	Khair Zaman Restaurant	ChIJ79-RzomzST4RrLPSPrsqxrg	2026-07-10T16:05:11+03:00
+the scale	The Scale	ChIJAelP2eaxST4RIIuSSmikVEA	2026-07-10T16:05:11+03:00
+wasfa restaurant souq waqif	مطعم الوصفة Wasfa Restaurant Souq waqif	ChIJk-jcTu2xST4REA6nK7MjPSY	2026-07-10T16:05:12+03:00
+white house restaurant	White House Restaurant	ChIJ3RDK76ixST4RFA6AMZcQkHE	2026-07-10T16:05:12+03:00
+al zaeem al iraqi restaurant	AL-ZAEEM AL-IRAQI RESTAURANT	ChIJV1AnF1yxST4Rszpu2h9dtEs	2026-07-10T16:05:12+03:00
+helaya romana restaurant	Helaya Romana Restaurant	ChIJpwsMvBOxST4Rhm_aq8ybI3Y	2026-07-10T16:05:12+03:00
+biriyani land restaurant	Biriyani land restaurant	ChIJH6yfDYmxST4RlyI_Le8y6aA	2026-07-10T16:05:12+03:00
+al shamaadan restaurant	Al-Shamaadan Restaurant	ChIJI93XCXGyST4RIqgsrw-fFQk	2026-07-10T16:05:13+03:00
+mumbai chilli	MUMBAI CHILLI	ChIJN__CVgCxST4RcNFJ12_wWak	2026-07-10T16:05:13+03:00
+sarara restaurant	Sarara restaurant	ChIJ03RAQeOzST4RJpA_3NZVTwA	2026-07-10T16:05:13+03:00
+aseer star restaurant and grill	Aseer Star Restaurant And Grill	ChIJ8xNaoeyxST4REBnHrzcNxHI	2026-07-10T16:05:13+03:00
+yasmin al sham restaurant	Yasmin Al Sham Restaurant	ChIJ__Q1z1exST4RvP8wi0JxDp8	2026-07-10T16:05:14+03:00
+fareej bin aqool restaurant hamad town	Fareej Bin Aqool Restaurant, Hamad Town	ChIJbY22tpKxST4RbBrGKKIFfRA	2026-07-10T16:05:14+03:00
+blue beach restaurant and grills	Blue Beach Restaurant & Grills	ChIJDSFFjeyxST4RH-tA_HRv97A	2026-07-10T16:05:14+03:00
+roundabout 5 restaurant	Roundabout 5 Restaurant	ChIJo3tZzBqyST4RObVp6_K3h1s	2026-07-10T16:05:14+03:00
+subway hamad town	Subway Hamad Town	ChIJhUM0kMSxST4R7MrnTXCu3-I	2026-07-10T16:05:15+03:00
+rumaihi restaurant	Rumaihi Restaurant	ChIJLxQLq-yxST4RTG0lnGk7mZw	2026-07-10T16:05:15+03:00
+bacha al taybeen restaurant	Bacha Al Taybeen Restaurant	ChIJXzM-NfWxST4RZKyoNWpf_Z8	2026-07-10T16:05:16+03:00
+papa qudrat grills and restaurant	Papa Qudrat Grills And Restaurant	ChIJ9yW_TO2xST4R7ACBMpqrKgw	2026-07-10T16:05:16+03:00
+karami buffet	Karami Buffet	ChIJXZ2wJd2zST4R7gdUyZryZdI	2026-07-10T16:05:16+03:00
+almaifarah restaurant	Almaifarah restaurant	ChIJj7_NQdexST4RRj3S6-eWt3c	2026-07-10T16:05:16+03:00
+al fajer restaurant	Al Fajer Restaurant مطعم الفجر	ChIJr04TaQ-xST4RTHTsI9YpR5U	2026-07-10T16:05:17+03:00
+kuwaitan bacha restaurant	Kuwaitan Bacha Restaurant	ChIJt6xr0s6xST4RMjFgjHvjXeM	2026-07-10T16:05:17+03:00
+grill house	Grill House	ChIJDYNiSeyxST4Rsqb8H-crr6U	2026-07-10T16:05:17+03:00
+baba sanfoor pastries and broasted	Baba Sanfoor Pastries & Broasted	ChIJPSFLROyxST4RteDZ9NB52PU	2026-07-10T16:05:17+03:00
+shatota restaurant	Shatota Restaurant	ChIJsyvR2eyxST4RJREr0_uOviw	2026-07-10T16:05:18+03:00
+tren tren restaurant	Tren Tren Restaurant	ChIJq1jRexGxST4RGa_B4pVV02s	2026-07-10T16:05:18+03:00
+chicken land cafeteria and grills w l l 17412353	أرض الدجاج - Chicken Land Cafeteria & Grills.w.l.l 17412353/	ChIJY81pjuyxST4R5_vbuKYtLuc	2026-07-10T16:05:18+03:00
+hassan abul grills	Hassan Abul Grills مشويات حسن ابل	ChIJS3GKReyxST4R8cBNn_aEr24	2026-07-10T16:05:18+03:00
+viola burger	فيولا برقر | viola burger | فيولا برجر داركليب دار كليب	ChIJgavpJmazST4Rpzfdl_MDPd8	2026-07-10T16:05:18+03:00
+alhateem restaurant	Alhateem restaurant	ChIJS9TwD6WyST4Rs29vrOg9UQ0	2026-07-10T16:05:19+03:00
+smakmak restaurant cafe	SMAKMAK restaurant cafe	ChIJg3n7IySxST4RSTFpuiIMxTo	2026-07-10T16:05:19+03:00
+farouj abo al abd hamad town	Farouj Abo Al Abd Hamad Town	ChIJ16w9NuOxST4RanS7ES3FQO4	2026-07-10T16:05:19+03:00
+alraihan albukhari restaurant	Alraihan albukhari restaurant	ChIJVVh6lsyxST4R0j31bGdMEl0	2026-07-10T16:05:20+03:00
+derat albukhari restaurant round1	Derat Albukhari Restaurant Round1	ChIJy1-kc9axST4RhftJ3Tu_2tI	2026-07-10T16:05:20+03:00
+adam oven and broasted	Adam Oven And Broasted	ChIJA0WZzBqyST4RE5USDWLTgMI	2026-07-10T16:05:21+03:00
+mezbaan pakistani restaurant	MEZBAAN PAKISTANI RESTAURANT	ChIJP6QT1_-xST4R_1HwdQPqtak	2026-07-10T16:05:21+03:00
+ghareeb express 18	Ghareeb Express 18 غريب اكسبرس	ChIJ0wdNI22zST4RE02VaCD0xaU	2026-07-10T16:05:21+03:00
+lamazani	Lamazani	ChIJLSUNmu2xST4RVyayGDlsPM0	2026-07-10T16:05:22+03:00
+spongebob restaurant	Spongebob Restaurant	ChIJwaSGQ_axST4R9TU4pDeErG4	2026-07-10T16:05:22+03:00
+donya alsham restaurant	Donya Alsham Restaurant	ChIJ0WzN5L6zST4Rsxu4DwgwCDk	2026-07-10T16:05:22+03:00
+al kwar hamad town	Al Kwar Hamad Town	ChIJf3OcHXCzST4Rz5lMBTHUk2Y	2026-07-10T16:05:22+03:00
+halab grills	Halab Grills	ChIJASWtCXGyST4R758r6iD7HJM	2026-07-10T16:05:23+03:00
+souq waqif mashawi restaurant	Souq Waqif Mashawi Restaurant	ChIJO6wtme2xST4RM2UD1f2rHoY	2026-07-10T16:05:23+03:00
+saudi broasted	Saudi Broasted	ChIJQa81GEWxST4RmcqkgZyAZYQ	2026-07-10T16:05:23+03:00
+salanfa coffeeshop and grills	Salanfa Coffeeshop & Grills	ChIJ52DQau2xST4RoOGoGvAni1s	2026-07-10T16:05:23+03:00
+alasali restaurant	Alasali restaurant	ChIJASTsL9GzST4RA_WyS1E97Ak	2026-07-10T16:05:24+03:00
+tariq pastries w l l hamad town madinat hamad	Tariq Pastries W.L.L , Hamad Town, Madinat Hamad	ChIJS9BNID2xST4RoFpKr48bB70	2026-07-10T16:05:24+03:00
+uplift	Uplift	ChIJ5SklVhSxST4RjtqEHn3jBLo	2026-07-10T16:05:24+03:00
+aloo bashir	Aloo Bashir	ChIJ2egESOyxST4RPOG9fipTXjE	2026-07-10T16:05:24+03:00
+al karam al iraqi restaurant	Al Karam Al Iraqi Restaurant مطعم الكرم العراقي	ChIJAz_3DO6xST4RRYb-Hq4Xlcc	2026-07-10T16:05:25+03:00
+alrannah cafeteria	Alrannah Cafeteria كفتيريا الرنه	ChIJJfXo_3CyST4R0ATRktHGJpU	2026-07-10T16:05:25+03:00
+mr doomy hamad town	Mr Doomy Hamad Town	ChIJg3UbVISzST4RmTEGnSisziM	2026-07-10T16:05:26+03:00
+hala pastries	HALA PASTRIES	ChIJe02DDMmxST4R40I4q9LTvNg	2026-07-10T16:05:27+03:00
+matar style restaurant	Matar Style Restaurant	ChIJgxYlmzKxST4RE9NhPzbyo2o	2026-07-10T16:05:27+03:00
+papa kanafa hamad town	Papa Kanafa Hamad Town - بابا كنافة مدينة حمد	ChIJaXUWstixST4RSyigSnEuE98	2026-07-10T16:05:27+03:00
+get fit	Get Fit	ChIJc_iYwqKxST4RIK2vNokLgZQ	2026-07-10T16:05:27+03:00
+saga burger	Saga Burger	ChIJg9OpYACxST4RnTaDRPMgJg8	2026-07-10T16:05:28+03:00
+la pasta	La Pasta	ChIJi6IVx2WxST4R8TLdp2jR-DU	2026-07-10T16:05:28+03:00
+tilal al sharq cafe and bakery	Tilal al sharq cafe & bakery مخبز ومقهى تلال الشرق	ChIJjeVEkMexST4R_Wtv7yHhosA	2026-07-10T16:05:29+03:00
+hardees hammad	Hardee's | Hammad	ChIJP-BJi5WxST4RZGxTH4TYURE	2026-07-10T16:05:29+03:00
+alraha cafateria	Alraha cafateria	ChIJaVvK5sizST4RH95s9LO1iao	2026-07-10T16:05:29+03:00
+ranoosh foul and falafel	Ranoosh Foul & Falafel - فوال رنوش	ChIJIUg1HLOxST4RRrGF5agIRLQ	2026-07-10T16:05:29+03:00
+pizza hut hammad	Pizza Hut | Hammad	ChIJQdMEN-yxST4RZssf17zmWgU	2026-07-10T16:05:30+03:00
+brothers restaurant	Brothers Restaurant	ChIJW0MTLh-zST4RwjEpdLQNf7k	2026-07-10T16:05:30+03:00
+voco cafeteria	VOCO CAFETERIA	ChIJH8TANQCzST4RTvOqUlvLUJY	2026-07-10T16:05:30+03:00
+dawar 5 restaurant	Dawar 5 Restaurant	ChIJC_HizBqyST4RE4TIo-GBQws	2026-07-10T16:05:30+03:00
+jenaan juice and sandwiches	Jenaan Juice & Sandwiches	ChIJmfM_KBayST4RDeSy1pyu_ZY	2026-07-10T16:05:31+03:00
+al jalboot restaurant	AL Jalboot Restaurant	ChIJ3yQyMCKuST4RCjY-iA_dDlg	2026-07-10T16:05:32+03:00
+house of balaleet	House of Balaleet	ChIJ-3gw4rWxST4RspOecfyQtIs	2026-07-10T16:05:32+03:00
+zonful restaurant	Zonful Restaurant	ChIJyeeB8guvST4RBJI_Vf47ikg	2026-07-10T16:05:32+03:00
+al naeem al aali restaurant	Al Naeem Al Aali Restaurant مطعم النعيم العالي	ChIJq6whVGmvST4RRvzwm_4DP48	2026-07-10T16:05:32+03:00
+mleeta restaurant farmars market	Mleeta Restaurant (farmars market) مطعم مليتا سوق المزارعين	ChIJ_UPM8cyvST4RtyL62JO3PvY	2026-07-10T16:05:32+03:00
+danial restaurant	Danial Restaurant	ChIJ-xzMWiKuST4RAfzjwBVKWvY	2026-07-10T16:05:33+03:00
+mazo restaurant	MAZO RESTAURANT	ChIJk6etDfCxST4RGlrdPRd85eI	2026-07-10T16:05:33+03:00
+yabeelna pasta	Yabeelna Pasta	ChIJAwGz7javST4R0diuNHuWrFA	2026-07-10T16:05:33+03:00
+mama joz pizza aali bahrain	Mama Joz Pizza || Aali - Bahrain	ChIJN_1XQPCvST4RRDG5CmamFB0	2026-07-10T16:05:33+03:00
+bunzo burger	Bunzo Burger	ChIJC11WQSOvST4RrRaXv49u6Sc	2026-07-10T16:05:34+03:00
+sharbet saffron bahraini rice and arabic restaurant	Sharbet Saffron – Bahraini Rice & Arabic Restaurant | مطعم شربت زعفران	ChIJ22e4ZNKvST4RVuWunMDDO5A	2026-07-10T16:05:34+03:00
+basta 23	Basta 23	ChIJke1C7SuvST4Rntv3rQmQgj0	2026-07-10T16:05:34+03:00
+nelly pastries and broasted	Nelly Pastries And Broasted	ChIJZW0sJBmuST4RUFZQikIPxZ4	2026-07-10T16:05:34+03:00
+burj al noor restaurant	BURJ AL NOOR RESTAURANT	ChIJWYAVszOuST4RbxRq8FnmPhA	2026-07-10T16:05:35+03:00
+noosh jann	Noosh jann	ChIJGY4s_muvST4RkADlEcEzmOk	2026-07-10T16:05:36+03:00
+behesht restaurant	Behesht Restaurant	ChIJK-KdZgCvST4RRCKreHikEO0	2026-07-10T16:05:36+03:00
+3by9	3by9	ChIJRafAD_GvST4RCEVqUU8dtWA	2026-07-10T16:05:36+03:00
+funtime bh	Funtime bh	ChIJfwHlfQCvST4R0mKyUW-2cpA	2026-07-10T16:05:36+03:00
+buri tunnel restaurant	Buri Tunnel Restaurant	ChIJsW0NneixST4RxJPRRk1I8TI	2026-07-10T16:05:36+03:00
+empire pizza	Empire Pizza	ChIJW450D4qvST4R8ClBwHCY1Hc	2026-07-10T16:05:37+03:00
+lahab restaurant	Lahab Restaurant	ChIJxznESgCxST4RfffyBsa0vFI	2026-07-10T16:05:37+03:00
+fareej bin aqool restaurant aali	Fareej Bin Aqool Restaurant - A'ali	ChIJzxIuJN6xST4RJkm-pFVk5LQ	2026-07-10T16:05:37+03:00
+karami restaurant ramli mall	Karami Restaurant - Ramli Mall	ChIJg3aVXyOuST4RYcdI_jkOTQo	2026-07-10T16:05:37+03:00
+mayoof restaurant	Mayoof Restaurant	ChIJrZqZpiGuST4Ru-h5NnNYL9k	2026-07-10T16:05:38+03:00
+turkish grills garden	Turkish grills garden	ChIJ4esWkWavST4R7F9Ey5w39p4	2026-07-10T16:05:38+03:00
+almoeen cafeteria aali	Almoeen cafeteria A'ali (كفتيريا المعين)	ChIJ7X3zUR-uST4RaqSGLqo-Mdo	2026-07-10T16:05:38+03:00
+al mohammedia restaurant	Al Mohammedia restaurant	ChIJ23jM8zivST4Rm23m17zGvJM	2026-07-10T16:05:39+03:00
+hay al jamie kerala restaurant	Hay-Al-Jamie Kerala Restaurant	ChIJ3VCPthWvST4Rr4xgbUMm74I	2026-07-10T16:05:39+03:00
+magic city burger cafetaria	magic city burger cafetaria	ChIJQ_Dho1uvST4RKANl9VEfOTQ	2026-07-10T16:05:39+03:00
+ahud cafeteria	Ahud Cafeteria	ChIJ-QGFbyKuST4R_zhL3Qq9aPs	2026-07-10T16:05:40+03:00
+ali traditional food restaurant a ali	Ali Traditional Food Restaurant A,ali	ChIJVc3B2LuvST4R0rq77Fdl14E	2026-07-10T16:05:40+03:00
+mr falafel	Mr falafel	ChIJ-YfCqIKvST4Rh9fyLR0b7f0	2026-07-10T16:05:40+03:00
+emdabs sweets	EMDABS sweets	ChIJx0a1jj6vST4RW8LZc5OkalI	2026-07-10T16:05:40+03:00
+radhwan grill	Radhwan Grill	ChIJSfL3RSKuST4RLGv6_DaAObo	2026-07-10T16:05:41+03:00
+al raqaba restaurant	Al Raqaba Restaurant	ChIJgY1Hv3uxST4R4q5CwQXjY8I	2026-07-10T16:05:41+03:00
+cipriani bahrain	Cipriani Bahrain	ChIJDTBN03anST4RJLIxULOg3Dw	2026-07-10T16:05:41+03:00
+bloudan restaurant	Bloudan restaurant	ChIJqcwO_G-vST4R_udf7wnkqNM	2026-07-10T16:05:41+03:00
+sofrat alya	Sofrat Alya	ChIJP6N7DxytST4RcrlC7IZhP40	2026-07-10T16:05:42+03:00
+abu hamza restaurant	Abu Hamza Restaurant	ChIJT6OhNACvST4R7kd4K2vdkys	2026-07-10T16:05:42+03:00
+hi lite cafe	Hi Lite Cafe	ChIJrXKXNIytST4RoKaGkjd_dmU	2026-07-10T16:05:42+03:00
+brunch and cake al liwan	Brunch & Cake Al Liwan	ChIJ8WSydHixST4Rz0waWjiV0s0	2026-07-10T16:05:43+03:00
+cantine	Cantine	ChIJgToxzcKxST4RWQpy6Lu0ras	2026-07-10T16:05:43+03:00
+raya cafeteria	Raya Cafeteria	ChIJQ_eKcCKuST4RH2Hh-fYYTVo	2026-07-10T16:05:44+03:00
+shamaol caf and restaurant	Shamaol Café & Restaurant	ChIJZSguCCGuST4RI3agN5-nOco	2026-07-10T16:05:44+03:00
+karak alesraa	KARAK ALESRAA	ChIJWfIhJhmuST4Rz9yFDkkj8e8	2026-07-10T16:05:45+03:00
+mado dondurma	Mado Dondurma	ChIJ365lf06vST4R1cOJPahPfb0	2026-07-10T16:05:45+03:00
+bharen	Bharen	ChIJ92tAZQCvST4RTtmWvV8SB0U	2026-07-10T16:05:46+03:00
+buyousif food cart	Buyousif food cart	ChIJSSk1VQCvST4Rq1tiqZmPfEc	2026-07-10T16:05:46+03:00
+lumee street the avenues mall bahrain	Lumee Street - The Avenues Mall Bahrain	ChIJbyMYQmylST4RLltiOII2Jrk	2026-07-10T16:05:46+03:00
+abu alfalafil sandwiches aali	ABU ALFALAFIL SANDWICHES (AALI)	ChIJg64gQcGvST4Rng1zPrHfXiM	2026-07-10T16:05:46+03:00
+la terraza	La Terraza	ChIJacIoDNGxST4RTHd4JBGfXHU	2026-07-10T16:05:47+03:00
+kojo japanese restaurant saar	Kojo Japanese Restaurant كوجو Saar	ChIJXxsEpBWxST4R-ThtVwFguHY	2026-07-10T16:05:47+03:00
+al ameed restaurant limited	Al-Ameed Restaurant LIMITED	ChIJkfOgFW6wST4Ru4dNwkgnZfQ	2026-07-10T16:05:48+03:00
+spartan kitchen	Spartan Kitchen	ChIJN8pPgvuxST4R94IRciUYdzY	2026-07-10T16:05:48+03:00
+sliders	Sliders	ChIJmdz5CQCxST4Ru-vJ5GKFT7A	2026-07-10T16:05:48+03:00
+the great kabab factory	The Great Kabab Factory	ChIJn8niJQCxST4RwLq-6TlX6Dk	2026-07-10T16:05:48+03:00
+3 lines restaurant saar mall	3 Lines Restaurant Saar Mall	ChIJo3lYbmyxST4RVFDTHRGT5h4	2026-07-10T16:05:49+03:00
+burger o burger	Burger 'O' Burger	ChIJ6dyedwCxST4RV0UaKBKNk00	2026-07-10T16:05:49+03:00
+mashawi al abraaj saar mall	Mashawi Al Abraaj SAAR MALL	ChIJ64UKN0OxST4R0yUVWEQLj74	2026-07-10T16:05:49+03:00
+box it	Box It	ChIJj6T8AfaxST4RVxV_28PyfqA	2026-07-10T16:05:49+03:00
+mazmiz saar mall	Mazmiz مزمز - Saar Mall	ChIJ1Y6svUixST4R0F1L5tMJu8I	2026-07-10T16:05:50+03:00
+salma arabian restaurant	Salma arabian restaurant	ChIJrfAWJouxST4RhVCiL0iTXDk	2026-07-10T16:05:50+03:00
+okko restaurant	Okko Restaurant	ChIJTznqromxST4R6eqWrNQuBNg	2026-07-10T16:05:50+03:00
+aurora cafe	Aurora Cafe	ChIJZcNnCBWxST4RGMH7KE50AFY	2026-07-10T16:05:50+03:00
+lumee street saar	Lumee Street - Saar	ChIJc3erCQ6wST4RBGZnesTqBQo	2026-07-10T16:05:50+03:00
+nina the greek	Nina The Greek	ChIJY-01TJCxST4RRhY_Ac6WvnA	2026-07-10T16:05:51+03:00
+larocca ristorante and pizzeria	LaRocca Ristorante & Pizzeria	ChIJe2uajGG7ST4RjoRgDpheAhI	2026-07-10T16:05:52+03:00
+caf by juana	Café by Juana	ChIJDdT2Vz2xST4RUD2U3WZTR4M	2026-07-10T16:05:52+03:00
+mila restaurant	Mila Restaurant	ChIJb3pFoBKxST4RO8el38JNeH4	2026-07-10T16:05:52+03:00
+eltoro smokehouse	ELTORO SMOKEHOUSE	ChIJqZwWA5uxST4RZjoxvno47sw	2026-07-10T16:05:52+03:00
+rustic restaurant and cafe	Rustic Restaurant and Cafe	ChIJIfYZNvWxST4RycHOgqouLP0	2026-07-10T16:05:53+03:00
+raju omlet	Raju Omlet	ChIJtbp_jVexST4R6onlvQMqNfU	2026-07-10T16:05:53+03:00
+homa restaurant	Homa Restaurant	ChIJ33cmMCqxST4RtVny6YncJ60	2026-07-10T16:05:53+03:00
+kabab erbil restaurant bahrain	مطعم كباب اربيل البحرين (Kabab Erbil Restaurant -Bahrain)	ChIJiwTwaNi7ST4R-69S8bU17Os	2026-07-10T16:05:53+03:00
+manos restaurant	Manos Restaurant	ChIJD3EXloewST4RhKT4gpaxnr0	2026-07-10T16:05:54+03:00
+twist the atrium mall	Twist The Atrium Mall	ChIJzyQIqEmxST4RgceAoQc08vQ	2026-07-10T16:05:54+03:00
+manoosha and shawarma cafe	Manoosha & Shawarma Cafe	ChIJCwZ6Tde7ST4Rr1iA-HHDj2Y	2026-07-10T16:05:55+03:00
+zaghloul restaurant	Zaghloul Restaurant مطعم زغلول	ChIJR7AqUACxST4RwNV0ug8pUKQ	2026-07-10T16:05:55+03:00
+lougi house restaurant w l l	Lougi House Restaurant W.L.L	ChIJPZnbgjmxST4REvxX9EgjIqM	2026-07-10T16:05:55+03:00
+area indian fusion restaurant	Area Indian Fusion Restaurant	ChIJjyYoRAa7ST4RuLktEQEg0is	2026-07-10T16:05:55+03:00
+aburi bahrain	Aburi bahrain	ChIJFdBm-p2xST4Rql8SH5GVXL4	2026-07-10T16:05:56+03:00
+istanbul house restaurant	Istanbul House Restaurant	ChIJ5QfP9NyxST4R6BAw-G1B30w	2026-07-10T16:05:56+03:00
+sabar ayoob saar	Sabar Ayoob saar	ChIJ8wb-JwCxST4REzeauQYv0P0	2026-07-10T16:05:56+03:00
+mast mahol restaurant and cafe	Mast Mahol Restaurant and Cafe	ChIJNz8232unST4RGBZLNRMlIf4	2026-07-10T16:05:56+03:00
+desi zaika best indian restaurant in bahrain	Desi Zaika - Best Indian Restaurant in Bahrain	ChIJm5L8QCC7ST4RS1KwwKq8IRo	2026-07-10T16:05:57+03:00
+fareeq bin aqool restaurant limited	Fareeq Bin. Aqool Restaurant LIMITED	ChIJt_8LH26wST4RHtFDWZfk7dI	2026-07-10T16:05:57+03:00
+waltons confectionery	Waltons Confectionery	ChIJA792OGOtST4R2_QAsoeDJSg	2026-07-10T16:05:57+03:00
+macaron cafe and restaurant the atrium mall	Macaron Cafe & Restaurant The Atrium Mall	ChIJ3-q98FCxST4RM1siKtI70X8	2026-07-10T16:05:57+03:00
+venice cafe	Venice Cafe	ChIJHcChn1-xST4REld8XOLX6J8	2026-07-10T16:05:58+03:00
+the coffee bean and tea leaf saar greens saar	The Coffee Bean and Tea Leaf - Saar Greens, Saar	ChIJezH32A2xST4RIszBx_gb2Jw	2026-07-10T16:05:59+03:00
+treslicious desserts cafe	Treslicious desserts cafe	ChIJD5ZEXQqxST4RtLPCrWXotxQ	2026-07-10T16:05:59+03:00
+hookah fruit cafe and restaurant	Hookah Fruit Cafe & Restaurant	ChIJuVHWWj-xST4RCpn4Dilj9QE	2026-07-10T16:06:00+03:00
+seer	Seer	ChIJ2yIpWuqxST4RovzOwlGJ8Ow	2026-07-10T16:06:00+03:00
+dash diner	Dash Diner	ChIJ6STsEACxST4RaBSWsuFIeYo	2026-07-10T16:06:01+03:00
+sushiya	Sushiya	ChIJGVk8KNmxST4RmIs9HKzglvU	2026-07-10T16:06:01+03:00
+llama	Llama	ChIJlW26vUmxST4RuFAyhRe-DhA	2026-07-10T16:06:01+03:00
+chicket	Chicket	ChIJS9UdxXmxST4RkwWcqYj6QUc	2026-07-10T16:06:02+03:00
+the don steakhouse	The Don Steakhouse	ChIJibHQGn6xST4RNHU8zjnj-_8	2026-07-10T16:06:02+03:00
+anarestan iranian restaurant bahrain	Anarestan Iranian Restaurant Bahrain	ChIJX2iHJQCxST4Rf-rr0NbCdy4	2026-07-10T16:06:02+03:00
+umami restaurant	UMAMI RESTAURANT	ChIJAfZ84tixST4ROorfpelK39A	2026-07-10T16:06:02+03:00
+wingstop district 2	Wingstop - District 2	ChIJU9OOagCxST4RkHTRLwesBVY	2026-07-10T16:06:03+03:00
+the red barn	THE RED BARN	ChIJ5_gsC36xST4R9ZGb4jqvVKk	2026-07-10T16:06:03+03:00
+laro bistro	Laro Bistro	ChIJp2drpb2xST4RwfeOY06-QiU	2026-07-10T16:06:03+03:00
+fermento pizzeria e ristorante	Fermento Pizzeria e Ristorante	ChIJU4VDNGCxST4RyQmAXFADETs	2026-07-10T16:06:03+03:00
+lea kitchen	Lea Kitchen	ChIJceEbavCxST4RxJ46JL832UQ	2026-07-10T16:06:04+03:00
+fried	Fried	ChIJozvlp9uxST4RSjpKzh1tMDs	2026-07-10T16:06:04+03:00
+the flaming salmon	The Flaming Salmon	ChIJqYkg6IOlST4RGGOVvtQSBZo	2026-07-10T16:06:05+03:00
+raising canes	Raising Cane's	ChIJu__rLkOxST4RN-bJbaXZ3vQ	2026-07-10T16:06:05+03:00
+kyo restaurant	Kyo Restaurant	ChIJawHEGB2xST4RrxYukTP24J4	2026-07-10T16:06:05+03:00
+calexico janabiyah	Calexico Janabiyah	ChIJ2wRW5j-lST4RpW6tiyz1ZfY	2026-07-10T16:06:05+03:00
+sultan hanli turkish restaurant	Sultan Hanli Turkish Restaurant	ChIJreWSUW-lST4RbugEf5SN5Sg	2026-07-10T16:06:06+03:00
+pho vietnamese gate restaurant jannabiya	PHO - Vietnamese Gate Restaurant - Jannabiya	ChIJgTekIwCxST4Ri52yQKbMr-M	2026-07-10T16:06:06+03:00
+otto italian	OTTO Italian	ChIJPZwSY1WwST4R-r4qOzVxL48	2026-07-10T16:06:06+03:00
+chicky bunch	Chicky Bunch	ChIJ28qKjiOxST4RRVU66Tg8Rls	2026-07-10T16:06:06+03:00
+unicorn noms	Unicorn Noms	ChIJOTa-v_axST4Rmlq_N7xFjJA	2026-07-10T16:06:07+03:00
+night bird	Night Bird	ChIJRRdv292xST4R7c_pXpVSrn4	2026-07-10T16:06:07+03:00
+hong kong gateway restaurant janabiya	Hong Kong Gateway Restaurant, Janabiya	ChIJLwuje6OxST4RH31OhUiwmmM	2026-07-10T16:06:08+03:00
+tikka numee	Tikka Numee	ChIJs4nB9cOxST4R32mlRzKnJao	2026-07-10T16:06:08+03:00
+gusto pizzeria ristorante	Gusto Pizzeria Ristorante	ChIJ517oype6ST4RXKweoKiPSlQ	2026-07-10T16:06:08+03:00
+midyeci ahmet turkish mussels	Midyeci Ahmet Turkish Mussels	ChIJ2UIDu1qpST4RLW2eyC0nRW8	2026-07-10T16:06:09+03:00
+oah yamal	Oah Yamal - أوه يامال	ChIJyUh8uhyxST4RTs9lu1-sMPQ	2026-07-10T16:06:09+03:00
+the royal chippy	The Royal Chippy	ChIJk40_a0OxST4RkfX6XPhvNXI	2026-07-10T16:06:09+03:00
+lemon budaiya	Lemon Budaiya	ChIJP1sl19O7ST4R2thOw7yyeEQ	2026-07-10T16:06:09+03:00
+swaikhat	Swaikhat || صويخات	ChIJ-U3QiW6xST4Ru-Ke9M7B-_A	2026-07-10T16:06:09+03:00
+raju bhai	Raju Bhai	ChIJG-_Uc4OxST4RVTYefDLs2MQ	2026-07-10T16:06:10+03:00
+magma restaurant	MAGMA Restaurant	ChIJGSOtGcixST4RLxSaC6Q-7bo	2026-07-10T16:06:10+03:00
+hong kong garden restaurant	Hong Kong Garden Restaurant	ChIJY43k2faxST4RY1IVpKrIgrs	2026-07-10T16:06:10+03:00
+kitchen lab	Kitchen Lab	ChIJT5tTLIuxST4RdtQ0YXLAd_g	2026-07-10T16:06:10+03:00
+burger zone	Burger Zone	ChIJCz1NVzSsST4RQjLf3s90vJI	2026-07-10T16:06:11+03:00
+barns	Barn's | بارنز	ChIJ49NqA7axST4RC_tLg2xECJs	2026-07-10T16:06:12+03:00
+dianas eatery and cafe	Diana's Eatery & Cafe	ChIJQWhYEcixST4RGS1BnI36MlY	2026-07-10T16:06:12+03:00
+mahashi opal	Mahashi OPAL	ChIJcZ1RTp6xST4RMgGf7rHdKLE	2026-07-10T16:06:12+03:00
+the belgian crunch	The Belgian Crunch	ChIJ83f0cG2xST4RH6HviYmpLIc	2026-07-10T16:06:13+03:00
+potat obona	POTAT OBONA	ChIJj1hjx3SxST4RR1C_iWZpdQ0	2026-07-10T16:06:14+03:00
+jio janabiya	Jio Janabiya	ChIJe0gyQQCxST4RkP738NYPhjk	2026-07-10T16:06:14+03:00
+regrub fries and shakes	REGRUB FRIES AND SHAKES ريغراب فرايز اند شيكز	ChIJX8Xu75mxST4RlBsNtPE6G0w	2026-07-10T16:06:14+03:00
+deboned al janabiyah	Deboned Al Janabiyah | ديبونيد الجنبية	ChIJZQYX1iSxST4RH-jwek-l8RY	2026-07-10T16:06:15+03:00
+bombo shawarma janabiya	Bombo Shawarma,Janabiya	ChIJ58FML6axST4RTiibYB23ReQ	2026-07-10T16:06:15+03:00
+caloria restaurant al janabiyah branch	Caloria Restaurant (Al Janabiyah Branch)	ChIJ-S4vVvOxST4RU1hR4WmVnuw	2026-07-10T16:06:15+03:00
+al sultan sweets bahrain district 1	Al Sultan Sweets Bahrain ( District 1 )	ChIJk85AEiuxST4RZsHclQMvh5A	2026-07-10T16:06:15+03:00
+kfc janabiyah	KFC | Janabiyah	ChIJl5eqKOyvST4R6qswBpd8C0w	2026-07-10T16:06:16+03:00
+subway	Subway	ChIJO3LSRQCxST4RQ2R5qh_PMX0	2026-07-10T16:06:16+03:00
+chickeys	Chickeys	ChIJzeKka_KxST4R-eVFE916tNI	2026-07-10T16:06:16+03:00
+anwar al iraq	Anwar Al Iraq | مطعم أنوار العراق	ChIJM7eo92SxST4RTJWzbm3ktzs	2026-07-10T16:06:16+03:00
+dragon wok restaurant wll	Dragon Wok Restaurant WLL	ChIJ2cZvldW7ST4Rj1Gz9Y0GmV0	2026-07-10T16:06:17+03:00
+matteos western bistro	Matteo’s - Western Bistro	ChIJT9d4gz-7ST4RLMUsK_N3v1g	2026-07-10T16:06:17+03:00
+desi farmaish kitchen w l l	Desi Farmaish Kitchen W.L.L	ChIJPdUEuDO7ST4Rw9Va-v2gcEs	2026-07-10T16:06:18+03:00
+the urban dhaba budaiya	The Urban Dhaba - Budaiya	ChIJ44GiwIW7ST4R-dm3YX9cpZg	2026-07-10T16:06:18+03:00
+al wali grills	Al Wali Grills	ChIJ02YyNBW6ST4Rayx6xiYzg2E	2026-07-10T16:06:18+03:00
+layaly aldiyra restaurant	Layaly Aldiyra Restaurant	ChIJ2ZNs4RK7ST4RaW7VrirYuNk	2026-07-10T16:06:18+03:00
+dag ayoosh	Dag Ayoosh	ChIJY2AM_0q7ST4R3n_xF7HJ_fw	2026-07-10T16:06:19+03:00
+mills cafe and restaurant	Mills Cafe & Restaurant	ChIJK0FtcQm7ST4RDCXb3-L0jzU	2026-07-10T16:06:19+03:00
+my fish restaurant	My fish Restaurant	ChIJP24Bq1e7ST4RdVuJlvdaD2Y	2026-07-10T16:06:19+03:00
+da rosa lebanese and seafood restaurant	Da Rosa- Lebanese & Seafood Restaurant	ChIJ18zmfw26ST4RZ5g7BPzi_xI	2026-07-10T16:06:19+03:00
+alameer restaurant budaiya	AlAmeer Restaurant | Budaiya	ChIJG01Gxa-6ST4RZuhfdlM45S4	2026-07-10T16:06:20+03:00
+luxor egyptian cuisine	Luxor Egyptian Cuisine - الأقصر المطبخ المصري	ChIJwf6B2uC7ST4R3c7zxbtqIEQ	2026-07-10T16:06:20+03:00
+araliya restaurant w l l	Araliya Restaurant W.L.L	ChIJReDmKAC7ST4RUmsX8e71yMc	2026-07-10T16:06:20+03:00
+karak mishkat	Karak mishkat	ChIJQ5TxdgC7ST4ROeyXWg7Zyag	2026-07-10T16:06:20+03:00
+kayan spicy restaurant	Kayan Spicy Restaurant	ChIJbaiNHiG7ST4RDFqBSOfe28E	2026-07-10T16:06:21+03:00
+pastries on the fly budaiya	فطاير على الطاير البديع Pastries on the fly Budaiya	ChIJy2T9X9W7ST4RwJIjNiAD-lg	2026-07-10T16:06:22+03:00
+sufrat albudaiya	SUFRAT ALBUDAIYA	ChIJ-xTxoxS6ST4R14W0F9hqa2k	2026-07-10T16:06:22+03:00
+mama zalikha traditional restaurant	Mama Zalikha Traditional Restaurant	ChIJq76xumG7ST4RjkqzF93LjcY	2026-07-10T16:06:22+03:00
+middle east restaurant and pastries	Middle East Restaurant and pastries	ChIJbYKNhO67ST4RebLyGdX7Lt0	2026-07-10T16:06:22+03:00
+curry leaf restaurants	Curry Leaf Restaurants	ChIJzzshvIi7ST4RRkOHMSxnX7A	2026-07-10T16:06:22+03:00
+mandi palace restaurant	MANDI PALACE RESTAURANT	ChIJIUWekXe7ST4RYs6Kp0hd42k	2026-07-10T16:06:23+03:00
+um aziz pastries budaiya	Um Aziz Pastries Budaiya	ChIJd48NRhW6ST4R2c18G6b7F_Q	2026-07-10T16:06:23+03:00
+wadi safa karak	Wadi Safa Karak	ChIJi0ofwEy7ST4RWRPhnSl4Uyc	2026-07-10T16:06:23+03:00
+mn house	MN HOUSE	ChIJhf7H6WqlST4RQ_LZpDlo-vM	2026-07-10T16:06:23+03:00
+salkara restaurant	Salkara Restaurant	ChIJeSft2PS7ST4Rdjp2DfSV1wA	2026-07-10T16:06:24+03:00
+azur restaurant	Azur Restaurant	ChIJ7wKzSRW6ST4RyZ8BegBg9DE	2026-07-10T16:06:24+03:00
+nu asia budaiya	Nu Asia - Budaiya	ChIJKy8xzJe6ST4RZDQZ6lgN_PA	2026-07-10T16:06:24+03:00
+golden chef	Golden Chef	ChIJGetWI726ST4R9rL9Ico0ESg	2026-07-10T16:06:25+03:00
+passion fruits pasta and burger	Passion Fruits Pasta & Burger مطعم باشيون فروت للباستا والبرغر	ChIJ7_9a76y7ST4RyZPdZnhqHdU	2026-07-10T16:06:25+03:00
+fm location	FM LOCATION	ChIJf6A3LA67ST4RRkGI4xkQ2K4	2026-07-10T16:06:25+03:00
+shahnameh restaurant	Shahnameh Restaurant	ChIJadbmRUC7ST4Rl3iXnoGEcFQ	2026-07-10T16:06:26+03:00
+indian zaffran restaurant	Indian Zaffran Restaurant	ChIJkfiZB4i7ST4RzeYWJSpcRng	2026-07-10T16:06:26+03:00
+dar al wali mandhi	Dar al wali mandhi	ChIJSa2b6vm7ST4RUDEHICEFKDc	2026-07-10T16:06:26+03:00
+kababbi grills	Kababbi Grills	ChIJHWuMKRW6ST4RyW2UAYj4fPM	2026-07-10T16:06:26+03:00
+hafedh grill restaurant	Hafedh Grill Restaurant	ChIJW7VW5D-6ST4RhX-5nBx-sBU	2026-07-10T16:06:27+03:00
+alsofra althahbiya restaurant	Alsofra Althahbiya Restaurant	ChIJIdw9OWm6ST4RkkrmSGikNV0	2026-07-10T16:06:27+03:00
+dar abu hussain restaurant	DAR ABU HUSSAIN RESTAURANT	ChIJAeu9Udm7ST4RKCAcFwVDuNQ	2026-07-10T16:06:27+03:00
+ranketha sri lankan restaurant	Ranketha Sri Lankan Restaurant	ChIJH2tbObi7ST4RE8Eb2GP5OuY	2026-07-10T16:06:27+03:00
+red sea sri lankan restaurant	RED SEA Sri Lankan Restaurant	ChIJwVMGDBe7ST4R3eatIZ-yrh8	2026-07-10T16:06:28+03:00
+hala al safeer	Hala Al Safeer	ChIJreH_SBW6ST4RXxohG7WZD-I	2026-07-10T16:06:28+03:00
+siam house restaurant budaiya	Siam House Restaurant (Budaiya البديع) مطعم البيت التايلندي	ChIJ5TbuP-O7ST4Rm2nErNtNTUk	2026-07-10T16:06:28+03:00
+beshtakhta cafe	Beshtakhta Cafe	ChIJmbMhDv-7ST4Rm3u7YjoE19U	2026-07-10T16:06:29+03:00
+rozabella cafe	Rozabella cafe	ChIJxUuxbs2vST4RtxGqRoxiZw0	2026-07-10T16:06:29+03:00
+al kanafany budaiya	Al Kanafany Budaiya	ChIJW8fhSTq7ST4RUJCtL_GvqiM	2026-07-10T16:06:30+03:00
+bizza pizza restaurant	Bizza Pizza Restaurant	ChIJ3amzzI27ST4Rfetv88rIDyw	2026-07-10T16:06:30+03:00
+al bandar coffee shop	Al Bandar Coffee Shop	ChIJmyrtRxW6ST4RepjYHQ3gJIk	2026-07-10T16:06:31+03:00
+waad zinjabari and sambosa	Waad zinjabari & sambosa وعد زنجاباري و سمبوسة	ChIJ_Uyrpce7ST4RhijNswkM1rA	2026-07-10T16:06:31+03:00
+yaejebk restaurant	Yaejebk Restaurant مطعم يعجبك	ChIJ11H18fG6ST4RxD_44AiKj8M	2026-07-10T16:06:32+03:00
+sheeshal gate restuarent	Sheeshal Gate Restuarent	ChIJUXJUJhW6ST4R4KaSTkFSeEY	2026-07-10T16:06:32+03:00
+the sandwich shop	The Sandwich Shop	ChIJ5eB1bP67ST4RYDt_mnVDzFM	2026-07-10T16:06:32+03:00
+ultimate wings	Ultimate Wings	ChIJa8hnG2O7ST4RmviUicMqE_A	2026-07-10T16:06:32+03:00
+mr hotdog	Mr Hotdog	ChIJg9ANgK27ST4R3KGkrwdtuhY	2026-07-10T16:06:33+03:00
+eaysh restaurant	Eaysh restaurant	ChIJdYiA35y7ST4RDfeEq7WvzrI	2026-07-10T16:06:33+03:00
+punjabi dhaba	Punjabi Dhaba	ChIJaZVPRwC7ST4R_vK_w1VtbE8	2026-07-10T16:06:33+03:00
+falafel platter restaurant wll	Falafel Platter Restaurant WLL	ChIJ3Qyggyi7ST4R5OfGIoImZSA	2026-07-10T16:06:33+03:00
+al jehed grill and pizza	الجهد للمشويات و اليتزا - Al Jehed Grill & Pizza	ChIJ9R9XQQC7ST4RfqgqpTdNXnc	2026-07-10T16:06:33+03:00
+aplus sushi	APLUS SUSHI	ChIJY8CU2EKvST4RpfA-2T1RrHw	2026-07-10T16:06:34+03:00
+ibis kitchen restaurant	Ibis Kitchen Restaurant	ChIJmbr8Xn6lST4RNuMxmWs-_j8	2026-07-10T16:06:35+03:00
+alqanber restaurant	ALQANBER RESTAURANT مطعم آل قنبر	ChIJN8hm16uvST4RWYDzqvuQ1eE	2026-07-10T16:06:35+03:00
+abo alezz restaurant	Abo Alezz Restaurant	ChIJ2dxuGyKvST4Rtw0KI_0dasI	2026-07-10T16:06:35+03:00
+lale restaurant and gourmet	LALE Restaurant & Gourmet	ChIJpdKhaK6lST4RUJ3gUoQNJyo	2026-07-10T16:06:35+03:00
+bombay barbeque co	Bombay Barbeque Co.	ChIJ6f7BWQClST4R6fh1w4VhDBo	2026-07-10T16:06:36+03:00
+mohammed baqer muslims sanabis sandwiches	Mohammed Baqer (Muslims) - Sanabis Sandwiches	ChIJt1m0x4evST4RltstYmQlows	2026-07-10T16:06:37+03:00
+baker and spice	Baker & Spice - بيكر اند سبايس	ChIJ1dHgSG-lST4Rd5vngQYYn-c	2026-07-10T16:06:37+03:00
+no10 shisha and cigar restaurant best shisha lounge in bahrain	No10 Shisha & Cigar Restaurant (Best Shisha Lounge in Bahrain)	ChIJszcGXaOlST4Rq4P17NeSmrg	2026-07-10T16:06:37+03:00
+al shakoor grill and biryani sanabis	Al Shakoor Grill & Biryani Sanabis	ChIJpSKDfwCvST4R7tHDsMoXfNw	2026-07-10T16:06:37+03:00
+qamaren	Qamaren	ChIJWem7pGKlST4RSfaQ-FLbK8o	2026-07-10T16:06:37+03:00
+trendy pizza	Trendy Pizza	ChIJzeNjyRivST4RBt8AhvuJKzo	2026-07-10T16:06:38+03:00
+we fish restaurant	We Fish Restaurant	ChIJ_UZl4kavST4RafT_u8j-ds0	2026-07-10T16:06:38+03:00
+machaabees	Machaabees	ChIJvRCToGilST4R0HyiurVRcz4	2026-07-10T16:06:39+03:00
+lebanese restaurant jidhafs	Lebanese Restaurant - Jidhafs	ChIJr-hcG-OlST4RxZtGwxjEbg8	2026-07-10T16:06:39+03:00
+dawahi alsanabis cafeteria	Dawahi Alsanabis Cafeteria كافتيريا ضواحي السنابس	ChIJu4IfrGKlST4RDQlqyUWRruU	2026-07-10T16:06:39+03:00
+jan burger	Jan Burger	ChIJ74jxXgCvST4Rkxu3Hy1NdG0	2026-07-10T16:06:40+03:00
+ketchup and mayo jidhafs	KETCHUP & MAYO! - JIDHAFS	ChIJsbAJD7mlST4Rt2w4WlREubM	2026-07-10T16:06:40+03:00
+sufrat al sananis broasted	Sufrat Al Sananis Broasted	ChIJA0wG1e-lST4RbYodLJ3a_Rw	2026-07-10T16:06:40+03:00
+tonys restaurant	Tonys Restaurant مطعم تونيز	ChIJzYSEAwCvST4RT3PfAEP-vII	2026-07-10T16:06:40+03:00
+greenbeets	greenbeets	ChIJv2C6BlilST4R8gE22ieIsI0	2026-07-10T16:06:41+03:00
+arab punjab restaurant	ARAB PUNJAB RESTAURANT	ChIJC2q5Bl2lST4RCxUJVwXFfqo	2026-07-10T16:06:41+03:00
+the butcher shop and grill	The Butcher Shop & Grill	ChIJmaMP_YGlST4R0-lK7je1rtI	2026-07-10T16:06:41+03:00
+master crispy and falafel	Master Crispy and Falafel	ChIJ2YtxfS2lST4RWn0CthAImwk	2026-07-10T16:06:43+03:00
+cut burger	Cut Burger	ChIJ1-SEoV6vST4RWAqY2sobkTM	2026-07-10T16:06:43+03:00
+via cafe land registration	Via Cafe Land Registration	ChIJ____W3ulST4R7WLGBPahVQs	2026-07-10T16:06:43+03:00
+k nefeci by mado	Künefeci by MADO	ChIJ3TnsD2ilST4RVktdaD4Kn38	2026-07-10T16:06:43+03:00
+alkarama gate	سندويشات بوابة الكرامة AlKarama Gate	ChIJdUJwrGKlST4RsrbJMk6esNk	2026-07-10T16:06:43+03:00
+khadeeja cafeteria	Khadeeja cafeteria	ChIJK6QYM5ylST4RWUk8ByQYAU8	2026-07-10T16:06:44+03:00
+alsami restaurant	Alsami Restaurant	ChIJT8xx-n2lST4RRtqCdcNh1JI	2026-07-10T16:06:45+03:00
+atlantis dream restaurant	Atlantis Dream Restaurant	ChIJL35OB8GvST4RtCkSZDlOlf4	2026-07-10T16:06:46+03:00
+jowdi restaurant	Jowdi Restaurant	ChIJURNQef-uST4R6qx0Jq2P8oE	2026-07-10T16:06:46+03:00
+143 restaurant	143 restaurant	ChIJC6F3bG2vST4RdmKfYIqzdk0	2026-07-10T16:06:46+03:00
+flavor frame restaurant	Flavor Frame Restaurant	ChIJL1rePACvST4R83aI2dUj298	2026-07-10T16:06:46+03:00
+lebanese restaurant tubli	Lebanese Restaurant - Tubli	ChIJe_hKAf-uST4RWnvNHKh4-Nk	2026-07-10T16:06:46+03:00
+habbat aish restaurant	مطعم حبة عيش Habbat Aish Restaurant	ChIJN0qy4ZavST4RQj8ZehIakYY	2026-07-10T16:06:47+03:00
+haida restaurant haida bh	Haida Restaurant (haida.bh) مطعم هايده	ChIJTavn-HGvST4Rlq63K3RJKcc	2026-07-10T16:06:47+03:00
+delhi rasoi restaurant salud tubli	Delhi Rasoi Restaurant (SALUD Tubli)	ChIJA5f4KQCvST4RZTRCKhkBpGc	2026-07-10T16:06:47+03:00
+villa fairooz cafe	Villa Fairooz Cafe	ChIJXzduG_-vST4RCEl3XJW1fRQ	2026-07-10T16:06:47+03:00
+ayder restaurant	AYDER RESTAURANT	ChIJxwL5ssmvST4Rgcz-0cCZYs8	2026-07-10T16:06:48+03:00
+paneer garden restaurant	Paneer Garden Restaurant	ChIJe56ZnGKvST4RKiTCezT_Zk4	2026-07-10T16:06:48+03:00
+his hat restaurant	His Hat Restaurant	ChIJnbvly-CvST4RZW4C5sqbHrI	2026-07-10T16:06:48+03:00
+alseef fish restaurant	Alseef Fish Restaurant	ChIJL1R1hTWvST4R3-geSuJZkW8	2026-07-10T16:06:48+03:00
+elas restaurant	Elas Restaurant	ChIJrReJMmyvST4R_CgT6KU7rnA	2026-07-10T16:06:49+03:00
+anwar al yaman restaurant	ANWAR AL YAMAN RESTAURANT	ChIJGwyVZSavST4RYWmgvjgum_c	2026-07-10T16:06:49+03:00
+al asif restaurant	Al Asif Restaurant	ChIJ9b3RAfevST4RhDKiE_UJg1s	2026-07-10T16:06:49+03:00
+thaibhfood	ThaiBhFood	ChIJh3_jBbCvST4RK17xk2cYLRo	2026-07-10T16:06:49+03:00
+my time cafe	My Time Cafe	ChIJA8CsTD2vST4RTcd2RkgcFuo	2026-07-10T16:06:50+03:00
+khan chaska restaurant tubli	Khan Chaska Restaurant Tubli	ChIJ4Q-UGWOvST4RRBIXsCShkME	2026-07-10T16:06:50+03:00
+groopy restaurant tubli	Groopy Restaurant - Tubli	ChIJc3CyG7OvST4RpWBDLSOlrCI	2026-07-10T16:06:51+03:00
+dorado restaurant	Dorado Restaurant | مطعم دورادو	ChIJUUE35VSuST4ReeVCF8o4kbI	2026-07-10T16:06:51+03:00
+aljabal restuarant	Aljabal Restuarant	ChIJDUrWJwCvST4Rcu13sOtyCKo	2026-07-10T16:06:51+03:00
+modawab kitchen	Modawab Kitchen	ChIJoa0Y6KqvST4Rzw9jkisC3BI	2026-07-10T16:06:51+03:00
+pak kashmir restaurant tubli	Pak Kashmir restaurant tubli	ChIJzeRk6P-vST4R1xRc8tEHfW4	2026-07-10T16:06:51+03:00
+sohan grills	Sohan grills	ChIJcxvGm_SvST4RlYGFV8mdR8w	2026-07-10T16:06:52+03:00
+laban w chocolata	Laban w Chocolata لبن و شوكولاته	ChIJpy4xgOWvST4RcVS6By0H5XE	2026-07-10T16:06:52+03:00
+al karama tubli	Al Karama Tubli	ChIJBdI3o1yvST4RUJw-n_SFaR8	2026-07-10T16:06:52+03:00
+afghani bukhari restaurant w l l	Afghani Bukhari Restaurant W.l.l مطعم أفغاني بخاري	ChIJ7Q56MwCvST4RkkNVOVF4EfA	2026-07-10T16:06:52+03:00
+abushhabfishes	أسماك أبوشهاب - abushhabfishes	ChIJoT05aoWvST4RFX86zS6Tiuw	2026-07-10T16:06:53+03:00
+spicy restaurant	Spicy Restaurant	ChIJK9CxIiKvST4RpyGwsr0FtiY	2026-07-10T16:06:53+03:00
+3annar egyptian restaurant	3annar Egyptian Restaurant / ع النار مطعم مصرى	ChIJ1Vvlyn6vST4RUkr55FgcHGY	2026-07-10T16:06:53+03:00
+paris restaurant	Paris restaurant	ChIJywKP6aWvST4RiRqZP4IoS2I	2026-07-10T16:06:53+03:00
+arabian star broasted wll	Arabian Star Broasted WLL	ChIJEw3y2KuvST4Ra417-o0bi7Y	2026-07-10T16:06:54+03:00
+burj logaimat	Burj Logaimat برج اللقيمات	ChIJmRgbtLqvST4RB643-mCff5U	2026-07-10T16:06:55+03:00
+chicking fried chicken	ChicKing Fried ChicKen	ChIJN3ApTqWvST4RaSIe_LK3fRg	2026-07-10T16:06:55+03:00
+moelicious	Moelicious	ChIJb5MqagCvST4RHOspZsXFOYY	2026-07-10T16:06:55+03:00
+al annnam restaurant	Al annnam restaurant	ChIJy5ZjVwCvST4Re_Dw4Jp5Cf8	2026-07-10T16:06:55+03:00
+bistro by sylwia	Bistro By Sylwia	ChIJa6O-c86vST4ReJd7SFvtLwY	2026-07-10T16:06:55+03:00
+city light restaurant	City Light Restaurant	ChIJdaNJkg2vST4R0mZW7Ascs0Y	2026-07-10T16:06:56+03:00
+punjabi zaika restaurant tubli	Punjabi Zaika Restaurant Tubli	ChIJpak6rjexST4RvT8BxADCcP0	2026-07-10T16:06:56+03:00
+flex restaurant	Flex Restaurant	ChIJNS9c5DOvST4RnO3P_ruzMs8	2026-07-10T16:06:56+03:00
+bu ali catering	Bu Ali Catering	ChIJ2bfkSqqvST4RpNCszOwD7b8	2026-07-10T16:06:56+03:00
+koshary factory	Koshary Factory	ChIJn4QMfi6vST4RzIYRD_uLpuc	2026-07-10T16:06:57+03:00
+aseer time	عصير تايم Aseer Time	ChIJxUxVXD2vST4RLSBTgRND3H0	2026-07-10T16:06:57+03:00
+sanja panjab restaurant	Sanja panjab Restaurant	ChIJX5WlfQCvST4RdSeYyelHWe0	2026-07-10T16:06:57+03:00
+jafar station	Jafar station / جعفر ستيشن (توبلي)	ChIJF6pZTgCvST4RVf2xtR1ASCI	2026-07-10T16:06:57+03:00
+taj broasted	Taj Broasted	ChIJtTHvvyivST4RQNYNpk5ER0Y	2026-07-10T16:06:58+03:00
+maja cafe bahrain	Maja Cafe Bahrain	ChIJF1USTJGvST4R3SfAfWoCfcE	2026-07-10T16:06:58+03:00
+al qanater cafeteria	Al Qanater Cafeteria	ChIJM3R3mP2vST4RheGk-DXUBBs	2026-07-10T16:06:59+03:00
+ali ebrahim kitchen	Ali Ebrahim Kitchen	ChIJuyavjP6vST4R02I8qINy7U8	2026-07-10T16:07:00+03:00
+papa kanafa tubli	Papa Kanafa Tubli - بابا كنافه توبلي	ChIJ6SRB8TevST4RQUCX40dfl6o	2026-07-10T16:07:00+03:00
+atlantis tubli	Atlantis tubli اتلانتس دريم توباي	ChIJKVx7Bt-vST4RJLdGJBBMIqM	2026-07-10T16:07:00+03:00
+king karak	King Karak	ChIJz2sqlfCvST4ROuWfL56gxbs	2026-07-10T16:07:01+03:00
+camel club cafe	Camel Club Cafe	ChIJFdqh-sexST4Ro8iBNHJMFRE	2026-07-10T16:07:01+03:00
+aloo basheer	Aloo basheer	ChIJjaW4hsevST4RZov-PhJ32MA	2026-07-10T16:07:01+03:00
+jabel ali restaurant tubli	JABEL ALI RESTAURANT TUBLI	ChIJIW2KS4mvST4RQ5JCJnhgWAk	2026-07-10T16:07:01+03:00
+muncipality tubli	Muncipality tubli	ChIJB-VA6KqvST4RBz9J0I0qd4Q	2026-07-10T16:07:02+03:00
+bahrain king karak	Bahrain King karak	ChIJ9U2NTA6vST4RXh9SQID7vC4	2026-07-10T16:07:02+03:00
+panjgoor parata	Panjgoor Parata	ChIJwfUw5KqvST4RKPbVyR6oxik	2026-07-10T16:07:02+03:00
+al furat nights restaurant and grills	ليالي الفرات - Al Furat Nights Restaurant & Grills	ChIJzWCOrsepST4RK6Vs0M6Hars	2026-07-10T16:07:03+03:00
+bukhari corner restaurant	Bukhari Corner Restaurant - مطعم زاوية البخاري	ChIJ5Toj-_SrST4RIemvH-mLjT4	2026-07-10T16:07:03+03:00
+rahmaniya restaurant	Rahmaniya Restaurant	ChIJEd6fwVupST4RW4W_y4RAkdc	2026-07-10T16:07:03+03:00
+al nawra restaurant	Al Nawra Restaurant	ChIJq8bDJVupST4RGVfbxl7uNYY	2026-07-10T16:07:04+03:00
+zeon restaurant	Zeon Restaurant	ChIJIUGliZapST4RjKIGG9SmMDY	2026-07-10T16:07:04+03:00
+hawana cafe	Hawana Cafe	ChIJkU6gyFGpST4RgYpqR_yKV2o	2026-07-10T16:07:04+03:00
+anwar aliraq restaurant	Anwar Aliraq restaurant	ChIJ58Vn_eerST4RqdncUIu-oFw	2026-07-10T16:07:04+03:00
+al naeem grill	Al Naeem Grill	ChIJhRbVSv2rST4R4jGjZNlzCW4	2026-07-10T16:07:05+03:00
+walaaem zaman lawal	Walaaem zaman lawal	ChIJp-BYlDirST4RV3fNV6HsZFY	2026-07-10T16:07:05+03:00
+al modeer restaurant	AL Modeer Restaurant مطعم المدير	ChIJJ9_QML6rST4RNL3L9Fd--P0	2026-07-10T16:07:05+03:00
+kebsa house restaurant	Kebsa House Restaurant	ChIJiav8CXCpST4RazK0hXM6PFo	2026-07-10T16:07:05+03:00
+bit alzayer restaurant	Bit alzayer restaurant	ChIJv6kjo_arST4Rx8QcU0zo2gk	2026-07-10T16:07:06+03:00
+apna restaurant	Apna Restaurant	ChIJWWn4JVupST4ROnskKzvhr0A	2026-07-10T16:07:06+03:00
+al haramain cafeteria	Al Haramain Cafeteria الحرمين سترة	ChIJG0I5nAerST4Rpp_85qVWAIU	2026-07-10T16:07:06+03:00
+al zawra sitra kitchen	Al Zawra Sitra - kitchen	ChIJY0rU4VupST4Rb1y29kOXfio	2026-07-10T16:07:07+03:00
+al awtan restaurant	Al awtan restaurant	ChIJyV0ZAiyrST4RutmIdwB0e7c	2026-07-10T16:07:07+03:00
+almowood gate restaurant and grill	Almowood Gate Restaurant and Grill	ChIJiSdXteCrST4Rj9qHw0kgaXw	2026-07-10T16:07:08+03:00
+pasta taste	Pasta Taste	ChIJ7S9Un0qrST4RZQrE4tt4Gis	2026-07-10T16:07:08+03:00
+oak pizza and pasta restaurant	Oak pizza and pasta Restaurant	ChIJ_Sdw0OOrST4RJgJJgeFvtYQ	2026-07-10T16:07:08+03:00
+sub corner restaurant	SUB CORNER RESTAURANT	ChIJS2GUA-WrST4RyEsEFQq2pwE	2026-07-10T16:07:08+03:00
+almaedah for bukhara rice sitra	مطعم المائدة للرز البخاري ، سترة AlMaedah for Bukhara Rice , Sitra	ChIJ954KRcWrST4R2F4jE2DXkf4	2026-07-10T16:07:09+03:00
+wild	WILD	ChIJW24QWmClST4RycV7XUcm8vk	2026-07-10T17:01:12+03:00
+vrindavan restaurant	Vrindavan Restaurant	ChIJ4fNgxVyvST4RPgpGMh7_EOk	2026-07-10T17:01:23+03:00
+atithi kitchen wll	Atithi Kitchen WLL	ChIJ4RN-ftGvST4ROKd2V-1Jsek	2026-07-10T17:01:31+03:00
+cafeteria reem albawadi	Cafeteria Reem AlBawadi	ChIJX1pYx6GoST4R6q4U50wl-Fg	2026-07-10T17:01:54+03:00
+al dana restaurant	Al Dana Restaurant	ChIJD-9WYGGpST4RfOe5RrTHuww	2026-07-10T17:02:01+03:00
+chowchuk restaurant w l l	Chowchuk Restaurant W.L.L.	ChIJXaUQOAC7ST4R4Zfrp0IFJPw	2026-07-10T17:02:08+03:00

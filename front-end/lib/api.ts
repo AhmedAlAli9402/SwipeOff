@@ -64,7 +64,17 @@ export interface RestaurantImage {
   id: string;
   url: string;
   isPrimary: boolean;
+  isSelected?: boolean;
   order: number;
+  sortOrder?: number;
+  restaurantId?: string;
+}
+
+export interface RestaurantListItem {
+  id: string;
+  name: string;
+  cuisines: string[];
+  primaryImageUrl?: string | null;
 }
 
 const DEFAULT_BASE_URL = 'http://10.10.5.13:8081';
@@ -115,6 +125,8 @@ type CreateSessionOptions = {
   timerSeconds?: number;
   groupMode?: boolean;
   questionCount?: number;
+  restaurantCategory?: 'all' | 'dessert';
+  starterRestaurantId?: string | null;
 };
 
 export async function createSession(domain: Domain, options: CreateSessionOptions = {}): Promise<SessionResponse> {
@@ -130,6 +142,12 @@ export async function createSession(domain: Domain, options: CreateSessionOption
   }
   if (typeof options.questionCount === 'number') {
     payload.questionCount = options.questionCount;
+  }
+  if (options.restaurantCategory) {
+    payload.restaurantCategory = options.restaurantCategory;
+  }
+  if (options.starterRestaurantId) {
+    payload.starterRestaurantId = options.starterRestaurantId;
   }
   return request<SessionResponse>('/sessions', {
     method: 'POST',
@@ -149,6 +167,11 @@ export async function finishBattle(payload: FinishBattlePayload): Promise<Battle
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function listRestaurants(category: 'all' | 'dessert' = 'all'): Promise<RestaurantListItem[]> {
+  const query = category === 'dessert' ? '?category=dessert' : '';
+  return request<RestaurantListItem[]>(`/restaurants${query}`);
 }
 
 export async function getRestaurantImages(restaurantId: string): Promise<RestaurantImage[]> {

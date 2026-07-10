@@ -26,7 +26,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember } from '@/lib/api';
+import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember, listRestaurants, RestaurantListItem } from '@/lib/api';
 
 type MaterialCommunityIconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -48,6 +48,9 @@ const STEP_TITLES = [
   'Create or join',
   'Choose setup',
   'Pick a category',
+  'Choose restaurant type',
+  'Choose start mode',
+  'Pick a starting point',
   'Set your timer',
   'Choose rounds',
   'Choose Swipeoff mode',
@@ -75,7 +78,7 @@ type SelectionOption<Key extends string> = {
   accent: string;
 };
 
-type SwipeCueStep = 'entry' | 'setup' | 'domain' | 'mode';
+type SwipeCueStep = 'entry' | 'setup' | 'domain' | 'restaurantCategory' | 'restaurantStart' | 'mode';
 type SwipeCueTarget = 'top' | 'bottom';
 type SwipeCue = {
   step: SwipeCueStep;
@@ -142,6 +145,39 @@ const SETUP_CHOICES: SelectionOption<'default' | 'custom'>[] = [
   },
 ];
 
+type RestaurantCategory = 'all' | 'dessert';
+type RestaurantStartMode = 'random' | 'pick';
+
+const RESTAURANT_CATEGORY_CHOICES: SelectionOption<RestaurantCategory>[] = [
+  {
+    key: 'all',
+    title: 'All restaurants',
+    description: 'Keep the starting pool broad across every restaurant.',
+    accent: SECONDARY_ACCENT,
+  },
+  {
+    key: 'dessert',
+    title: 'Dessert',
+    description: 'Use dessert, cafe, bakery, and sweet spots first.',
+    accent: PRIMARY_ACCENT,
+  },
+];
+
+const RESTAURANT_START_CHOICES: SelectionOption<RestaurantStartMode>[] = [
+  {
+    key: 'random',
+    title: 'Random start',
+    description: 'Let Swipeoff choose the opening matchup.',
+    accent: SECONDARY_ACCENT,
+  },
+  {
+    key: 'pick',
+    title: 'Pick start',
+    description: 'Choose a restaurant, then start near the same ballpark.',
+    accent: PRIMARY_ACCENT,
+  },
+];
+
 export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -149,6 +185,12 @@ export default function HomeScreen() {
 
   const [currentStep, setCurrentStep] = useState(0);
   const [domain, setDomain] = useState<Domain>('restaurants');
+  const [restaurantCategory, setRestaurantCategory] = useState<RestaurantCategory>('all');
+  const [restaurantStartMode, setRestaurantStartMode] = useState<RestaurantStartMode>('random');
+  const [starterRestaurantId, setStarterRestaurantId] = useState<string | null>(null);
+  const [restaurantOptions, setRestaurantOptions] = useState<RestaurantListItem[]>([]);
+  const [restaurantsLoading, setRestaurantsLoading] = useState(false);
+  const [restaurantsError, setRestaurantsError] = useState<string | null>(null);
   const [timer, setTimer] = useState(DEFAULT_TIMER);
   const [questionCount, setQuestionCount] = useState(DEFAULT_QUESTIONS);
   const [groupMode, setGroupMode] = useState(false);
@@ -187,6 +229,14 @@ export default function HomeScreen() {
   const [dismissedSetup, setDismissedSetup] = useState<'default' | 'custom' | null>(null);
   const [setupLocked, setSetupLocked] = useState(false);
   const [setupRoute, setSetupRoute] = useState<'default' | 'custom' | null>(null);
+  const restaurantCategoryTopTranslate = useRef(new Animated.Value(0)).current;
+  const restaurantCategoryBottomTranslate = useRef(new Animated.Value(0)).current;
+  const [dismissedRestaurantCategory, setDismissedRestaurantCategory] = useState<RestaurantCategory | null>(null);
+  const [restaurantCategoryLocked, setRestaurantCategoryLocked] = useState(false);
+  const restaurantStartTopTranslate = useRef(new Animated.Value(0)).current;
+  const restaurantStartBottomTranslate = useRef(new Animated.Value(0)).current;
+  const [dismissedRestaurantStart, setDismissedRestaurantStart] = useState<RestaurantStartMode | null>(null);
+  const [restaurantStartLocked, setRestaurantStartLocked] = useState(false);
   const [flowRoute, setFlowRoute] = useState<'create' | 'join' | null>(null);
   const [swipeCue, setSwipeCue] = useState<SwipeCue | null>(null);
   const swipeCueProgress = useRef(new Animated.Value(0)).current;
@@ -220,8 +270,16 @@ export default function HomeScreen() {
         setModeLocked(false);
         stepFadeAnim.stopAnimation();
         stepFadeAnim.setValue(1);
-        setCurrentStep(5);
+        setCurrentStep(8);
       }
+      return;
+    }
+    if (currentStep === 6 && domain === 'restaurants' && restaurantStartMode === 'random') {
+      setCurrentStep(4);
+      return;
+    }
+    if (currentStep === 6 && domain !== 'restaurants') {
+      setCurrentStep(2);
       return;
     }
     setCurrentStep((prev) => {
@@ -232,7 +290,7 @@ export default function HomeScreen() {
       }
       return next;
     });
-  }, [currentStep, modeBottomTranslate, modeTopTranslate, setDismissedMode, setFlowRoute, setModeLocked, setupRoute, stepFadeAnim]);
+  }, [currentStep, domain, modeBottomTranslate, modeTopTranslate, restaurantStartMode, setDismissedMode, setFlowRoute, setModeLocked, setupRoute, stepFadeAnim]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
@@ -251,7 +309,7 @@ export default function HomeScreen() {
   }, [isJoiningExisting, isStarting, joiningRoom, showInviteModal, showJoinModal]);
 
   const horizontalSwipeEnabled = useMemo(() => showNavigationArrows, [showNavigationArrows]);
-  const isCardStackStep = useMemo(() => [0, 1, 2, 5].includes(currentStep), [currentStep]);
+  const isCardStackStep = useMemo(() => [0, 1, 2, 3, 4, 8].includes(currentStep), [currentStep]);
   const canGoBack = currentStep > 0 && showNavigationArrows;
   const canGoForward = showNavigationArrows && currentStep < TOTAL_STEPS - 1 && !isCardStackStep;
   const progressFillPercent: `${number}%` = `${((currentStep + 1) / TOTAL_STEPS) * 100}%`;
@@ -261,7 +319,35 @@ export default function HomeScreen() {
       ? 'Swipe left to continue'
       : 'Swipe a card off to choose';
   const footerNavigationArrows = !canGoForward && currentStep !== TOTAL_STEPS - 1 ? '↑  ↓' : '←  →';
-  const showScreenDivider = currentStep !== 3 && currentStep !== 4;
+  const showScreenDivider = ![5, 6, 7].includes(currentStep);
+
+  useEffect(() => {
+    if (domain !== 'restaurants' || restaurantStartMode !== 'pick' || currentStep !== 5) return;
+    let cancelled = false;
+    setRestaurantsLoading(true);
+    setRestaurantsError(null);
+    listRestaurants(restaurantCategory)
+      .then((items) => {
+        if (!cancelled) {
+          setRestaurantOptions(items);
+          setStarterRestaurantId((current) => (
+            current && items.some((item) => item.id === current) ? current : items[0]?.id ?? null
+          ));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRestaurantsError(err instanceof Error ? err.message : 'Unable to load restaurants.');
+          setRestaurantOptions([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRestaurantsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentStep, domain, restaurantCategory, restaurantStartMode]);
 
   const horizontalSwipePan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: (_, gesture) => horizontalSwipeEnabled && Math.abs(gesture.dx) > Math.abs(gesture.dy) && Math.abs(gesture.dx) > 6,
@@ -494,6 +580,9 @@ export default function HomeScreen() {
       resetSetupState({ keepSetupRoute: true });
       if (selection === 'default') {
         setDomain('restaurants');
+        setRestaurantCategory('all');
+        setRestaurantStartMode('random');
+        setStarterRestaurantId(null);
         setTimer(DEFAULT_TIMER);
         setQuestionCount(DEFAULT_QUESTIONS);
         setGroupMode(false);
@@ -575,9 +664,10 @@ export default function HomeScreen() {
 
   const completeDomainSelection = useCallback((chosen: Domain) => {
     setDomain(chosen);
+    setStarterRestaurantId(null);
     setDomainLocked(true);
     setTimeout(() => {
-      goToStep(3);
+      goToStep(chosen === 'restaurants' ? 3 : 6);
       setDomainLocked(false);
       setDismissedDomain(null);
       restaurantTranslate.setValue(0);
@@ -661,6 +751,174 @@ export default function HomeScreen() {
     });
   }, [animateDismiss, domainPanEnabled, movieTranslate, restaurantTranslate, VERTICAL_SWIPE_THRESHOLD]);
 
+  const completeRestaurantCategorySelection = useCallback((selection: RestaurantCategory) => {
+    setRestaurantCategory(selection);
+    setStarterRestaurantId(null);
+    setRestaurantCategoryLocked(true);
+    setTimeout(() => {
+      restaurantCategoryTopTranslate.setValue(0);
+      restaurantCategoryBottomTranslate.setValue(0);
+      setDismissedRestaurantCategory(null);
+      setRestaurantCategoryLocked(false);
+      goToStep(4);
+    }, 240);
+  }, [goToStep, restaurantCategoryBottomTranslate, restaurantCategoryTopTranslate]);
+
+  const animateRestaurantCategoryDismiss = useCallback((removed: RestaurantCategory, direction: number) => {
+    if (restaurantCategoryLocked || currentStep !== 3) {
+      return;
+    }
+    setRestaurantCategoryLocked(true);
+    triggerPreBattleWin(removed === 'all' ? 'bottom' : 'top');
+    const animatedValue = removed === 'all' ? restaurantCategoryTopTranslate : restaurantCategoryBottomTranslate;
+    Animated.timing(animatedValue, {
+      toValue: direction * (screenHeight + 160),
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      setDismissedRestaurantCategory(removed);
+      completeRestaurantCategorySelection(removed === 'all' ? 'dessert' : 'all');
+    });
+  }, [completeRestaurantCategorySelection, currentStep, restaurantCategoryBottomTranslate, restaurantCategoryLocked, restaurantCategoryTopTranslate, screenHeight, triggerPreBattleWin]);
+
+  const restaurantCategoryPanEnabled = currentStep === 3 && domain === 'restaurants' && !restaurantCategoryLocked;
+  const restaurantCategoryLastDirection = useRef<'up' | 'down' | null>(null);
+
+  const restaurantCategoryStackPan = useMemo(() => {
+    const resetTransforms = () => {
+      Animated.spring(restaurantCategoryTopTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 12,
+      }).start();
+      Animated.spring(restaurantCategoryBottomTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 12,
+      }).start();
+      restaurantCategoryLastDirection.current = null;
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) => restaurantCategoryPanEnabled && Math.abs(gesture.dy) > 6,
+      onPanResponderMove: (_, { dy }) => {
+        if (dy < -1) {
+          restaurantCategoryTopTranslate.setValue(Math.min(0, dy));
+          restaurantCategoryBottomTranslate.setValue(0);
+          restaurantCategoryLastDirection.current = 'up';
+        } else if (dy > 1) {
+          restaurantCategoryBottomTranslate.setValue(Math.max(0, dy));
+          restaurantCategoryTopTranslate.setValue(0);
+          restaurantCategoryLastDirection.current = 'down';
+        }
+      },
+      onPanResponderRelease: (_, { dy, vy }) => {
+        const direction = restaurantCategoryLastDirection.current;
+        if (direction === 'up') {
+          const shouldDismiss = dy <= -VERTICAL_SWIPE_THRESHOLD || vy <= -0.9;
+          if (shouldDismiss) {
+            animateRestaurantCategoryDismiss('all', -1);
+            return;
+          }
+        } else if (direction === 'down') {
+          const shouldDismiss = dy >= VERTICAL_SWIPE_THRESHOLD || vy >= 0.9;
+          if (shouldDismiss) {
+            animateRestaurantCategoryDismiss('dessert', 1);
+            return;
+          }
+        }
+        resetTransforms();
+      },
+      onPanResponderTerminate: resetTransforms,
+    });
+  }, [VERTICAL_SWIPE_THRESHOLD, animateRestaurantCategoryDismiss, restaurantCategoryBottomTranslate, restaurantCategoryPanEnabled, restaurantCategoryTopTranslate]);
+
+  const completeRestaurantStartSelection = useCallback((selection: RestaurantStartMode) => {
+    setRestaurantStartMode(selection);
+    if (selection === 'random') {
+      setStarterRestaurantId(null);
+    }
+    setRestaurantStartLocked(true);
+    setTimeout(() => {
+      restaurantStartTopTranslate.setValue(0);
+      restaurantStartBottomTranslate.setValue(0);
+      setDismissedRestaurantStart(null);
+      setRestaurantStartLocked(false);
+      goToStep(selection === 'pick' ? 5 : 6);
+    }, 240);
+  }, [goToStep, restaurantStartBottomTranslate, restaurantStartTopTranslate]);
+
+  const animateRestaurantStartDismiss = useCallback((removed: RestaurantStartMode, direction: number) => {
+    if (restaurantStartLocked || currentStep !== 4) {
+      return;
+    }
+    setRestaurantStartLocked(true);
+    triggerPreBattleWin(removed === 'random' ? 'bottom' : 'top');
+    const animatedValue = removed === 'random' ? restaurantStartTopTranslate : restaurantStartBottomTranslate;
+    Animated.timing(animatedValue, {
+      toValue: direction * (screenHeight + 160),
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      setDismissedRestaurantStart(removed);
+      completeRestaurantStartSelection(removed === 'random' ? 'pick' : 'random');
+    });
+  }, [completeRestaurantStartSelection, currentStep, restaurantStartBottomTranslate, restaurantStartLocked, restaurantStartTopTranslate, screenHeight, triggerPreBattleWin]);
+
+  const restaurantStartPanEnabled = currentStep === 4 && domain === 'restaurants' && !restaurantStartLocked;
+  const restaurantStartLastDirection = useRef<'up' | 'down' | null>(null);
+
+  const restaurantStartStackPan = useMemo(() => {
+    const resetTransforms = () => {
+      Animated.spring(restaurantStartTopTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 12,
+      }).start();
+      Animated.spring(restaurantStartBottomTranslate, {
+        toValue: 0,
+        useNativeDriver: true,
+        bounciness: 12,
+      }).start();
+      restaurantStartLastDirection.current = null;
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) => restaurantStartPanEnabled && Math.abs(gesture.dy) > 6,
+      onPanResponderMove: (_, { dy }) => {
+        if (dy < -1) {
+          restaurantStartTopTranslate.setValue(Math.min(0, dy));
+          restaurantStartBottomTranslate.setValue(0);
+          restaurantStartLastDirection.current = 'up';
+        } else if (dy > 1) {
+          restaurantStartBottomTranslate.setValue(Math.max(0, dy));
+          restaurantStartTopTranslate.setValue(0);
+          restaurantStartLastDirection.current = 'down';
+        }
+      },
+      onPanResponderRelease: (_, { dy, vy }) => {
+        const direction = restaurantStartLastDirection.current;
+        if (direction === 'up') {
+          const shouldDismiss = dy <= -VERTICAL_SWIPE_THRESHOLD || vy <= -0.9;
+          if (shouldDismiss) {
+            animateRestaurantStartDismiss('random', -1);
+            return;
+          }
+        } else if (direction === 'down') {
+          const shouldDismiss = dy >= VERTICAL_SWIPE_THRESHOLD || vy >= 0.9;
+          if (shouldDismiss) {
+            animateRestaurantStartDismiss('pick', 1);
+            return;
+          }
+        }
+        resetTransforms();
+      },
+      onPanResponderTerminate: resetTransforms,
+    });
+  }, [VERTICAL_SWIPE_THRESHOLD, animateRestaurantStartDismiss, restaurantStartBottomTranslate, restaurantStartPanEnabled, restaurantStartTopTranslate]);
+
   useEffect(() => {
     if (currentStep === 0) {
       resetEntryState();
@@ -683,6 +941,24 @@ export default function HomeScreen() {
   }, [currentStep, movieTranslate, restaurantTranslate, setDismissedDomain, setDomainLocked]);
 
   useEffect(() => {
+    if (currentStep === 3) {
+      setDismissedRestaurantCategory(null);
+      setRestaurantCategoryLocked(false);
+      restaurantCategoryTopTranslate.setValue(0);
+      restaurantCategoryBottomTranslate.setValue(0);
+    }
+  }, [currentStep, restaurantCategoryBottomTranslate, restaurantCategoryTopTranslate]);
+
+  useEffect(() => {
+    if (currentStep === 4) {
+      setDismissedRestaurantStart(null);
+      setRestaurantStartLocked(false);
+      restaurantStartTopTranslate.setValue(0);
+      restaurantStartBottomTranslate.setValue(0);
+    }
+  }, [currentStep, restaurantStartBottomTranslate, restaurantStartTopTranslate]);
+
+  useEffect(() => {
     if (currentStep >= 1 && flowRoute !== 'create') {
       goToStep(0);
     }
@@ -695,7 +971,7 @@ export default function HomeScreen() {
   }, [currentStep, goToStep, setupRoute]);
 
   useEffect(() => {
-    if (currentStep === 5) {
+    if (currentStep === 8) {
       setDismissedMode(null);
       setModeLocked(false);
       modeTopTranslate.setValue(0);
@@ -711,12 +987,12 @@ export default function HomeScreen() {
       modeBottomTranslate.setValue(0);
       setDismissedMode(null);
       setModeLocked(false);
-      goToStep(6);
+      goToStep(TOTAL_STEPS - 1);
     }, 240);
   }, [goToStep, modeBottomTranslate, modeTopTranslate, setGroupMode]);
 
   const animateModeDismiss = useCallback((removed: 'group' | 'solo', direction: number) => {
-    if (modeLocked || currentStep !== 5) {
+    if (modeLocked || currentStep !== 8) {
       return;
     }
     setModeLocked(true);
@@ -733,7 +1009,7 @@ export default function HomeScreen() {
     });
   }, [completeModeSelection, currentStep, modeBottomTranslate, modeLocked, modeTopTranslate, screenHeight, setDismissedMode, setModeLocked, triggerPreBattleWin]);
 
-  const modePanEnabled = currentStep === 5 && !modeLocked;
+  const modePanEnabled = currentStep === 8 && !modeLocked;
 
   const modeLastDirection = useRef<'up' | 'down' | null>(null);
 
@@ -798,6 +1074,8 @@ export default function HomeScreen() {
         timerSeconds: numericTimer,
         groupMode,
         questionCount,
+        restaurantCategory: domain === 'restaurants' ? restaurantCategory : undefined,
+        starterRestaurantId: domain === 'restaurants' && restaurantStartMode === 'pick' ? starterRestaurantId : null,
       });
       if (groupMode) {
         setInviteDetails(session);
@@ -812,6 +1090,8 @@ export default function HomeScreen() {
           timer: String(numericTimer),
           initialBattle: JSON.stringify(session.nextBattle),
           questionCount: String(questionCount),
+          restaurantCategory,
+          starterRestaurantId: domain === 'restaurants' && restaurantStartMode === 'pick' ? starterRestaurantId ?? undefined : undefined,
         },
       });
     } catch (err) {
@@ -822,7 +1102,7 @@ export default function HomeScreen() {
     } finally {
       setIsStarting(false);
     }
-  }, [domain, groupMode, isStarting, questionCount, router, timer]);
+  }, [domain, groupMode, isStarting, questionCount, restaurantCategory, restaurantStartMode, router, starterRestaurantId, timer]);
 
   const handleJoinExisting = useCallback(async () => {
     if (isJoiningExisting) return;
@@ -883,6 +1163,18 @@ export default function HomeScreen() {
     const target = choice === 'restaurants' ? 'bottom' : 'top';
     cueSwipeOff('domain', target, target === 'top' ? restaurantTranslate : movieTranslate);
   }, [cueSwipeOff, domainPanEnabled, movieTranslate, restaurantTranslate]);
+
+  const handleRestaurantCategoryCardPress = useCallback((choice: RestaurantCategory) => {
+    if (!restaurantCategoryPanEnabled) return;
+    const target = choice === 'all' ? 'bottom' : 'top';
+    cueSwipeOff('restaurantCategory', target, target === 'top' ? restaurantCategoryTopTranslate : restaurantCategoryBottomTranslate);
+  }, [cueSwipeOff, restaurantCategoryBottomTranslate, restaurantCategoryPanEnabled, restaurantCategoryTopTranslate]);
+
+  const handleRestaurantStartCardPress = useCallback((choice: RestaurantStartMode) => {
+    if (!restaurantStartPanEnabled) return;
+    const target = choice === 'random' ? 'bottom' : 'top';
+    cueSwipeOff('restaurantStart', target, target === 'top' ? restaurantStartTopTranslate : restaurantStartBottomTranslate);
+  }, [cueSwipeOff, restaurantStartBottomTranslate, restaurantStartPanEnabled, restaurantStartTopTranslate]);
 
   const handleModeCardPress = useCallback((choice: 'group' | 'solo') => {
     if (!modePanEnabled) return;
@@ -1121,6 +1413,193 @@ export default function HomeScreen() {
     </View>
   );
 
+  const renderRestaurantCategoryStep = () => {
+    if (domain !== 'restaurants') {
+      return renderTimerStep();
+    }
+
+    return (
+      <View style={styles.selectionContainer}>
+        <View style={styles.selectionStack} {...restaurantCategoryStackPan.panHandlers}>
+          <SelectionDragReveal position="top" translate={restaurantCategoryTopTranslate} />
+          <SelectionDragReveal position="bottom" translate={restaurantCategoryBottomTranslate} />
+          <Animated.View
+            style={[
+              styles.domainCardWrapper,
+              styles.domainCardTop,
+              dismissedRestaurantCategory === 'all' ? styles.domainCardHidden : null,
+              {
+                transform: [
+                  { translateY: restaurantCategoryTopTranslate },
+                  {
+                    rotate: restaurantCategoryTopTranslate.interpolate({
+                      inputRange: [-240, 0, 240],
+                      outputRange: ['-3deg', '0deg', '3deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <PreBattleWinBurst side="top" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
+            <SelectionCard
+              option={RESTAURANT_CATEGORY_CHOICES[0]}
+              disabled={!restaurantCategoryPanEnabled}
+              position="top"
+              onPress={() => handleRestaurantCategoryCardPress('all')}
+              showInfo={activeInfoCard === RESTAURANT_CATEGORY_CHOICES[0].key}
+              anyInfoVisible={Boolean(activeInfoCard)}
+              onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_CATEGORY_CHOICES[0].key ? null : RESTAURANT_CATEGORY_CHOICES[0].key))}
+              onDismissInfo={() => setActiveInfoCard(null)}
+            />
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.domainCardWrapper,
+              styles.domainCardBottom,
+              dismissedRestaurantCategory === 'dessert' ? styles.domainCardHidden : null,
+              {
+                transform: [
+                  { translateY: restaurantCategoryBottomTranslate },
+                  {
+                    rotate: restaurantCategoryBottomTranslate.interpolate({
+                      inputRange: [-240, 0, 240],
+                      outputRange: ['-3deg', '0deg', '3deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <PreBattleWinBurst side="bottom" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
+            <SelectionCard
+              option={RESTAURANT_CATEGORY_CHOICES[1]}
+              disabled={!restaurantCategoryPanEnabled}
+              position="bottom"
+              onPress={() => handleRestaurantCategoryCardPress('dessert')}
+              showInfo={activeInfoCard === RESTAURANT_CATEGORY_CHOICES[1].key}
+              anyInfoVisible={Boolean(activeInfoCard)}
+              onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_CATEGORY_CHOICES[1].key ? null : RESTAURANT_CATEGORY_CHOICES[1].key))}
+              onDismissInfo={() => setActiveInfoCard(null)}
+            />
+          </Animated.View>
+          {swipeCue?.step === 'restaurantCategory' ? (
+            <SwipeCueOverlay
+              direction={swipeCue.target === 'top' ? 'up' : 'down'}
+              progress={swipeCueProgress}
+            />
+          ) : null}
+        </View>
+      </View>
+    );
+  };
+
+  const renderRestaurantStartModeStep = () => {
+    if (domain !== 'restaurants') {
+      return renderTimerStep();
+    }
+
+    return (
+      <View style={styles.selectionContainer}>
+        <View style={styles.selectionStack} {...restaurantStartStackPan.panHandlers}>
+          <SelectionDragReveal position="top" translate={restaurantStartTopTranslate} />
+          <SelectionDragReveal position="bottom" translate={restaurantStartBottomTranslate} />
+          <Animated.View
+            style={[
+              styles.domainCardWrapper,
+              styles.domainCardTop,
+              dismissedRestaurantStart === 'random' ? styles.domainCardHidden : null,
+              {
+                transform: [
+                  { translateY: restaurantStartTopTranslate },
+                  {
+                    rotate: restaurantStartTopTranslate.interpolate({
+                      inputRange: [-240, 0, 240],
+                      outputRange: ['-3deg', '0deg', '3deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <PreBattleWinBurst side="top" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
+            <SelectionCard
+              option={RESTAURANT_START_CHOICES[0]}
+              disabled={!restaurantStartPanEnabled}
+              position="top"
+              onPress={() => handleRestaurantStartCardPress('random')}
+              showInfo={activeInfoCard === RESTAURANT_START_CHOICES[0].key}
+              anyInfoVisible={Boolean(activeInfoCard)}
+              onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_START_CHOICES[0].key ? null : RESTAURANT_START_CHOICES[0].key))}
+              onDismissInfo={() => setActiveInfoCard(null)}
+            />
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.domainCardWrapper,
+              styles.domainCardBottom,
+              dismissedRestaurantStart === 'pick' ? styles.domainCardHidden : null,
+              {
+                transform: [
+                  { translateY: restaurantStartBottomTranslate },
+                  {
+                    rotate: restaurantStartBottomTranslate.interpolate({
+                      inputRange: [-240, 0, 240],
+                      outputRange: ['-3deg', '0deg', '3deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <PreBattleWinBurst side="bottom" activeSide={preBattleWinSide} progress={preBattleWinProgress} />
+            <SelectionCard
+              option={RESTAURANT_START_CHOICES[1]}
+              disabled={!restaurantStartPanEnabled}
+              position="bottom"
+              onPress={() => handleRestaurantStartCardPress('pick')}
+              showInfo={activeInfoCard === RESTAURANT_START_CHOICES[1].key}
+              anyInfoVisible={Boolean(activeInfoCard)}
+              onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_START_CHOICES[1].key ? null : RESTAURANT_START_CHOICES[1].key))}
+              onDismissInfo={() => setActiveInfoCard(null)}
+            />
+          </Animated.View>
+          {swipeCue?.step === 'restaurantStart' ? (
+            <SwipeCueOverlay
+              direction={swipeCue.target === 'top' ? 'up' : 'down'}
+              progress={swipeCueProgress}
+            />
+          ) : null}
+        </View>
+      </View>
+    );
+  };
+
+  const renderRestaurantStarterStep = () => {
+    if (domain !== 'restaurants') {
+      return renderTimerStep();
+    }
+
+    return (
+      <View style={styles.restaurantPickerStage}>
+        {restaurantsLoading ? (
+          <View style={styles.restaurantLoading}>
+            <ActivityIndicator color={ICE_ACCENT} />
+          </View>
+        ) : restaurantsError ? (
+          <Text style={styles.errorText}>{restaurantsError}</Text>
+        ) : (
+          <RestaurantPicker
+            items={restaurantOptions}
+            value={starterRestaurantId}
+            onChange={setStarterRestaurantId}
+            active={currentStep === 5}
+          />
+        )}
+      </View>
+    );
+  };
+
   const renderTimerStep = () => (
     <View style={styles.pickerStage}>
       <NumberPicker
@@ -1130,7 +1609,7 @@ export default function HomeScreen() {
         value={timer}
         onChange={setTimer}
         suffix="s"
-        active={currentStep === 3}
+        active={currentStep === 6}
         variant="neutral"
       />
     </View>
@@ -1144,7 +1623,7 @@ export default function HomeScreen() {
         max={MAX_QUESTIONS}
         value={questionCount}
         onChange={setQuestionCount}
-        active={currentStep === 4}
+        active={currentStep === 7}
         variant="neutral"
       />
     </View>
@@ -1242,6 +1721,15 @@ export default function HomeScreen() {
         <Text style={styles.summaryHeading}>Swipeoff setup</Text>
         <View style={styles.summaryRows}>
           <SummaryRow icon={domain === 'movies' ? 'movie-open' : 'silverware-fork-knife'} label="Category" value={domain === 'movies' ? 'Movies' : 'Restaurants'} accent={ICE_ACCENT} />
+          {domain === 'restaurants' ? (
+            <SummaryRow icon={restaurantCategory === 'dessert' ? 'cupcake' : 'silverware'} label="Restaurant type" value={restaurantCategory === 'dessert' ? 'Dessert' : 'All restaurants'} accent={ICE_ACCENT} />
+          ) : null}
+          {domain === 'restaurants' ? (
+            <SummaryRow icon={restaurantStartMode === 'pick' ? 'map-marker-radius-outline' : 'shuffle-variant'} label="Start mode" value={restaurantStartMode === 'pick' ? 'Pick start' : 'Random start'} accent={FIRE_ACCENT} />
+          ) : null}
+          {domain === 'restaurants' && restaurantStartMode === 'pick' && starterRestaurantId ? (
+            <SummaryRow icon="map-marker-radius-outline" label="Starting point" value={restaurantOptions.find((item) => item.id === starterRestaurantId)?.name ?? 'Selected restaurant'} accent={FIRE_ACCENT} />
+          ) : null}
           <SummaryRow icon="timer-outline" label="Timer" value={`${timer} seconds`} accent={ICE_ACCENT} />
           <SummaryRow icon="format-list-numbered" label="Rounds" value={`${questionCount} matchups`} accent={FIRE_ACCENT} />
           <SummaryRow icon={groupMode ? 'account-group' : 'account'} label="Mode" value={groupMode ? 'Group Swipeoff' : 'Solo Swipeoff'} accent={FIRE_ACCENT} />
@@ -1272,9 +1760,12 @@ export default function HomeScreen() {
     if (currentStep === 0) return renderEntryStep();
     if (currentStep === 1) return renderSetupStep();
     if (currentStep === 2) return renderDomainStep();
-    if (currentStep === 3) return renderTimerStep();
-    if (currentStep === 4) return renderQuestionStep();
-    if (currentStep === 5) return renderModeStep();
+    if (currentStep === 3) return renderRestaurantCategoryStep();
+    if (currentStep === 4) return renderRestaurantStartModeStep();
+    if (currentStep === 5) return renderRestaurantStarterStep();
+    if (currentStep === 6) return renderTimerStep();
+    if (currentStep === 7) return renderQuestionStep();
+    if (currentStep === 8) return renderModeStep();
     return renderSummaryStep();
   })();
 
@@ -1433,6 +1924,10 @@ const CARD_ICONS: Record<string, MaterialCommunityIconName> = {
   join: 'qrcode-scan',
   restaurants: 'silverware-fork-knife',
   movies: 'movie-open-outline',
+  all: 'silverware-fork-knife',
+  dessert: 'cupcake',
+  random: 'shuffle-variant',
+  pick: 'map-marker-radius-outline',
   default: 'lightning-bolt-outline',
   custom: 'tune-variant',
   group: 'account-group-outline',
@@ -1773,6 +2268,111 @@ function NumberPicker({
               backgroundColor: highlightFill,
               shadowColor: accent,
             },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+type RestaurantPickerProps = {
+  items: RestaurantListItem[];
+  value: string | null;
+  onChange: (value: string) => void;
+  active: boolean;
+};
+
+function RestaurantPicker({
+  items,
+  value,
+  onChange,
+  active,
+}: RestaurantPickerProps) {
+  const listRef = useRef<FlatList<RestaurantListItem>>(null);
+  const padding = ((NUMBER_PICKER_VISIBLE_ROWS - 1) / 2) * NUMBER_PICKER_ITEM_HEIGHT;
+  const selectedIndex = value ? items.findIndex((item) => item.id === value) : -1;
+
+  useEffect(() => {
+    if (!active || selectedIndex < 0) return;
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({
+        offset: selectedIndex * NUMBER_PICKER_ITEM_HEIGHT - NUMBER_PICKER_HIGHLIGHT_OFFSET,
+        animated: false,
+      });
+    });
+  }, [active, selectedIndex]);
+
+  const handleMomentumEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offset = event.nativeEvent.contentOffset.y;
+    const index = Math.round((offset + NUMBER_PICKER_HIGHLIGHT_OFFSET) / NUMBER_PICKER_ITEM_HEIGHT);
+    const nextValue = items[index]?.id;
+    if (nextValue && nextValue !== value) {
+      onChange(nextValue);
+    }
+  }, [items, onChange, value]);
+
+  if (items.length === 0) {
+    return (
+      <View style={styles.restaurantEmptyState}>
+        <MaterialCommunityIcons name="store-search-outline" size={34} color={ICE_ACCENT} />
+        <Text style={styles.restaurantEmptyText}>No restaurants found.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.pickerContainer}>
+      <Text style={[styles.pickerLabel, { color: ICE_ACCENT }]}>Restaurant</Text>
+      <View style={[styles.pickerWheel, styles.restaurantWheel]}>
+        <FlatList
+          ref={listRef}
+          data={items}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => {
+            const selected = item.id === value;
+            const subtitle = item.cuisines?.slice(0, 3).join(' • ') || 'Restaurant';
+            return (
+              <View style={[styles.restaurantPickerItem, selected && styles.pickerItemSelected]}>
+                <Text
+                  style={[
+                    styles.restaurantPickerName,
+                    selected ? styles.restaurantPickerNameSelected : null,
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {item.name}
+                </Text>
+                <Text
+                  style={[
+                    styles.restaurantPickerMeta,
+                    selected ? styles.restaurantPickerMetaSelected : null,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {subtitle}
+                </Text>
+              </View>
+            );
+          }}
+          showsVerticalScrollIndicator={false}
+          snapToInterval={NUMBER_PICKER_ITEM_HEIGHT}
+          decelerationRate="fast"
+          onMomentumScrollEnd={handleMomentumEnd}
+          getItemLayout={(_, index) => ({
+            length: NUMBER_PICKER_ITEM_HEIGHT,
+            offset: NUMBER_PICKER_ITEM_HEIGHT * index,
+            index,
+          })}
+          contentContainerStyle={{
+            paddingVertical: padding,
+          }}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.pickerHighlight,
+            styles.restaurantPickerHighlight,
           ]}
         />
       </View>
@@ -2376,6 +2976,167 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 0,
     paddingBottom: 24,
+  },
+  optionStage: {
+    flex: 1,
+    paddingHorizontal: 4,
+    paddingVertical: 12,
+    justifyContent: 'center',
+  },
+  optionCardStack: {
+    gap: 14,
+  },
+  optionCard: {
+    minHeight: 112,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(18,18,18,0.84)',
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  optionCardSelected: {
+    backgroundColor: ICE_ACCENT,
+    borderColor: '#D8FBFF',
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  optionCardTextWrap: {
+    flex: 1,
+  },
+  optionCardTitle: {
+    color: TEXT_PRIMARY,
+    fontSize: 20,
+    fontFamily: 'FredokaOne_400Regular',
+    marginBottom: 4,
+  },
+  optionCardTitleSelected: {
+    color: SCREEN_BACKGROUND,
+  },
+  optionCardSubtitle: {
+    color: TEXT_MUTED,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  optionCardSubtitleSelected: {
+    color: 'rgba(0,0,0,0.7)',
+  },
+  restaurantPickerStage: {
+    flex: 1,
+    paddingHorizontal: 2,
+    paddingTop: 8,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+  },
+  restaurantList: {
+    flex: 1,
+    marginTop: 10,
+  },
+  restaurantListContent: {
+    paddingBottom: 26,
+    gap: 8,
+  },
+  restaurantRow: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(18,18,18,0.82)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  restaurantRowSelected: {
+    backgroundColor: FIRE_ACCENT,
+    borderColor: '#F47666',
+  },
+  restaurantRowTextWrap: {
+    flex: 1,
+  },
+  restaurantRowTitle: {
+    color: TEXT_PRIMARY,
+    fontSize: 15,
+    fontFamily: 'FredokaOne_400Regular',
+  },
+  restaurantRowTitleSelected: {
+    color: SCREEN_BACKGROUND,
+  },
+  restaurantRowSubtitle: {
+    color: TEXT_SUBTLE,
+    fontSize: 11,
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 3,
+  },
+  restaurantRowSubtitleSelected: {
+    color: 'rgba(0,0,0,0.68)',
+  },
+  selectedStarterText: {
+    color: ICE_ACCENT,
+    fontSize: 12,
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  restaurantLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  restaurantWheel: {
+    maxWidth: 330,
+  },
+  restaurantPickerHighlight: {
+    borderColor: 'rgba(239,85,68,0.82)',
+    backgroundColor: 'rgba(239,85,68,0.18)',
+    shadowColor: FIRE_ACCENT,
+  },
+  restaurantPickerItem: {
+    height: NUMBER_PICKER_ITEM_HEIGHT,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+  },
+  restaurantPickerName: {
+    color: 'rgba(255,255,255,0.42)',
+    fontSize: 18,
+    fontFamily: 'FredokaOne_400Regular',
+    maxWidth: '100%',
+  },
+  restaurantPickerNameSelected: {
+    color: '#FFF3EA',
+    fontSize: 23,
+    textShadowColor: FIRE_ACCENT,
+    textShadowRadius: 12,
+    textShadowOffset: { width: 0, height: 0 },
+  },
+  restaurantPickerMeta: {
+    color: 'rgba(255,255,255,0.26)',
+    fontSize: 11,
+    fontFamily: 'FredokaOne_400Regular',
+    marginTop: 4,
+    maxWidth: '100%',
+  },
+  restaurantPickerMetaSelected: {
+    color: 'rgba(255,255,255,0.74)',
+  },
+  restaurantEmptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  restaurantEmptyText: {
+    color: TEXT_MUTED,
+    fontSize: 14,
+    fontFamily: 'FredokaOne_400Regular',
+    textAlign: 'center',
   },
   stageTitle: {
     color: TEXT_PRIMARY,
