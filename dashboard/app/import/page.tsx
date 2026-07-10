@@ -38,7 +38,7 @@ export default function ImportPage() {
         limit: parseInt(limit) || 0,
         exhaustive,
         skipExisting,
-      })
+      }, abortRef.current.signal)
 
       for await (const line of gen) {
         if (line.startsWith('RESULT:')) {
@@ -54,15 +54,17 @@ export default function ImportPage() {
     } catch (e: unknown) {
       if ((e as Error).name !== 'AbortError') {
         setError(e instanceof Error ? e.message : String(e))
+      } else {
+        appendLog('Import stopped by user.')
       }
     } finally {
       setRunning(false)
+      abortRef.current = null
     }
   }
 
   const handleStop = () => {
     abortRef.current?.abort()
-    setRunning(false)
   }
 
   return (
