@@ -45,7 +45,7 @@ func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
-		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link"},
 		AllowCredentials: false,
@@ -67,9 +67,38 @@ func (s *Server) Router() http.Handler {
 	r.Post("/battles/finish", s.postBattleFinish)
 	r.Get("/sessions/{id}", s.getSession)
 	r.Get("/sessions/{id}/members", s.getSessionMembers)
+	r.Get("/restaurants", s.listRestaurants)
 	r.Get("/restaurants/{id}/images", s.getRestaurantImages)
 	r.Get("/google-places/photo", s.getGooglePlacesPhoto)
 	r.Get("/ws", s.handleWS)
+
+	adminToken := strings.TrimSpace(os.Getenv("ADMIN_TOKEN"))
+	if adminToken != "" {
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(adminAuthMiddleware(adminToken))
+			r.Get("/stats", s.adminGetStats)
+			r.Get("/restaurants", s.adminListRestaurants)
+			r.Post("/restaurants", s.adminCreateRestaurant)
+			r.Get("/restaurants/{id}", s.adminGetRestaurant)
+			r.Put("/restaurants/{id}", s.adminUpdateRestaurant)
+			r.Delete("/restaurants/{id}", s.adminDeleteRestaurant)
+			r.Post("/restaurants/{id}/fetch-images", s.adminFetchRestaurantImages)
+			r.Get("/restaurants/{id}/images", s.adminListRestaurantImages)
+			r.Post("/restaurants/{id}/images", s.adminAddRestaurantImage)
+			r.Put("/restaurants/images/{imageId}", s.adminUpdateRestaurantImage)
+			r.Delete("/restaurants/images/{imageId}", s.adminDeleteRestaurantImage)
+			r.Get("/movies", s.adminListMovies)
+			r.Post("/movies", s.adminCreateMovie)
+			r.Get("/movies/{id}", s.adminGetMovie)
+			r.Put("/movies/{id}", s.adminUpdateMovie)
+			r.Delete("/movies/{id}", s.adminDeleteMovie)
+			r.Post("/import/restaurants", s.adminImportRestaurants)
+			r.Post("/fix-images", s.adminFixImages)
+		})
+	} else {
+		log.Println("ADMIN_TOKEN not set; admin routes disabled")
+	}
+
 	r.Options("/*", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -77,11 +106,13 @@ func (s *Server) Router() http.Handler {
 }
 
 type createSessionReq struct {
-	UserID        string       `json:"userId"`
-	Domain        types.Domain `json:"domain"` // "restaurants" | "movies"
-	TimerSeconds  int          `json:"timerSeconds"`
-	GroupMode     bool         `json:"groupMode"`
-	QuestionCount int          `json:"questionCount"`
+	UserID              string       `json:"userId"`
+	Domain              types.Domain `json:"domain"` // "restaurants" | "movies"
+	TimerSeconds        int          `json:"timerSeconds"`
+	GroupMode           bool         `json:"groupMode"`
+	QuestionCount       int          `json:"questionCount"`
+	RestaurantCategory  string       `json:"restaurantCategory"`  // "all" | "dessert"
+	StarterRestaurantID string       `json:"starterRestaurantId"` // optional restaurant id
 }
 
 type joinSessionReq struct {
@@ -119,7 +150,7 @@ func (s *Server) postSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a, b, err := s.store.PickTwoStarters(ctx, req.Domain)
+	a, b, err := s.pickTwoStarters(ctx, req)
 	if err != nil {
 		fmt.Printf("postSessions PickTwoStarters: %v\n", err)
 		http.Error(w, err.Error(), 500)
@@ -267,27 +298,79 @@ func (s *Server) getSessionMembers(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"members": members})
 }
 
-func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	rows, err := s.store.Pool.Query(r.Context(), `
-	  select id, url, is_primary, sort_order
-	  from restaurant_image where restaurant_id=$1
-	  order by is_primary desc, sort_order asc
-	`, id)
+func (s *Server) listRestaurants(w http.ResponseWriter, r *http.Request) {
+	category := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("category")))
+	where := ""
+	if category == "dessert" {
+		where = `
+			where exists (
+				select 1
+				from unnest(r.cuisines) cuisine
+				where lower(cuisine) in ('dessert', 'cafe', 'bakery', 'breakfast', 'brunch')
+				   or lower(cuisine) like '%dessert%'
+				   or lower(cuisine) like '%cafe%'
+				   or lower(cuisine) like '%bakery%'
+			)
+		`
+	}
+	rows, err := s.store.Pool.Query(r.Context(), fmt.Sprintf(`
+		select id, name, cuisines, primary_image_url
+		from restaurant r
+		%s
+		order by lower(name) asc
+	`, where))
 	if err != nil {
-		fmt.Printf("getRestaurantImages Query: %v\n", err)
-		http.Error(w, err.Error(), 500)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
 
-	var out []map[string]any
+	out := []map[string]any{}
 	for rows.Next() {
-		var rid, url string
-		var prim bool
-		var ord int
-		_ = rows.Scan(&rid, &url, &prim, &ord)
-		out = append(out, map[string]any{"id": rid, "url": url, "isPrimary": prim, "order": ord})
+		var id, name string
+		var cuisines []string
+		var primaryImageURL *string
+		if err := rows.Scan(&id, &name, &cuisines, &primaryImageURL); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		out = append(out, map[string]any{
+			"id":              id,
+			"name":            name,
+			"cuisines":        cuisines,
+			"primaryImageUrl": primaryImageURL,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	images, err := s.store.ListSelectedRestaurantImages(r.Context(), id, 7)
+	if err != nil {
+		fmt.Printf("getRestaurantImages List: %v\n", err)
+		http.Error(w, err.Error(), 500)
+		return
+	}
+
+	var out []map[string]any
+	for _, img := range images {
+		out = append(out, map[string]any{
+			"id":           img.ID,
+			"url":          img.URL,
+			"isPrimary":    img.IsPrimary,
+			"isSelected":   img.IsSelected,
+			"order":        img.SortOrder,
+			"sortOrder":    img.SortOrder,
+			"restaurantId": img.RestaurantID,
+		})
+	}
+	if out == nil {
+		out = []map[string]any{}
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }
@@ -448,6 +531,89 @@ func scanChoiceFromRows(rows pgx.Rows) (*types.ChoiceItem, error) {
 	return &c, nil
 }
 
+func scanChoiceFromRow(row pgx.Row) (*types.ChoiceItem, error) {
+	var c types.ChoiceItem
+	var attrs []byte
+	var mp, mt *string
+	if err := row.Scan(&c.Domain, &c.ItemID, &c.Title, &attrs, &mp, &mt); err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal(attrs, &c.Attributes)
+	c.MediaPrimary = mp
+	c.MediaTrailer = mt
+	return &c, nil
+}
+
+func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (types.ChoiceItem, types.ChoiceItem, error) {
+	if req.Domain != types.DomainRestaurants {
+		return s.store.PickTwoStarters(ctx, req.Domain)
+	}
+
+	category := strings.ToLower(strings.TrimSpace(req.RestaurantCategory))
+	starterID := strings.TrimSpace(req.StarterRestaurantID)
+	if category != "dessert" && starterID == "" {
+		return s.store.PickTwoStarters(ctx, req.Domain)
+	}
+
+	var first *types.ChoiceItem
+	var err error
+	if starterID != "" {
+		first, err = s.store.GetChoice(ctx, types.DomainRestaurants, starterID)
+	} else {
+		first, err = scanChoiceFromRow(s.store.Pool.QueryRow(ctx, `
+			select cr.*
+			from choice_restaurant cr
+			join restaurant r on r.id = cr.item_id
+			where exists (
+				select 1
+				from unnest(r.cuisines) cuisine
+				where lower(cuisine) in ('dessert', 'cafe', 'bakery', 'breakfast', 'brunch')
+				   or lower(cuisine) like '%dessert%'
+				   or lower(cuisine) like '%cafe%'
+				   or lower(cuisine) like '%bakery%'
+			)
+			order by random()
+			limit 1
+		`))
+	}
+	if err != nil {
+		return types.ChoiceItem{}, types.ChoiceItem{}, err
+	}
+
+	second, err := scanChoiceFromRow(s.store.Pool.QueryRow(ctx, `
+		with inc as (select * from restaurant where id = $1)
+		select cr.*
+		from choice_restaurant cr
+		join restaurant r on r.id = cr.item_id
+		where r.id <> $1
+		  and (
+		    $2 <> 'dessert'
+		    or exists (
+				select 1
+				from unnest(r.cuisines) cuisine
+				where lower(cuisine) in ('dessert', 'cafe', 'bakery', 'breakfast', 'brunch')
+				   or lower(cuisine) like '%dessert%'
+				   or lower(cuisine) like '%cafe%'
+				   or lower(cuisine) like '%bakery%'
+		    )
+		  )
+		order by
+		  case when r.cuisines && (select cuisines from inc) then 0 else 1 end asc,
+		  abs(
+		     (case (select price from inc)
+		        when '$' then 1 when '$$' then 2 when '$$$' then 3 when '$$$$' then 4 end)
+		     -
+		     (case r.price when '$' then 1 when '$$' then 2 when '$$$' then 3 when '$$$$' then 4 end)
+		  ) asc nulls last,
+		  random()
+		limit 1
+	`, first.ItemID, category))
+	if err != nil {
+		return *first, types.ChoiceItem{}, err
+	}
+	return *first, *second, nil
+}
+
 func filterByBand(cands []types.ChoiceItem, incumbent types.ChoiceItem, domain types.Domain, low, high float64) []types.ChoiceItem {
 	out := []types.ChoiceItem{}
 	for _, it := range cands {
@@ -459,14 +625,143 @@ func filterByBand(cands []types.ChoiceItem, incumbent types.ChoiceItem, domain t
 	return out
 }
 
-func (s *Server) rankBest(cands []types.ChoiceItem, incumbent types.ChoiceItem, pref *types.SessionPref, target float64, domain types.Domain) types.ChoiceItem {
+type restaurantDiversity struct {
+	recentBuckets map[string]int
+	battles       int
+}
+
+func cuisineBucket(item types.ChoiceItem) string {
+	cuisines, ok := item.Attributes["cuisines"].([]any)
+	if !ok || len(cuisines) == 0 {
+		return "other"
+	}
+	for _, raw := range cuisines {
+		cuisine, ok := raw.(string)
+		if !ok {
+			continue
+		}
+		switch normalizeCuisine(cuisine) {
+		case "bahraini", "middleeastern", "arab", "arabic", "lebanese", "turkish", "persian", "shawarma", "falafel", "grill", "kebab":
+			return "middle_eastern"
+		case "indian", "pakistani", "asian", "chinese", "japanese", "korean", "thai", "vietnamese", "filipino", "malaysian", "sushi", "ramen", "noodles":
+			return "asian"
+		case "burger", "burgers", "american", "fastfood", "friedchicken", "chicken", "pizza", "sandwich", "hotdogs":
+			return "western_casual"
+		case "italian", "french", "greek", "spanish", "european", "mediterranean":
+			return "european"
+		case "seafood", "fish", "fishandchips":
+			return "seafood"
+		case "healthy", "vegetarian", "vegan", "salad":
+			return "healthy"
+		case "cafe", "coffee", "breakfast", "brunch", "dessert", "bakery":
+			return "cafe_dessert"
+		case "mexican", "latinamerican", "brazilian", "peruvian", "argentinian":
+			return "latin"
+		}
+	}
+	if first, ok := cuisines[0].(string); ok && strings.TrimSpace(first) != "" {
+		return normalizeCuisine(first)
+	}
+	return "other"
+}
+
+func normalizeCuisine(cuisine string) string {
+	cuisine = strings.ToLower(strings.TrimSpace(cuisine))
+	replacer := strings.NewReplacer(" ", "", "_", "", "-", "", "&", "and", "'", "")
+	cuisine = replacer.Replace(cuisine)
+	cuisine = strings.TrimSuffix(cuisine, "restaurant")
+	return cuisine
+}
+
+func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID string, battles int) restaurantDiversity {
+	div := restaurantDiversity{recentBuckets: map[string]int{}, battles: battles}
+	rows, err := s.store.Pool.Query(ctx, `
+		with recent as (
+			select left_item_id, right_item_id
+			from battle_vote
+			where session_id = $1 and domain = 'restaurants'
+			order by decided_at desc
+			limit 4
+		),
+		shown as (
+			select left_item_id as item_id from recent
+			union all
+			select right_item_id as item_id from recent
+		)
+		select cuisines
+		from shown
+		join restaurant r on r.id = shown.item_id
+	`, sessionID)
+	if err != nil {
+		return div
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cuisines []string
+		if err := rows.Scan(&cuisines); err != nil {
+			continue
+		}
+		attrs := map[string]any{"cuisines": make([]any, 0, len(cuisines))}
+		for _, cuisine := range cuisines {
+			attrs["cuisines"] = append(attrs["cuisines"].([]any), cuisine)
+		}
+		div.recentBuckets[cuisineBucket(types.ChoiceItem{Attributes: attrs})]++
+	}
+	return div
+}
+
+func diversityValue(item types.ChoiceItem, incumbent types.ChoiceItem, div *restaurantDiversity, domain types.Domain) float64 {
+	if div == nil || domain != types.DomainRestaurants {
+		return 0
+	}
+	bucket := cuisineBucket(item)
+	incumbentBucket := cuisineBucket(incumbent)
+	recentCount := div.recentBuckets[bucket]
+
+	value := -0.45 * float64(recentCount)
+	if bucket == incumbentBucket {
+		value -= 0.55
+	}
+	if div.battles < 6 && recentCount == 0 && bucket != incumbentBucket {
+		value += 0.85
+	}
+	return value
+}
+
+func diversifyRestaurantCandidates(cands []types.ChoiceItem, incumbent types.ChoiceItem, div restaurantDiversity, domain types.Domain) []types.ChoiceItem {
+	if domain != types.DomainRestaurants || len(cands) <= 1 {
+		return cands
+	}
+	incumbentBucket := cuisineBucket(incumbent)
+	unseenBuckets := []types.ChoiceItem{}
+	differentBucket := []types.ChoiceItem{}
+	for _, cand := range cands {
+		bucket := cuisineBucket(cand)
+		if bucket != incumbentBucket {
+			differentBucket = append(differentBucket, cand)
+			if div.battles < 6 && div.recentBuckets[bucket] == 0 {
+				unseenBuckets = append(unseenBuckets, cand)
+			}
+		}
+	}
+	if len(unseenBuckets) > 0 {
+		return unseenBuckets
+	}
+	if div.battles < 10 && len(differentBucket) > 0 {
+		return differentBucket
+	}
+	return cands
+}
+
+func (s *Server) rankBest(cands []types.ChoiceItem, incumbent types.ChoiceItem, pref *types.SessionPref, target float64, domain types.Domain, div *restaurantDiversity) types.ChoiceItem {
 	rand.Seed(time.Now().UnixNano())
 	best := cands[0]
 	bestVal := -1e9
 	for _, it := range cands {
 		sc := logic.Score(it, pref)
 		dist := logic.AttrDistance(incumbent, it, domain)
-		val := sc - 2.0*math.Abs(dist-target) + (rand.Float64() * 0.05)
+		val := sc - 2.0*math.Abs(dist-target) + diversityValue(it, incumbent, div, domain) + (rand.Float64() * 0.05)
 		if val > bestVal {
 			bestVal = val
 			best = it
@@ -479,6 +774,13 @@ func (s *Server) selectNearestUnseen(ctx context.Context, sessionID string, doma
 	cands := s.fetchCandidates(ctx, sessionID, domain, incumbent.ItemID, 200)
 	if len(cands) == 0 {
 		return types.ChoiceItem{}, false
+	}
+	if domain == types.DomainRestaurants {
+		ses, err := s.store.GetSession(ctx, sessionID)
+		if err == nil {
+			div := s.restaurantDiversityContext(ctx, sessionID, ses.BattlesCount)
+			cands = diversifyRestaurantCandidates(cands, incumbent, div, domain)
+		}
 	}
 	best := cands[0]
 	bestDist := logic.AttrDistance(incumbent, best, domain)
@@ -557,6 +859,11 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 	band := 0.06
 	low, _ := clamp(target-band, 0, 1)
 	_, high := clamp(target+band, 0, 1)
+	var restaurantDiv *restaurantDiversity
+	if req.Domain == types.DomainRestaurants {
+		div := s.restaurantDiversityContext(ctx, req.SessionID, ses.BattlesCount)
+		restaurantDiv = &div
+	}
 
 	resp := &types.BattleResponse{Done: true, Winner: winner}
 
@@ -564,8 +871,11 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 	for tries := 0; tries < 3; tries++ {
 		cands := s.fetchCandidates(ctx, req.SessionID, req.Domain, winner.ItemID, 120)
 		filtered := filterByBand(cands, *winner, req.Domain, low, high)
+		if restaurantDiv != nil {
+			filtered = diversifyRestaurantCandidates(filtered, *winner, *restaurantDiv, req.Domain)
+		}
 		if len(filtered) > 0 {
-			challenger := s.rankBest(filtered, *winner, pref, target, req.Domain)
+			challenger := s.rankBest(filtered, *winner, pref, target, req.Domain, restaurantDiv)
 			_ = s.store.MarkSeen(ctx, req.SessionID, req.Domain, challenger.ItemID)
 			resp = &types.BattleResponse{
 				Done:       false,

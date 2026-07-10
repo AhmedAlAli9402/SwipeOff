@@ -112,7 +112,7 @@ async function preloadRestaurantChoiceImages(choice: ChoiceItem): Promise<void> 
   const uris = Array.from(new Set([
     primary,
     ...galleryUris,
-  ].filter((uri): uri is string => Boolean(uri)))).slice(0, 8);
+  ].filter((uri): uri is string => Boolean(uri)))).slice(0, 7);
 
   if (uris.length > 0) {
     await Image.prefetch(uris, { cachePolicy: 'memory-disk' }).catch(() => false);

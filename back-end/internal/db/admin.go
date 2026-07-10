@@ -1,0 +1,595 @@
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type AdminRestaurant struct {
+	ID             string         `json:"id"`
+	Name           string         `json:"name"`
+	Price          *string        `json:"price"`
+	Cuisines       []string       `json:"cuisines"`
+	City           *string        `json:"city"`
+	PrimaryImageURL *string       `json:"primaryImageUrl"`
+	Attributes     map[string]any `json:"attributes"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	ImageCount     int            `json:"imageCount"`
+	Images         []AdminRestaurantImage `json:"images,omitempty"`
+}
+
+type AdminMovie struct {
+	ID         string         `json:"id"`
+	Title      string         `json:"title"`
+	Year       *int           `json:"year"`
+	Genres     []string       `json:"genres"`
+	Rating     *float64       `json:"rating"`
+	RuntimeMin *int           `json:"runtimeMin"`
+	TrailerURL *string        `json:"trailerUrl"`
+	PosterURL  *string        `json:"posterUrl"`
+	Attributes map[string]any `json:"attributes"`
+	CreatedAt  time.Time      `json:"createdAt"`
+}
+
+type AdminRestaurantImage struct {
+	ID           string `json:"id"`
+	RestaurantID string `json:"restaurantId"`
+	URL          string `json:"url"`
+	IsPrimary    bool   `json:"isPrimary"`
+	IsSelected   bool   `json:"isSelected"`
+	SortOrder    int    `json:"sortOrder"`
+}
+
+type AdminStats struct {
+	Restaurants int `json:"restaurants"`
+	Movies      int `json:"movies"`
+	Images      int `json:"images"`
+}
+
+func (s *Store) AdminGetStats(ctx context.Context) (AdminStats, error) {
+	var st AdminStats
+	err := s.Pool.QueryRow(ctx, `
+		select
+			(select count(*) from restaurant),
+			(select count(*) from movie),
+			(select count(*) from restaurant_image)
+	`).Scan(&st.Restaurants, &st.Movies, &st.Images)
+	return st, err
+}
+
+func scanAdminRestaurant(row pgx.Row) (AdminRestaurant, error) {
+	var r AdminRestaurant
+	var attrsJSON []byte
+	err := row.Scan(
+		&r.ID, &r.Name, &r.Price, &r.Cuisines, &r.City,
+		&r.PrimaryImageURL, &attrsJSON, &r.CreatedAt, &r.ImageCount,
+	)
+	if err != nil {
+		return r, err
+	}
+	if len(attrsJSON) > 0 {
+		_ = json.Unmarshal(attrsJSON, &r.Attributes)
+	}
+	if r.Attributes == nil {
+		r.Attributes = map[string]any{}
+	}
+	if r.Cuisines == nil {
+		r.Cuisines = []string{}
+	}
+	return r, nil
+}
+
+func (s *Store) AdminListRestaurants(ctx context.Context, offset, limit int, search string) ([]AdminRestaurant, int, error) {
+	search = strings.TrimSpace(search)
+	pattern := "%" + search + "%"
+	var total int
+	err := s.Pool.QueryRow(ctx, `
+		select count(*)
+		from restaurant r
+		where $1 = ''
+		   or r.name ilike $2
+		   or coalesce(r.city, '') ilike $2
+		   or coalesce(r.attributes->>'google_place_id', '') ilike $2
+		   or coalesce(r.attributes->>'restaurant_name_key', '') ilike $2
+		   or exists (
+			select 1
+			from unnest(r.cuisines) cuisine
+			where cuisine ilike $2
+		   )
+	`, search, pattern).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := s.Pool.Query(ctx, `
+		with image_counts as (
+			select restaurant_id, count(*)::int as image_count
+			from restaurant_image
+			group by restaurant_id
+		)
+		select r.id, r.name, r.price, r.cuisines, r.city, r.primary_image_url, r.attributes, r.created_at,
+		       coalesce(ic.image_count, 0)
+		from restaurant r
+		left join image_counts ic on ic.restaurant_id = r.id
+		where $1 = ''
+		   or r.name ilike $2
+		   or coalesce(r.city, '') ilike $2
+		   or coalesce(r.attributes->>'google_place_id', '') ilike $2
+		   or coalesce(r.attributes->>'restaurant_name_key', '') ilike $2
+		   or exists (
+			select 1
+			from unnest(r.cuisines) cuisine
+			where cuisine ilike $2
+		   )
+		order by r.created_at desc
+		limit $3 offset $4
+	`, search, pattern, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var out []AdminRestaurant
+	for rows.Next() {
+		r, err := scanAdminRestaurant(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []AdminRestaurant{}
+	}
+	return out, total, nil
+}
+
+func (s *Store) AdminGetRestaurant(ctx context.Context, id string) (AdminRestaurant, error) {
+	row := s.Pool.QueryRow(ctx, `
+		select r.id, r.name, r.price, r.cuisines, r.city, r.primary_image_url, r.attributes, r.created_at,
+		       (select count(*) from restaurant_image ri where ri.restaurant_id = r.id)::int
+		from restaurant r
+		where r.id = $1
+	`, id)
+	restaurant, err := scanAdminRestaurant(row)
+	if err != nil {
+		return restaurant, err
+	}
+	images, err := s.AdminListRestaurantImages(ctx, id)
+	if err != nil {
+		return restaurant, err
+	}
+	restaurant.Images = images
+	return restaurant, nil
+}
+
+func (s *Store) AdminCreateRestaurant(ctx context.Context, name string, price *string, cuisines []string, city *string, attributes map[string]any) (AdminRestaurant, error) {
+	attrJSON, _ := json.Marshal(attributes)
+	if cuisines == nil {
+		cuisines = []string{}
+	}
+	row := s.Pool.QueryRow(ctx, `
+		insert into restaurant (name, price, cuisines, city, attributes)
+		values ($1, $2, $3, $4, $5::jsonb)
+		returning id, name, price, cuisines, city, primary_image_url, attributes, created_at, 0::int
+	`, name, price, cuisines, city, string(attrJSON))
+	return scanAdminRestaurant(row)
+}
+
+func (s *Store) AdminUpdateRestaurant(ctx context.Context, id, name string, price *string, cuisines []string, city *string, attributes map[string]any) (AdminRestaurant, error) {
+	attrJSON, _ := json.Marshal(attributes)
+	if cuisines == nil {
+		cuisines = []string{}
+	}
+	tag, err := s.Pool.Exec(ctx, `
+		update restaurant
+		set name = $2, price = $3, cuisines = $4, city = $5, attributes = $6::jsonb
+		where id = $1
+	`, id, name, price, cuisines, city, string(attrJSON))
+	if err != nil {
+		return AdminRestaurant{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return AdminRestaurant{}, pgx.ErrNoRows
+	}
+	return s.AdminGetRestaurant(ctx, id)
+}
+
+func (s *Store) AdminDeleteRestaurant(ctx context.Context, id string) error {
+	tag, err := s.Pool.Exec(ctx, `delete from restaurant where id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) AdminListRestaurantImages(ctx context.Context, restaurantID string) ([]AdminRestaurantImage, error) {
+	rows, err := s.Pool.Query(ctx, `
+		select id, restaurant_id, url, is_primary, is_selected, sort_order
+		from restaurant_image
+		where restaurant_id = $1
+		order by is_primary desc, sort_order asc
+	`, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []AdminRestaurantImage
+	for rows.Next() {
+		var img AdminRestaurantImage
+		if err := rows.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder); err != nil {
+			return nil, err
+		}
+		out = append(out, img)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []AdminRestaurantImage{}
+	}
+	return out, nil
+}
+
+func (s *Store) ListSelectedRestaurantImages(ctx context.Context, restaurantID string, limit int) ([]AdminRestaurantImage, error) {
+	if limit < 1 || limit > 7 {
+		limit = 7
+	}
+	rows, err := s.Pool.Query(ctx, `
+		select id, restaurant_id, url, is_primary, is_selected, sort_order
+		from restaurant_image
+		where restaurant_id = $1 and is_selected = true
+		order by is_primary desc, sort_order asc
+		limit $2
+	`, restaurantID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []AdminRestaurantImage
+	for rows.Next() {
+		var img AdminRestaurantImage
+		if err := rows.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder); err != nil {
+			return nil, err
+		}
+		out = append(out, img)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []AdminRestaurantImage{}
+	}
+	return out, nil
+}
+
+func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url string, isPrimary bool, isSelected bool, sortOrder int) (AdminRestaurantImage, error) {
+	var img AdminRestaurantImage
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return img, err
+	}
+	defer tx.Rollback(ctx)
+
+	existing := tx.QueryRow(ctx, `
+		select id, restaurant_id, url, is_primary, is_selected, sort_order
+		from restaurant_image where restaurant_id=$1 and url=$2 limit 1
+	`, restaurantID, url)
+	if err := existing.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder); err == nil {
+		if isPrimary {
+			isSelected = true
+		}
+		if isSelected && !img.IsSelected {
+			var selectedCount int
+			if err := tx.QueryRow(ctx, `select count(*) from restaurant_image where restaurant_id = $1 and is_selected = true`, restaurantID).Scan(&selectedCount); err != nil {
+				return img, err
+			}
+			if selectedCount >= 7 {
+				return img, errors.New("selected image limit reached")
+			}
+		}
+		if isPrimary {
+			if _, err := tx.Exec(ctx, `update restaurant_image set is_primary = false where restaurant_id = $1`, restaurantID); err != nil {
+				return img, err
+			}
+			if _, err := tx.Exec(ctx, `update restaurant set primary_image_url = $1 where id = $2`, url, restaurantID); err != nil {
+				return img, err
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			update restaurant_image set is_primary = $2, is_selected = $3, sort_order = $4
+			where id = $1
+		`, img.ID, isPrimary, isSelected, sortOrder); err != nil {
+			return img, err
+		}
+		img.IsPrimary = isPrimary
+		img.IsSelected = isSelected
+		img.SortOrder = sortOrder
+		return img, tx.Commit(ctx)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return img, err
+	}
+
+	if isPrimary {
+		isSelected = true
+		if _, err := tx.Exec(ctx, `update restaurant_image set is_primary = false where restaurant_id = $1`, restaurantID); err != nil {
+			return img, err
+		}
+	}
+	if isSelected {
+		var selectedCount int
+		if err := tx.QueryRow(ctx, `select count(*) from restaurant_image where restaurant_id = $1 and is_selected = true`, restaurantID).Scan(&selectedCount); err != nil {
+			return img, err
+		}
+		if selectedCount >= 7 {
+			return img, errors.New("selected image limit reached")
+		}
+	}
+
+	err = tx.QueryRow(ctx, `
+		insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
+		values ($1, $2, $3, $4, $5)
+		returning id, restaurant_id, url, is_primary, is_selected, sort_order
+	`, restaurantID, url, isPrimary, isSelected, sortOrder).Scan(
+		&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder,
+	)
+	if err != nil {
+		return img, err
+	}
+	if isPrimary {
+		if _, err := tx.Exec(ctx, `update restaurant set primary_image_url = $1 where id = $2`, url, restaurantID); err != nil {
+			return img, err
+		}
+	}
+	return img, tx.Commit(ctx)
+}
+
+func (s *Store) AdminUpdateRestaurantImage(ctx context.Context, id, url string, isPrimary bool, isSelected bool, sortOrder int) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var restaurantID, oldURL string
+	var wasPrimary bool
+	var wasSelected bool
+	err = tx.QueryRow(ctx, `
+		select restaurant_id, url, is_primary, is_selected
+		from restaurant_image
+		where id = $1
+		for update
+	`, id).Scan(&restaurantID, &oldURL, &wasPrimary, &wasSelected)
+	if err != nil {
+		return err
+	}
+
+	if isPrimary {
+		isSelected = true
+		if _, err := tx.Exec(ctx, `update restaurant_image set is_primary = false where restaurant_id = $1`, restaurantID); err != nil {
+			return err
+		}
+	}
+	if isSelected && !wasSelected {
+		var selectedCount int
+		if err := tx.QueryRow(ctx, `select count(*) from restaurant_image where restaurant_id = $1 and is_selected = true`, restaurantID).Scan(&selectedCount); err != nil {
+			return err
+		}
+		if selectedCount >= 7 {
+			return errors.New("selected image limit reached")
+		}
+	}
+
+	tag, err := tx.Exec(ctx, `
+		update restaurant_image set url = $2, is_primary = $3, is_selected = $4, sort_order = $5
+		where id = $1
+	`, id, url, isPrimary, isSelected, sortOrder)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	if isPrimary {
+		if _, err := tx.Exec(ctx, `update restaurant set primary_image_url = $1 where id = $2`, url, restaurantID); err != nil {
+			return err
+		}
+	} else if wasPrimary {
+		var nextID string
+		var nextURL *string
+		err := tx.QueryRow(ctx, `
+			select id, url from restaurant_image
+			where restaurant_id = $1 and id <> $2
+			order by is_primary desc, sort_order asc
+			limit 1
+		`, restaurantID, id).Scan(&nextID, &nextURL)
+		if errors.Is(err, pgx.ErrNoRows) {
+			nextURL = nil
+		} else if err != nil {
+			return err
+		}
+		if nextURL != nil {
+			if _, err := tx.Exec(ctx, `update restaurant_image set is_primary = true, is_selected = true where id = $1`, nextID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `update restaurant set primary_image_url = $1 where id = $2`, nextURL, restaurantID); err != nil {
+			return err
+		}
+	} else {
+		tag, err := tx.Exec(ctx, `
+			update restaurant
+			set primary_image_url = $1
+			where id = $2 and primary_image_url = $3
+		`, url, restaurantID, oldURL)
+		if err != nil {
+			return err
+		}
+		_ = tag
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (s *Store) AdminDeleteRestaurantImage(ctx context.Context, id string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var restaurantID string
+	var deletedURL string
+	var wasPrimary bool
+	err = tx.QueryRow(ctx, `
+		delete from restaurant_image where id = $1
+		returning restaurant_id, url, is_primary
+	`, id).Scan(&restaurantID, &deletedURL, &wasPrimary)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var primaryURL *string
+	err = tx.QueryRow(ctx, `select primary_image_url from restaurant where id = $1`, restaurantID).Scan(&primaryURL)
+	if err != nil {
+		return err
+	}
+
+	if wasPrimary || (primaryURL != nil && *primaryURL == deletedURL) {
+		var nextID string
+		var nextURL *string
+		err := tx.QueryRow(ctx, `
+			select id, url from restaurant_image
+			where restaurant_id = $1
+			order by sort_order asc limit 1
+		`, restaurantID).Scan(&nextID, &nextURL)
+		if errors.Is(err, pgx.ErrNoRows) {
+			nextURL = nil
+		} else if err != nil {
+			return err
+		}
+		if nextURL != nil {
+			if _, err := tx.Exec(ctx, `update restaurant_image set is_primary = true, is_selected = true where id = $1`, nextID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `update restaurant set primary_image_url = $1 where id = $2`, nextURL, restaurantID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func scanAdminMovie(row pgx.Row) (AdminMovie, error) {
+	var m AdminMovie
+	var attrsJSON []byte
+	err := row.Scan(
+		&m.ID, &m.Title, &m.Year, &m.Genres, &m.Rating,
+		&m.RuntimeMin, &m.TrailerURL, &m.PosterURL, &attrsJSON, &m.CreatedAt,
+	)
+	if err != nil {
+		return m, err
+	}
+	if len(attrsJSON) > 0 {
+		_ = json.Unmarshal(attrsJSON, &m.Attributes)
+	}
+	if m.Attributes == nil {
+		m.Attributes = map[string]any{}
+	}
+	if m.Genres == nil {
+		m.Genres = []string{}
+	}
+	return m, nil
+}
+
+func (s *Store) AdminListMovies(ctx context.Context, offset, limit int, search string) ([]AdminMovie, int, error) {
+	pattern := "%" + search + "%"
+	var total int
+	err := s.Pool.QueryRow(ctx, `select count(*) from movie where title ilike $1`, pattern).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := s.Pool.Query(ctx, `
+		select id, title, year, genres, rating, runtime_min, trailer_url, poster_url, attributes, created_at
+		from movie
+		where title ilike $1
+		order by created_at desc
+		limit $2 offset $3
+	`, pattern, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var out []AdminMovie
+	for rows.Next() {
+		m, err := scanAdminMovie(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, m)
+	}
+	if out == nil {
+		out = []AdminMovie{}
+	}
+	return out, total, nil
+}
+
+func (s *Store) AdminGetMovie(ctx context.Context, id string) (AdminMovie, error) {
+	row := s.Pool.QueryRow(ctx, `
+		select id, title, year, genres, rating, runtime_min, trailer_url, poster_url, attributes, created_at
+		from movie where id = $1
+	`, id)
+	return scanAdminMovie(row)
+}
+
+func (s *Store) AdminCreateMovie(ctx context.Context, title string, year *int, genres []string, rating *float64, runtimeMin *int, trailerURL *string, posterURL *string, attributes map[string]any) (AdminMovie, error) {
+	attrJSON, _ := json.Marshal(attributes)
+	if genres == nil {
+		genres = []string{}
+	}
+	row := s.Pool.QueryRow(ctx, `
+		insert into movie (title, year, genres, rating, runtime_min, trailer_url, poster_url, attributes)
+		values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+		returning id, title, year, genres, rating, runtime_min, trailer_url, poster_url, attributes, created_at
+	`, title, year, genres, rating, runtimeMin, trailerURL, posterURL, string(attrJSON))
+	return scanAdminMovie(row)
+}
+
+func (s *Store) AdminUpdateMovie(ctx context.Context, id, title string, year *int, genres []string, rating *float64, runtimeMin *int, trailerURL *string, posterURL *string, attributes map[string]any) (AdminMovie, error) {
+	attrJSON, _ := json.Marshal(attributes)
+	if genres == nil {
+		genres = []string{}
+	}
+	_, err := s.Pool.Exec(ctx, `
+		update movie
+		set title = $2, year = $3, genres = $4, rating = $5,
+		    runtime_min = $6, trailer_url = $7, poster_url = $8, attributes = $9::jsonb
+		where id = $1
+	`, id, title, year, genres, rating, runtimeMin, trailerURL, posterURL, string(attrJSON))
+	if err != nil {
+		return AdminMovie{}, err
+	}
+	return s.AdminGetMovie(ctx, id)
+}
+
+func (s *Store) AdminDeleteMovie(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `delete from movie where id = $1`, id)
+	return err
+}

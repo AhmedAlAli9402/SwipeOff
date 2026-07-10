@@ -93,6 +93,7 @@ create table restaurant_image (
   restaurant_id uuid not null references restaurant(id) on delete cascade,
   url text not null,
   is_primary boolean not null default false,
+  is_selected boolean not null default true,
   sort_order int not null default 0
 );
 
