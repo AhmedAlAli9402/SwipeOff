@@ -16,7 +16,7 @@ func FetchPhotosForPlace(ctx context.Context, apiKey, googlePlaceID string, limi
 		limit = 5
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
-	detail, err := fetchPlaceDetails(client, apiKey, googlePlaceID)
+	detail, err := fetchPlaceDetails(ctx, client, apiKey, googlePlaceID)
 	if err != nil {
 		return nil, fmt.Errorf("fetchPlaceDetails %s: %w", googlePlaceID, err)
 	}

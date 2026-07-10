@@ -192,13 +192,16 @@ export interface FixImagesResult {
 // ---- Import (SSE) ----
 
 export function startImport(opts: { limit: number; exhaustive: boolean; skipExisting: boolean }): EventSource {
-  const token = getToken()
+  void opts
   // SSE with POST body: use a temporary fetch + ReadableStream instead
   // We return a fake EventSource-like object using fetch
   throw new Error('use streamImport instead')
 }
 
-export async function* streamImport(opts: { limit: number; exhaustive: boolean; skipExisting: boolean }): AsyncGenerator<string> {
+export async function* streamImport(
+  opts: { limit: number; exhaustive: boolean; skipExisting: boolean },
+  signal?: AbortSignal,
+): AsyncGenerator<string> {
   const token = getToken()
   const res = await fetch(`${API_URL}/admin/import/restaurants`, {
     method: 'POST',
@@ -207,6 +210,7 @@ export async function* streamImport(opts: { limit: number; exhaustive: boolean; 
       'Authorization': `Bearer ${token}`,
     },
     body: JSON.stringify(opts),
+    signal,
   })
   if (!res.ok) {
     throw new Error(await res.text())

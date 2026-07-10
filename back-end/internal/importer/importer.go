@@ -148,9 +148,12 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	reachedLimit := func() bool {
 		return cfg.Limit > 0 && importedRestaurants >= cfg.Limit
 	}
+	cancelled := func() bool {
+		return ctx.Err() != nil
+	}
 
 	processPlace := func(p place, importSource string) {
-		if reachedLimit() {
+		if reachedLimit() || cancelled() {
 			return
 		}
 		progress(fmt.Sprintf("Restaurant: %s (ID: %s, Rating: %.1f)", p.DisplayName.Text, p.ID, p.Rating))
@@ -209,8 +212,11 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 			}
 		}
 
-		detail, detailErr := fetchPlaceDetails(client, cfg.APIKey, p.ID)
+		detail, detailErr := fetchPlaceDetails(ctx, client, cfg.APIKey, p.ID)
 		if detailErr != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			progress("  Place Details failed; using Nearby Search data only: " + detailErr.Error())
 		}
 		mergedPhotos := mergeUniquePhotos(p.Photos, detail.Photos)
@@ -264,23 +270,26 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 		textQueries := defaultBahrainTextSearchQueries()
 		progress(fmt.Sprintf("Running Text Search coverage with %d queries.", len(textQueries)))
 		for _, query := range textQueries {
-			if reachedLimit() {
+			if reachedLimit() || cancelled() {
 				break
 			}
 			pageToken := ""
 			for page := 1; ; page++ {
-				if reachedLimit() {
+				if reachedLimit() || cancelled() {
 					break
 				}
 				progress(fmt.Sprintf("Text Search: %q page=%d", query, page))
-				result, fetchErr := fetchTextSearchRestaurants(client, cfg.APIKey, textEndpoint, query, cfg.MaxResults, pageToken)
+				result, fetchErr := fetchTextSearchRestaurants(ctx, client, cfg.APIKey, textEndpoint, query, cfg.MaxResults, pageToken)
 				if fetchErr != nil {
 					return Result{}, fetchErr
 				}
 				for _, p := range result.Places {
+					if cancelled() {
+						break
+					}
 					processPlace(p, "text_search:"+query)
 				}
-				if reachedLimit() || strings.TrimSpace(result.NextPageToken) == "" {
+				if reachedLimit() || cancelled() || strings.TrimSpace(result.NextPageToken) == "" {
 					break
 				}
 				pageToken = result.NextPageToken
@@ -289,21 +298,28 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	}
 
 	for _, center := range searchCenters {
-		if reachedLimit() {
+		if reachedLimit() || cancelled() {
 			break
 		}
 		progress(fmt.Sprintf("Nearby Search: %s (%.4f, %.4f) radius=%.0fm", center.Name, center.Latitude, center.Longitude, cfg.RadiusMeters))
-		result, fetchErr := fetchNearbyRestaurants(client, cfg.APIKey, nearbyEndpoint, cfg.MaxResults, cfg.RadiusMeters, center)
+		result, fetchErr := fetchNearbyRestaurants(ctx, client, cfg.APIKey, nearbyEndpoint, cfg.MaxResults, cfg.RadiusMeters, center)
 		if fetchErr != nil {
 			return Result{}, fetchErr
 		}
 		for _, p := range result.Places {
+			if cancelled() {
+				break
+			}
 			if reachedLimit() {
 				progress(fmt.Sprintf("Reached import limit (%d), stopping.", cfg.Limit))
 				break
 			}
 			processPlace(p, "nearby_search:"+center.Name)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		progress("Import stopped by user.")
+		return Result{}, err
 	}
 
 	skipped := 0
@@ -321,7 +337,7 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	}, nil
 }
 
-func fetchNearbyRestaurants(client *http.Client, apiKey, endpoint string, maxResults int, radiusMeters float64, center searchCenter) (searchNearbyResponse, error) {
+func fetchNearbyRestaurants(ctx context.Context, client *http.Client, apiKey, endpoint string, maxResults int, radiusMeters float64, center searchCenter) (searchNearbyResponse, error) {
 	body := []byte(fmt.Sprintf(`{
 		"includedTypes": ["restaurant"],
 		"maxResultCount": %d,
@@ -333,7 +349,7 @@ func fetchNearbyRestaurants(client *http.Client, apiKey, endpoint string, maxRes
 		}
 	}`, maxResults, center.Latitude, center.Longitude, radiusMeters))
 
-	req, err := http.NewRequest("POST", endpoint, bytes.NewBuffer(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewBuffer(body))
 	if err != nil {
 		return searchNearbyResponse{}, err
 	}
@@ -357,7 +373,7 @@ func fetchNearbyRestaurants(client *http.Client, apiKey, endpoint string, maxRes
 	return result, json.NewDecoder(resp.Body).Decode(&result)
 }
 
-func fetchTextSearchRestaurants(client *http.Client, apiKey, endpoint, query string, pageSize int, pageToken string) (searchTextResponse, error) {
+func fetchTextSearchRestaurants(ctx context.Context, client *http.Client, apiKey, endpoint, query string, pageSize int, pageToken string) (searchTextResponse, error) {
 	body := map[string]any{
 		"textQuery":    query,
 		"pageSize":     pageSize,
@@ -378,7 +394,7 @@ func fetchTextSearchRestaurants(client *http.Client, apiKey, endpoint, query str
 	if err != nil {
 		return searchTextResponse{}, err
 	}
-	req, err := http.NewRequest("POST", endpoint, bytes.NewBuffer(payload))
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewBuffer(payload))
 	if err != nil {
 		return searchTextResponse{}, err
 	}
@@ -402,9 +418,9 @@ func fetchTextSearchRestaurants(client *http.Client, apiKey, endpoint, query str
 	return result, json.NewDecoder(resp.Body).Decode(&result)
 }
 
-func fetchPlaceDetails(client *http.Client, apiKey, placeID string) (place, error) {
+func fetchPlaceDetails(ctx context.Context, client *http.Client, apiKey, placeID string) (place, error) {
 	detailsURL := "https://places.googleapis.com/v1/places/" + url.PathEscape(placeID)
-	req, err := http.NewRequest("GET", detailsURL, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", detailsURL, nil)
 	if err != nil {
 		return place{}, err
 	}
