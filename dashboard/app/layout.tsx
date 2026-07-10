@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
 import { setToken, getToken } from '@/lib/api'
-import { UtensilsCrossed, Film, Upload, LayoutDashboard } from 'lucide-react'
+import { UtensilsCrossed, Film, Upload, LayoutDashboard, RefreshCw } from 'lucide-react'
 
 const navItems = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/restaurants', label: 'Restaurants', icon: UtensilsCrossed },
   { href: '/movies', label: 'Movies', icon: Film },
   { href: '/import', label: 'Import', icon: Upload },
+  { href: '/fix-images', label: 'Fix Images', icon: RefreshCw },
 ]
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

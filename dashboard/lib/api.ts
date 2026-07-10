@@ -34,6 +34,7 @@ export interface Restaurant {
   attributes: Record<string, unknown>
   createdAt: string
   imageCount: number
+  images?: RestaurantImage[]
 }
 
 export interface RestaurantImage {
@@ -41,6 +42,7 @@ export interface RestaurantImage {
   restaurantId: string
   url: string
   isPrimary: boolean
+  isSelected: boolean
   sortOrder: number
 }
 
@@ -126,13 +128,13 @@ export async function listRestaurantImages(restaurantId: string): Promise<Restau
   return res.json()
 }
 
-export async function addRestaurantImage(restaurantId: string, data: { url: string; isPrimary: boolean; sortOrder: number }): Promise<RestaurantImage> {
+export async function addRestaurantImage(restaurantId: string, data: { url: string; isPrimary: boolean; isSelected: boolean; sortOrder: number }): Promise<RestaurantImage> {
   const res = await apiFetch(`/admin/restaurants/${restaurantId}/images`, { method: 'POST', body: JSON.stringify(data) })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
 
-export async function updateRestaurantImage(imageId: string, data: { url: string; isPrimary: boolean; sortOrder: number }): Promise<void> {
+export async function updateRestaurantImage(imageId: string, data: { url: string; isPrimary: boolean; isSelected: boolean; sortOrder: number }): Promise<void> {
   const res = await apiFetch(`/admin/restaurants/images/${imageId}`, { method: 'PUT', body: JSON.stringify(data) })
   if (!res.ok) throw new Error(await res.text())
 }
@@ -140,6 +142,12 @@ export async function updateRestaurantImage(imageId: string, data: { url: string
 export async function deleteRestaurantImage(imageId: string): Promise<void> {
   const res = await apiFetch(`/admin/restaurants/images/${imageId}`, { method: 'DELETE' })
   if (!res.ok) throw new Error(await res.text())
+}
+
+export async function fetchRestaurantImages(restaurantId: string): Promise<{ added: number; images: RestaurantImage[] }> {
+  const res = await apiFetch(`/admin/restaurants/${restaurantId}/fetch-images`, { method: 'POST' })
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
 }
 
 // ---- Movies ----
@@ -174,6 +182,13 @@ export async function deleteMovie(id: string): Promise<void> {
   if (!res.ok) throw new Error(await res.text())
 }
 
+export interface FixImagesResult {
+  checked: number
+  removedImages: number
+  refreshedRestaurants: number
+  addedImages: number
+}
+
 // ---- Import (SSE) ----
 
 export function startImport(opts: { limit: number; exhaustive: boolean; skipExisting: boolean }): EventSource {
@@ -192,6 +207,38 @@ export async function* streamImport(opts: { limit: number; exhaustive: boolean; 
       'Authorization': `Bearer ${token}`,
     },
     body: JSON.stringify(opts),
+  })
+  if (!res.ok) {
+    throw new Error(await res.text())
+  }
+
+  const reader = res.body!.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      if (line.startsWith('data: ')) {
+        yield line.slice(6)
+      }
+    }
+  }
+}
+
+// ---- Fix Images (SSE) ----
+
+export async function* streamFixImages(): AsyncGenerator<string> {
+  const token = getToken()
+  const res = await fetch(`${API_URL}/admin/fix-images`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
   })
   if (!res.ok) {
     throw new Error(await res.text())
