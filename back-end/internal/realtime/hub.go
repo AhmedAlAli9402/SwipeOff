@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"math/rand"
 	"strings"
@@ -17,6 +18,29 @@ import (
 
 type BattleResolver func(context.Context, types.BattleFinishInput) (*types.BattleResponse, *types.ChoiceItem, *types.ChoiceItem, error)
 
+// ErrMemberNotInSession is returned when a client presents a member ID that
+// belongs to a different session than the one it is trying to join.
+var ErrMemberNotInSession = errors.New("member does not belong to this session")
+
+const (
+	// writeWait bounds a single frame write so a stalled peer cannot pin writePump forever.
+	writeWait = 10 * time.Second
+	// pongWait is how long we tolerate silence before treating the socket as dead.
+	// Clients that never send anything are kept alive by our pings.
+	pongWait = 60 * time.Second
+	// pingPeriod must be comfortably below pongWait.
+	pingPeriod = 25 * time.Second
+	// resolveTimeout bounds the whole resolver chain (6+ queries) so a hung DB
+	// cannot wedge a room's goroutine forever.
+	resolveTimeout = 20 * time.Second
+	// idleRoomTTL is how long a room with no connected clients is retained before
+	// the janitor evicts it. Long enough to survive a client reconnect, short
+	// enough that abandoned rooms do not accumulate for the process lifetime.
+	idleRoomTTL = 15 * time.Minute
+	// janitorPeriod is the room sweep interval.
+	janitorPeriod = 2 * time.Minute
+)
+
 type Hub struct {
 	store    *db.Store
 	resolver BattleResolver
@@ -25,10 +49,40 @@ type Hub struct {
 }
 
 func NewHub(store *db.Store, resolver BattleResolver) *Hub {
-	return &Hub{
+	h := &Hub{
 		store:    store,
 		resolver: resolver,
 		rooms:    make(map[string]*Room),
+	}
+	go h.janitor()
+	return h
+}
+
+// janitor evicts rooms that have had no connected clients for idleRoomTTL.
+// Without it every session ever created leaks a Room, its member/client maps and
+// a live deadline timer for the lifetime of the process.
+func (h *Hub) janitor() {
+	ticker := time.NewTicker(janitorPeriod)
+	defer ticker.Stop()
+	for range ticker.C {
+		h.sweep()
+	}
+}
+
+func (h *Hub) sweep() {
+	h.mu.Lock()
+	stale := make([]*Room, 0)
+	for id, room := range h.rooms {
+		if room.idleSince(idleRoomTTL) {
+			stale = append(stale, room)
+			delete(h.rooms, id)
+		}
+	}
+	h.mu.Unlock()
+
+	for _, room := range stale {
+		room.close()
+		log.Printf("realtime: evicted idle room %s", room.session.ID)
 	}
 }
 
@@ -94,6 +148,43 @@ type Room struct {
 	maxBattles     int
 	lastWinner     *types.ChoiceItem
 	lastWinnerSide string
+	// lastActive is bumped whenever a client attaches, detaches or sends a
+	// message; the hub janitor uses it to evict abandoned rooms.
+	lastActive time.Time
+}
+
+// idleSince reports whether the room has no connected clients and has seen no
+// activity for at least ttl.
+func (r *Room) idleSince(ttl time.Duration) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.clients) == 0 && time.Since(r.lastActive) >= ttl
+}
+
+func (r *Room) touch() {
+	r.mu.Lock()
+	r.lastActive = time.Now()
+	r.mu.Unlock()
+}
+
+// close releases the room's timer and drops any remaining clients. Only called
+// by the hub once the room is no longer reachable from h.rooms.
+func (r *Room) close() {
+	r.mu.Lock()
+	if r.deadlineTimer != nil {
+		r.deadlineTimer.Stop()
+		r.deadlineTimer = nil
+	}
+	clients := make([]*Client, 0, len(r.clients))
+	for _, c := range r.clients {
+		clients = append(clients, c)
+	}
+	r.clients = make(map[string]*Client)
+	r.mu.Unlock()
+
+	for _, c := range clients {
+		c.cleanup()
+	}
 }
 
 func NewRoom(store *db.Store, resolver BattleResolver, ses types.Session, members []types.SessionMember, initial types.BattleCandidates, timerSeconds int, autoStart bool) *Room {
@@ -117,6 +208,7 @@ func NewRoom(store *db.Store, resolver BattleResolver, ses types.Session, member
 		timerSeconds: timerSeconds,
 		voteTallies:  make(map[string]string),
 		maxBattles:   ses.MaxBattles,
+		lastActive:   time.Now(),
 	}
 	if initial.Left.ItemID != "" && initial.Right.ItemID != "" {
 		if autoStart {
@@ -183,18 +275,33 @@ func (r *Room) AddClient(ctx context.Context, memberID string, conn *websocket.C
 			r.mu.Unlock()
 			return err
 		}
+		// The member ID is supplied by the client, so it must be checked against
+		// this room. Without this a member of session A can attach to and vote in
+		// session B just by knowing both UUIDs.
+		if m.SessionID != r.session.ID {
+			r.mu.Unlock()
+			return ErrMemberNotInSession
+		}
 		member = m
 		r.members[memberID] = m
 	}
+	// Replace any existing connection for this member so a reconnect does not
+	// orphan the previous client (whose writePump would otherwise linger).
+	if prev, exists := r.clients[memberID]; exists {
+		delete(r.clients, memberID)
+		defer prev.cleanup()
+	}
 	client := NewClient(conn, memberID, r)
 	r.clients[memberID] = client
+	r.lastActive = time.Now()
+	currentBattle := r.current
 	shouldStart := r.phase == "idle" && r.current.Left.ItemID != "" && r.current.Right.ItemID != "" && len(r.members) >= 2
 	r.mu.Unlock()
 
 	go client.Listen()
 
 	if shouldStart {
-		r.startBattle(r.current)
+		r.startBattle(currentBattle)
 		return nil
 	}
 
@@ -260,6 +367,7 @@ func (r *Room) startBattle(battle types.BattleCandidates) {
 	})
 	prevWinner := r.lastWinner
 	prevSide := r.lastWinnerSide
+	maxBattles := r.maxBattles
 	r.mu.Unlock()
 
 	r.broadcastRoomState()
@@ -268,7 +376,7 @@ func (r *Room) startBattle(battle types.BattleCandidates) {
 		"right":              current.Right,
 		"deadline":           deadline,
 		"battleNumber":       battleNumber,
-		"maxBattles":         r.maxBattles,
+		"maxBattles":         maxBattles,
 		"previousWinner":     prevWinner,
 		"previousWinnerSide": prevSide,
 	})
@@ -323,6 +431,13 @@ type Client struct {
 	memberID string
 	room     *Room
 	send     chan []byte
+	// done is closed exactly once by cleanup. writePump exits on it, so the
+	// goroutine is never leaked, and Enqueue uses it to avoid queueing onto a
+	// client that is already gone. Note that send is deliberately never closed:
+	// broadcastLocked can call Enqueue concurrently with cleanup, and closing
+	// send would turn that into a send-on-closed-channel panic.
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 func NewClient(conn *websocket.Conn, memberID string, room *Room) *Client {
@@ -331,6 +446,7 @@ func NewClient(conn *websocket.Conn, memberID string, room *Room) *Client {
 		memberID: memberID,
 		room:     room,
 		send:     make(chan []byte, 8),
+		done:     make(chan struct{}),
 	}
 	go c.writePump()
 	return c
@@ -339,40 +455,81 @@ func NewClient(conn *websocket.Conn, memberID string, room *Room) *Client {
 func (c *Client) Listen() {
 	defer c.cleanup()
 	c.conn.SetReadLimit(1024)
+	// Without a read deadline a half-open connection is never reaped, which keeps
+	// its room alive and its writePump goroutine parked forever.
+	_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
+	c.conn.SetPongHandler(func(string) error {
+		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
+	})
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
-			log.Printf("client read error: %v", err)
+			if !websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				log.Printf("realtime: read error for member %s: %v", c.memberID, err)
+			}
 			return
 		}
+		_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
+		c.room.touch()
 		c.room.handleClientMessage(c, message)
 	}
 }
 
 func (c *Client) Enqueue(data []byte) {
 	select {
+	case <-c.done:
+		return
+	default:
+	}
+	select {
 	case c.send <- data:
 	default:
+		// Buffer full: the peer is not draining. Drop it rather than block
+		// broadcastLocked, which runs while holding the room lock.
 		go c.cleanup()
 	}
 }
 
 func (c *Client) writePump() {
-	for msg := range c.send {
-		_ = c.conn.WriteMessage(websocket.TextMessage, msg)
+	ticker := time.NewTicker(pingPeriod)
+	defer ticker.Stop()
+	for {
+		select {
+		case msg := <-c.send:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				go c.cleanup()
+				return
+			}
+		case <-ticker.C:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				go c.cleanup()
+				return
+			}
+		case <-c.done:
+			return
+		}
 	}
 }
 
 func (c *Client) cleanup() {
-	_ = c.conn.Close()
-	c.room.removeClient(c.memberID)
+	c.closeOnce.Do(func() {
+		close(c.done)
+		_ = c.conn.Close()
+		c.room.removeClient(c.memberID, c)
+	})
 }
 
-func (r *Room) removeClient(memberID string) {
+// removeClient drops the given client only if it is still the one registered for
+// that member. The identity check matters because a reconnect installs a new
+// Client under the same member ID, and the old client's cleanup must not evict it.
+func (r *Room) removeClient(memberID string, c *Client) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.clients[memberID]; ok {
+	if existing, ok := r.clients[memberID]; ok && (c == nil || existing == c) {
 		delete(r.clients, memberID)
+		r.lastActive = time.Now()
 		r.broadcastLocked("room.member_left", map[string]any{"memberId": memberID})
 	}
 }
@@ -419,7 +576,10 @@ func (r *Room) handleRename(c *Client, data json.RawMessage) {
 }
 
 func (r *Room) tryResolve(force bool, autoTimeout bool) {
-	ctx := context.Background()
+	// The resolver chain runs 6+ queries; bound it so a hung database cannot park
+	// this goroutine (and wedge the room in "resolving") indefinitely.
+	ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
+	defer cancel()
 	r.mu.Lock()
 	if r.phase == "completed" || r.phase == "resolving" {
 		r.mu.Unlock()
@@ -448,6 +608,7 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 	session := r.session
 	battleNumber := r.battleNumber
 	roundStarted := r.roundStarted
+	maxBattles := r.maxBattles
 	if r.deadlineTimer != nil {
 		r.deadlineTimer.Stop()
 		r.deadlineTimer = nil
@@ -480,7 +641,7 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 		winnerID = current.Right.ItemID
 	}
 
-	forceDone := r.maxBattles > 0 && battleNumber >= r.maxBattles
+	forceDone := maxBattles > 0 && battleNumber >= maxBattles
 	input := types.BattleFinishInput{
 		SessionID:   session.ID,
 		Domain:      session.Domain,
@@ -493,15 +654,23 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 	}
 
 	resp, winner, _, err := r.resolver(ctx, input)
-	if err != nil {
-		log.Printf("resolve error: %v", err)
+	if err != nil || resp == nil {
+		if err == nil {
+			err = errors.New("resolver returned no response")
+		}
+		log.Printf("realtime: resolve error in session %s battle %d: %v", session.ID, battleNumber, err)
+		// Recover instead of leaving the room stuck in "resolving" forever:
+		// handleVote only accepts votes while phase == "voting" and tryResolve
+		// early-returns on "resolving", so without this one transient DB error
+		// kills the game with no way back and no client notification.
+		r.recoverFromFailedResolve()
 		return
 	}
 	if resp.Winner == nil && winner != nil {
 		resp.Winner = winner
 	}
 
-	if forceDone && resp != nil {
+	if forceDone {
 		resp.Done = true
 	}
 
@@ -524,7 +693,7 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 		"winnerChoice": winnerChoice,
 		"autoTimeout":  autoTimeout,
 		"result":       resp,
-		"maxBattles":   r.maxBattles,
+		"maxBattles":   maxBattles,
 	}
 
 	r.mu.Lock()
@@ -544,6 +713,61 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 	}
 
 	r.startBattle(*resp.NextBattle)
+}
+
+// recoverFromFailedResolve puts a room back into a votable state after the
+// resolver failed, rearming the round deadline and telling clients why.
+func (r *Room) recoverFromFailedResolve() {
+	r.mu.Lock()
+	if r.phase != "resolving" {
+		r.mu.Unlock()
+		return
+	}
+	if r.current.Left.ItemID == "" || r.current.Right.ItemID == "" {
+		// Nothing votable to return to.
+		r.phase = "idle"
+		r.mu.Unlock()
+		r.broadcastRoomState()
+		return
+	}
+	r.phase = "voting"
+	r.voteTallies = make(map[string]string)
+	if r.timerSeconds <= 0 {
+		r.timerSeconds = 30
+	}
+	duration := time.Duration(r.timerSeconds) * time.Second
+	r.roundStarted = time.Now()
+	r.deadline = r.roundStarted.Add(duration)
+	deadline := r.deadline
+	battleNumber := r.battleNumber
+	if r.deadlineTimer != nil {
+		r.deadlineTimer.Stop()
+	}
+	r.deadlineTimer = time.AfterFunc(duration, func() {
+		r.handleDeadline(battleNumber, deadline)
+	})
+	r.mu.Unlock()
+
+	r.broadcastEvent("battle.resolve_failed", map[string]any{
+		"message":  "Could not score that round. Please vote again.",
+		"deadline": deadline,
+	})
+	r.broadcastRoomState()
+}
+
+// hostMemberID is the earliest-joined member. The backend has no explicit host
+// column, and the client derives host-ness from a URL param, so this is the one
+// ordering both sides can agree on without a schema change.
+func (r *Room) hostMemberIDLocked() string {
+	hostID := ""
+	var earliest time.Time
+	for id, m := range r.members {
+		if hostID == "" || m.JoinedAt.Before(earliest) {
+			hostID = id
+			earliest = m.JoinedAt
+		}
+	}
+	return hostID
 }
 
 func (r *Room) handleVote(c *Client, data json.RawMessage) {
@@ -609,6 +833,12 @@ func (r *Room) handleDeadline(expectedBattleNumber int, expectedDeadline time.Ti
 
 func (r *Room) handleHostNext(c *Client) {
 	r.mu.Lock()
+	// Gate on the host: this clears everyone's votes, so any connected client
+	// being able to call it is a griefing vector.
+	if host := r.hostMemberIDLocked(); host != "" && host != c.memberID {
+		r.mu.Unlock()
+		return
+	}
 	r.voteTallies = make(map[string]string)
 	r.mu.Unlock()
 }
@@ -625,7 +855,7 @@ func (h *Hub) RemoveClient(sessionID, memberID string) {
 	room, ok := h.rooms[sessionID]
 	h.mu.Unlock()
 	if ok {
-		room.removeClient(memberID)
+		room.removeClient(memberID, nil)
 	}
 }
 
