@@ -179,6 +179,14 @@ VISUAL_CUISINE_PROMPTS: dict[str, list[str]] = {
 }
 
 
+# The API serves at most this many images per restaurant
+# (Store.ListSelectedRestaurantImages caps the query at 7, and the dashboard
+# refuses to select more than 7). The primary occupies one of those slots, so
+# food images beyond the remainder are stored but left unselected: they stay
+# available for curation and re-promotion without being served to the app.
+SELECTED_IMAGE_LIMIT = 7
+
+
 @dataclass
 class Candidate:
     url: str
@@ -472,6 +480,63 @@ def choose_food_images(
     return selected[: args.max_food_images]
 
 
+@dataclass
+class ImageRow:
+    url: str
+    is_primary: bool
+    is_selected: bool
+    sort_order: int
+
+
+def build_image_rows(
+    primary_url: str,
+    food_images: list[ClassifiedPhoto],
+    all_results: list[ClassifiedPhoto],
+) -> list[ImageRow]:
+    """Lay out the restaurant_image rows to write, primary first.
+
+    The primary must always get a row of its own. choose_food_images drops the
+    primary whenever it is a logo, signage or exterior shot, so writing only the
+    food images used to delete the very image just chosen as primary — leaving
+    restaurant.primary_image_url pointing at a row that no longer exists. That
+    broke re-promotion (findBestBrandURL requires the URL to still be present),
+    hid the primary from the fix-images health check, and marked a *different*
+    image is_primary than the one recorded on the restaurant.
+
+    The Go side maintains two invariants that this must match:
+      - exactly one row has is_primary, and its url equals primary_image_url
+      - is_primary implies is_selected
+    """
+    rows: list[ImageRow] = []
+    known = {item.url for item in all_results}
+
+    if primary_url and primary_url in known:
+        rows.append(ImageRow(url=primary_url, is_primary=True, is_selected=True, sort_order=0))
+
+    for item in food_images:
+        if item.url == primary_url:
+            # Already written above as the primary row.
+            continue
+        rows.append(
+            ImageRow(
+                url=item.url,
+                is_primary=False,
+                # The primary consumes one of the served slots; anything past the
+                # limit is retained but not shown.
+                is_selected=len(rows) < SELECTED_IMAGE_LIMIT,
+                sort_order=len(rows),
+            )
+        )
+
+    # Defensive: if the primary was somehow not among the classified results,
+    # fall back to promoting the first food image so the invariants still hold.
+    if rows and not any(row.is_primary for row in rows):
+        rows[0].is_primary = True
+        rows[0].is_selected = True
+
+    return rows
+
+
 def current_cuisines(raw_cuisines: Any) -> list[str]:
     if raw_cuisines is None:
         return []
@@ -536,6 +601,14 @@ def save_restaurant_results(
         "classified_at": dt.datetime.now(dt.UTC).isoformat(),
         "model": args.model,
         "pretrained": args.pretrained,
+        # Recorded so the Go re-promotion path (promoteNewPrimary) applies the
+        # same rule and the same cut-offs this run used, instead of keeping its
+        # own copy that can silently drift out of step.
+        "thresholds": {
+            "logo": args.logo_threshold,
+            "signage": args.signage_threshold,
+            "exterior": args.exterior_threshold,
+        },
         "primary_image_url": primary_url,
         "food_image_count": len(food_images),
         "merged_cuisines": merged_cuisines,
@@ -563,16 +636,18 @@ def save_restaurant_results(
         print(json.dumps({"restaurant": restaurant["name"], "audit": audit}, indent=2))
         return
 
+    rows = build_image_rows(primary_url, food_images, all_results)
+
     with conn.transaction():
         with conn.cursor() as cur:
             cur.execute("delete from restaurant_image where restaurant_id = %s::uuid", (restaurant["id"],))
-            for idx, item in enumerate(food_images):
+            for row in rows:
                 cur.execute(
                     """
-                    insert into restaurant_image (restaurant_id, url, is_primary, sort_order)
-                    values (%s::uuid, %s, %s, %s)
+                    insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
+                    values (%s::uuid, %s, %s, %s, %s)
                     """,
-                    (restaurant["id"], item.url, idx == 0, idx),
+                    (restaurant["id"], row.url, row.is_primary, row.is_selected, row.sort_order),
                 )
             cur.execute(
                 """
