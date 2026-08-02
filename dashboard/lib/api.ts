@@ -189,79 +189,62 @@ export interface FixImagesResult {
   addedImages: number
 }
 
-// ---- Import (SSE) ----
+// ---- Server-sent event streams ----
 
-export function startImport(opts: { limit: number; exhaustive: boolean; skipExisting: boolean }): EventSource {
-  void opts
-  // SSE with POST body: use a temporary fetch + ReadableStream instead
-  // We return a fake EventSource-like object using fetch
-  throw new Error('use streamImport instead')
-}
-
-export async function* streamImport(
-  opts: { limit: number; exhaustive: boolean; skipExisting: boolean },
-  signal?: AbortSignal,
-): AsyncGenerator<string> {
+// Reads an SSE response body and yields the payload of each `data: ` line.
+// Callers must pass their AbortSignal through so that stopping the UI actually
+// cancels the request rather than just hiding it.
+async function* streamSSE(path: string, init: RequestInit, signal?: AbortSignal): AsyncGenerator<string> {
   const token = getToken()
-  const res = await fetch(`${API_URL}/admin/import/restaurants`, {
-    method: 'POST',
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...init.headers,
       'Authorization': `Bearer ${token}`,
     },
-    body: JSON.stringify(opts),
     signal,
   })
   if (!res.ok) {
     throw new Error(await res.text())
   }
+  if (!res.body) {
+    throw new Error('server returned an empty stream')
+  }
 
-  const reader = res.body!.getReader()
+  const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        yield line.slice(6)
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          yield line.slice(6)
+        }
       }
     }
+  } finally {
+    // Runs on abort and on early generator return, releasing the connection.
+    reader.cancel().catch(() => {})
   }
 }
 
-// ---- Fix Images (SSE) ----
+export function streamImport(
+  opts: { limit: number; exhaustive: boolean; skipExisting: boolean },
+  signal?: AbortSignal,
+): AsyncGenerator<string> {
+  return streamSSE(
+    '/admin/import/restaurants',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts) },
+    signal,
+  )
+}
 
-export async function* streamFixImages(): AsyncGenerator<string> {
-  const token = getToken()
-  const res = await fetch(`${API_URL}/admin/fix-images`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  })
-  if (!res.ok) {
-    throw new Error(await res.text())
-  }
-
-  const reader = res.body!.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        yield line.slice(6)
-      }
-    }
-  }
+export function streamFixImages(signal?: AbortSignal): AsyncGenerator<string> {
+  return streamSSE('/admin/fix-images', { method: 'POST' }, signal)
 }
