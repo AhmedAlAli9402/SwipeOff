@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -399,38 +400,156 @@ type fixImagesResult struct {
 	AddedImages          int `json:"addedImages"`
 }
 
-// checkGooglePhoto returns false if the URL is a google-places proxy URL that
-// resolves to a non-2xx from Google. Non-proxy URLs are assumed valid.
-func checkGooglePhoto(ctx context.Context, client *http.Client, apiKey, proxyURL string) bool {
+// photoProbeHeightPx is the image height requested when probing whether a photo
+// still exists. Places Photo bills per request regardless of size, so this does
+// not reduce cost, but it transfers roughly 1% of the bytes a 400px probe does.
+// Kept well inside the documented 1-4800 range rather than at the boundary.
+const photoProbeHeightPx = 40
+
+// photoProbe is the outcome of checking one image against Google.
+type photoProbe struct {
+	// exists is false only when Google definitively reported the photo gone.
+	exists bool
+	// status is the HTTP status Google returned, or 0 for a transport error.
+	status int
+}
+
+// conclusive reports whether the probe is trustworthy enough to act on. An
+// inconclusive probe means "we could not tell", not "the photo is fine".
+func (p photoProbe) conclusive() bool {
+	if p.status == 0 {
+		// Transport error: we learned nothing about the photo.
+		return false
+	}
+	return (p.status >= 200 && p.status < 300) ||
+		p.status == http.StatusNotFound ||
+		p.status == http.StatusGone
+}
+
+// checkGooglePhoto probes whether a google-places proxy URL still resolves.
+// Non-proxy URLs are assumed valid.
+//
+// The caller DELETES every image this reports as missing, so anything short of
+// a definitive "gone" from Google must be treated as still valid. Previously any
+// non-2xx — and any transport error — counted as missing, which meant a rate
+// limit, a Google 5xx or a network blip part-way through a run would delete good
+// images wholesale with no way to get them back short of a re-import.
+func checkGooglePhoto(ctx context.Context, client *http.Client, apiKey, proxyURL string) photoProbe {
 	if !strings.Contains(proxyURL, "/google-places/photo") {
-		return true
+		return photoProbe{exists: true, status: http.StatusOK}
 	}
 	parsed, err := url.Parse(proxyURL)
 	if err != nil {
-		return true
+		return photoProbe{exists: true}
 	}
 	photoName := parsed.Query().Get("name")
 	if photoName == "" {
-		return false
+		// A proxy URL with no photo name can never resolve; this one is on us,
+		// not on Google, and is safe to treat as gone.
+		return photoProbe{exists: false, status: http.StatusNotFound}
 	}
-	googleURL := "https://places.googleapis.com/v1/" + photoName + "/media?maxHeightPx=400"
+	googleURL := fmt.Sprintf("https://places.googleapis.com/v1/%s/media?maxHeightPx=%d", photoName, photoProbeHeightPx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, googleURL, nil)
 	if err != nil {
-		return false
+		return photoProbe{exists: true}
 	}
 	req.Header.Set("X-Goog-Api-Key", apiKey)
 	resp, err := client.Do(req)
 	if err != nil {
-		return false
+		return photoProbe{exists: true}
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp.StatusCode >= 200 && resp.StatusCode < 300
+
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return photoProbe{exists: true, status: resp.StatusCode}
+	case resp.StatusCode == http.StatusNotFound, resp.StatusCode == http.StatusGone:
+		return photoProbe{exists: false, status: resp.StatusCode}
+	default:
+		// 400, 403, 429, 5xx: not evidence the photo is gone. Keep it, and let
+		// the caller report the status so the rule can be widened once we know
+		// what Google actually returns for an expired photo name.
+		return photoProbe{exists: true, status: resp.StatusCode}
+	}
 }
 
-// findBestLogoURL scans stored photo_classification.candidates for a logo-scored
-// URL that still exists in the restaurant_image table.
-func findBestLogoURL(ctx context.Context, pool *pgxpool.Pool, restaurantID string, attrs map[string]any) string {
+// Fallback cut-offs for choosing a brand image, used only when a restaurant's
+// stored audit predates the "thresholds" block. These mirror the defaults in
+// scripts/classify_restaurant_photos.py; audits written by that script carry
+// their own values, so the two cannot silently drift apart.
+const (
+	defaultLogoThreshold     = 0.20
+	defaultSignageThreshold  = 0.18
+	defaultExteriorThreshold = 0.16
+	// legacyBrandThreshold applies to audits from the older classifier, which
+	// emitted one combined "logo_or_signage" score instead of separate logo and
+	// signage labels. That score is on a different scale, so it keeps the
+	// original cut-off rather than inheriting the newer per-label ones.
+	legacyBrandThreshold = 0.5
+)
+
+type brandThresholds struct {
+	logo     float64
+	signage  float64
+	exterior float64
+}
+
+func thresholdsFromAudit(pc map[string]any) brandThresholds {
+	thr := brandThresholds{
+		logo:     defaultLogoThreshold,
+		signage:  defaultSignageThreshold,
+		exterior: defaultExteriorThreshold,
+	}
+	raw, ok := pc["thresholds"].(map[string]any)
+	if !ok {
+		return thr
+	}
+	if v, ok := raw["logo"].(float64); ok {
+		thr.logo = v
+	}
+	if v, ok := raw["signage"].(float64); ok {
+		thr.signage = v
+	}
+	if v, ok := raw["exterior"].(float64); ok {
+		thr.exterior = v
+	}
+	return thr
+}
+
+// existingImageURLs returns the set of URLs still stored for a restaurant, so
+// candidate filtering costs one query rather than one per candidate.
+func existingImageURLs(ctx context.Context, pool *pgxpool.Pool, restaurantID string) (map[string]struct{}, error) {
+	rows, err := pool.Query(ctx, `select url from restaurant_image where restaurant_id=$1`, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	urls := map[string]struct{}{}
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		urls[u] = struct{}{}
+	}
+	return urls, rows.Err()
+}
+
+// findBestBrandURL picks a replacement primary from the stored
+// photo_classification audit, applying the same rule as choose_primary in
+// scripts/classify_restaurant_photos.py: prefer the strongest logo/signage
+// image, then fall back to a clear exterior shot.
+//
+// It handles both audit schemas. The current classifier writes separate "logo"
+// and "signage" scores; older runs (including the seeded data) wrote a single
+// combined "logo_or_signage". Reading only the latter meant this returned
+// nothing at all for any restaurant classified by the current script.
+//
+// Returns "" when no candidate clears its threshold, leaving the caller's
+// sort-order fallback to choose.
+func findBestBrandURL(ctx context.Context, pool *pgxpool.Pool, restaurantID string, attrs map[string]any) string {
 	pc, ok := attrs["photo_classification"].(map[string]any)
 	if !ok {
 		return ""
@@ -439,8 +558,19 @@ func findBestLogoURL(ctx context.Context, pool *pgxpool.Pool, restaurantID strin
 	if !ok {
 		return ""
 	}
-	bestScore := 0.5
-	bestURL := ""
+	existing, err := existingImageURLs(ctx, pool, restaurantID)
+	if err != nil {
+		return ""
+	}
+	return selectBrandURL(candidates, thresholdsFromAudit(pc), existing)
+}
+
+// selectBrandURL is the pure decision behind findBestBrandURL, split out so the
+// rule can be tested without a database.
+func selectBrandURL(candidates []any, thr brandThresholds, existing map[string]struct{}) string {
+	bestBrandURL, bestBrand := "", 0.0
+	bestExteriorURL, bestExterior := "", 0.0
+
 	for _, c := range candidates {
 		cMap, ok := c.(map[string]any)
 		if !ok {
@@ -450,21 +580,37 @@ func findBestLogoURL(ctx context.Context, pool *pgxpool.Pool, restaurantID strin
 		if u == "" {
 			continue
 		}
+		if _, still := existing[u]; !still {
+			continue
+		}
 		scores, ok := cMap["scores"].(map[string]any)
 		if !ok {
 			continue
 		}
-		logoScore, _ := scores["logo_or_signage"].(float64)
-		if logoScore <= bestScore {
-			continue
+
+		if combined, isLegacy := scores["logo_or_signage"].(float64); isLegacy {
+			if combined >= legacyBrandThreshold && combined > bestBrand {
+				bestBrand, bestBrandURL = combined, u
+			}
+		} else {
+			logo, _ := scores["logo"].(float64)
+			signage, _ := scores["signage"].(float64)
+			if (logo >= thr.logo || signage >= thr.signage) && logo+signage > bestBrand {
+				bestBrand, bestBrandURL = logo+signage, u
+			}
 		}
-		var exists bool
-		if err := pool.QueryRow(ctx, `select exists(select 1 from restaurant_image where restaurant_id=$1 and url=$2)`, restaurantID, u).Scan(&exists); err == nil && exists {
-			bestScore = logoScore
-			bestURL = u
+
+		if exterior, ok := scores["exterior"].(float64); ok {
+			if exterior >= thr.exterior && exterior > bestExterior {
+				bestExterior, bestExteriorURL = exterior, u
+			}
 		}
 	}
-	return bestURL
+
+	if bestBrandURL != "" {
+		return bestBrandURL
+	}
+	return bestExteriorURL
 }
 
 func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, preferLogo bool) error {
@@ -475,7 +621,7 @@ func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, pre
 		if len(attrsJSON) > 0 {
 			var attrs map[string]any
 			if json.Unmarshal(attrsJSON, &attrs) == nil {
-				bestURL = findBestLogoURL(ctx, s.store.Pool, restaurantID, attrs)
+				bestURL = findBestBrandURL(ctx, s.store.Pool, restaurantID, attrs)
 			}
 		}
 	}
@@ -546,6 +692,11 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	result := fixImagesResult{Checked: len(restaurants)}
 
+	// Statuses that told us nothing definitive. These images are kept; the tally
+	// is reported at the end so an outage or a rate limit during a run is visible
+	// rather than looking like a clean pass.
+	inconclusive := map[int]int{}
+
 	for _, rest := range restaurants {
 		images, err := s.store.AdminListRestaurantImages(ctx, rest.id)
 		if err != nil || len(images) == 0 {
@@ -556,7 +707,7 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 			id        string
 			url       string
 			isPrimary bool
-			bad       bool
+			probe     photoProbe
 		}
 		checks := make([]imgCheck, len(images))
 		for i, img := range images {
@@ -571,7 +722,7 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				checks[i].bad = !checkGooglePhoto(ctx, client, apiKey, checks[i].url)
+				checks[i].probe = checkGooglePhoto(ctx, client, apiKey, checks[i].url)
 			}(i)
 		}
 		wg.Wait()
@@ -579,7 +730,10 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 		var badIDs []string
 		primaryWasBad := false
 		for _, c := range checks {
-			if c.bad {
+			if !c.probe.conclusive() {
+				inconclusive[c.probe.status]++
+			}
+			if !c.probe.exists {
 				badIDs = append(badIDs, c.id)
 				if c.isPrimary {
 					primaryWasBad = true
@@ -614,6 +768,19 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 			_ = s.promoteNewPrimary(ctx, rest.id, true)
 			sendEvent(fmt.Sprintf("[%s] Primary image updated", rest.name))
 		}
+	}
+
+	if len(inconclusive) > 0 {
+		parts := make([]string, 0, len(inconclusive))
+		for status, count := range inconclusive {
+			label := strconv.Itoa(status)
+			if status == 0 {
+				label = "network error"
+			}
+			parts = append(parts, fmt.Sprintf("%s x%d", label, count))
+		}
+		sort.Strings(parts)
+		sendEvent("Kept " + strconv.Itoa(len(parts)) + " status group(s) we could not verify (" + strings.Join(parts, ", ") + ")")
 	}
 
 	resultJSON, _ := json.Marshal(result)
