@@ -38,7 +38,9 @@ func main() {
 		log.Fatal("DATABASE_URL is required (e.g., postgres://user:pass@localhost:5432/leftorright?sslmode=disable)")
 	}
 	store, err := db.New(ctx, pgURL)
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	defer store.Close()
 
 	addr := os.Getenv("SERVER_ADDR")

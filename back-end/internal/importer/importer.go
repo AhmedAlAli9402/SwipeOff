@@ -23,7 +23,7 @@ import (
 type Config struct {
 	APIKey       string
 	Pool         *pgxpool.Pool
-	Limit        int     // 0 = unlimited
+	Limit        int // 0 = unlimited
 	Exhaustive   bool
 	SkipExisting bool
 	SeenFilePath string  // "" = auto-detect
@@ -127,16 +127,16 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	}
 
 	counts := map[string]int{
-		"missing_id_or_name":     0,
-		"duplicate_place":        0,
-		"duplicate_branch":       0,
-		"type_excluded":          0,
-		"outside_bahrain":        0,
-		"previously_seen":        0,
-		"existing_db":            0,
-		"existing_check_failed":  0,
-		"invalid_name":           0,
-		"save_failed":            0,
+		"missing_id_or_name":    0,
+		"duplicate_place":       0,
+		"duplicate_branch":      0,
+		"type_excluded":         0,
+		"outside_bahrain":       0,
+		"previously_seen":       0,
+		"existing_db":           0,
+		"existing_check_failed": 0,
+		"invalid_name":          0,
+		"save_failed":           0,
 	}
 
 	importedRestaurants := 0

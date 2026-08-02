@@ -5,12 +5,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
-	"github.com/joho/godotenv"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func loadEnv() error {
