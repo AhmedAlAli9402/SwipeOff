@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A new push to the same branch supersedes the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Go
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back-end
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          # Tracks the toolchain in go.mod rather than pinning a second copy here.
+          go-version-file: back-end/go.mod
+          cache-dependency-path: back-end/go.sum
+
+      - name: gofmt
+        shell: bash
+        run: |
+          # set -e matters: gofmt exits non-zero on a file it cannot parse, and
+          # writes the reason to stderr while printing nothing to stdout. Without
+          # it this step would pass on a syntax error.
+          set -euo pipefail
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files need gofmt -w:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go build
+        run: go build ./...
+
+      # -race matters more than usual here: the realtime hub is the most
+      # concurrent code in the repo and its tests exist to catch regressions in
+      # exactly the leaks and data races that a plain `go test` would miss.
+      - name: go test (race)
+        run: go test -race -count=1 ./...
+
+  classifier:
+    name: Photo classifier
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back-end
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Deliberately no pip install: the tests stub torch/open_clip/psycopg so
+      # the pure helpers can be checked without the multi-gigabyte ML stack.
+      - name: Classifier helper tests
+        run: python3 scripts/test_classify_restaurant_photos.py
+
+  frontend:
+    name: Expo app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front-end
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Warnings are reported but do not fail the build; errors do.
+      - name: Lint
+        run: npm run lint:ci
+
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: dashboard/.nvmrc
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Reporting only, for now. There are four known react-hooks/set-state-in-effect
+      # errors from the fetch-in-useEffect pattern in layout.tsx, movies/page.tsx and
+      # restaurants/page.tsx. Gating on them today would make CI red on arrival, and a
+      # red build that everyone learns to ignore is worse than no build. Once those
+      # pages are reworked, delete continue-on-error so this blocks like the rest.
+      - name: Lint (non-blocking)
+        continue-on-error: true
+        run: npm run lint
