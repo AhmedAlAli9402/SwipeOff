@@ -8,10 +8,35 @@ front-end/node_modules/
 dist/
 web-build/
 expo-env.d.ts
+
+# env files — anchored rules were previously added *after* .env and
+# back-end/.env had already been committed, so they had no effect. These are
+# unanchored so they cover every package; the examples stay tracked.
+.env
+.env.*
+!.env.example
+!.env.*.example
 env
-back-end/.env
 back-end/env
-dashboard/
+
+# dashboard build output. This used to be a blanket `dashboard/`, which silently
+# hid every new file in the app from git (dashboard/app/fix-images/page.tsx was
+# lost this way) while the already-tracked files stayed tracked.
+dashboard/node_modules/
+dashboard/.next/
+dashboard/out/
+dashboard/next-env.d.ts
+
+# compiled helper binaries built from back-end/scripts/
+back-end/foursquare_restaurant_search
+back-end/google_places_restaurant_search
+
+# python
+__pycache__/
+*.pyc
+
+# archives
+*.zip
 
 # Native
 .kotlin/
