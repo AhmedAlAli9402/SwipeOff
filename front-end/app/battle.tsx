@@ -32,6 +32,7 @@ import {
   buildWsUrl,
   finishBattle,
   getRestaurantImages,
+  previewNextBattles,
 } from '@/lib/api';
 
 const FALLBACK_TIMER = 10;
@@ -165,6 +166,7 @@ const ScreenAmbient = memo(() => (
     />
   </>
 ));
+ScreenAmbient.displayName = 'ScreenAmbient';
 
 export default function BattleScreen() {
   const router = useRouter();
@@ -231,6 +233,7 @@ export default function BattleScreen() {
   const choiceCacheRef = useRef<Record<string, ChoiceItem>>({});
   const waitingForHostRef = useRef(waitingForHost);
   const isHostMemberRef = useRef(isHostMember);
+  const hasBattleBegunRef = useRef(hasBattleBegun);
   const topCardTranslate = useRef(new Animated.Value(0)).current;
   const bottomCardTranslate = useRef(new Animated.Value(0)).current;
   const topCardRotate = useRef(new Animated.Value(0)).current;
@@ -381,6 +384,10 @@ export default function BattleScreen() {
   }, [isHostMember]);
 
   useEffect(() => {
+    hasBattleBegunRef.current = hasBattleBegun;
+  }, [hasBattleBegun]);
+
+  useEffect(() => {
     currentBattleRef.current = currentBattle;
     if (currentBattle) {
       lastBattleRef.current = currentBattle;
@@ -392,6 +399,47 @@ export default function BattleScreen() {
       }
     }
   }, [currentBattle]);
+
+  useEffect(() => {
+    if (!currentBattle || domain !== 'restaurants') {
+      return;
+    }
+    let cancelled = false;
+
+    const preloadChoices = (choices: ChoiceItem[]) => {
+      choices.forEach((choice) => {
+        void preloadRestaurantChoiceImages(choice);
+      });
+    };
+
+    preloadChoices([currentBattle.left, currentBattle.right]);
+
+    if (!sessionId) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    previewNextBattles(sessionId, currentBattle.left.itemId, currentBattle.right.itemId)
+      .then((preview) => {
+        if (cancelled) return;
+        const nextChoices = [
+          preview.ifLeftWins?.right,
+          preview.ifRightWins?.right,
+        ].filter((choice): choice is ChoiceItem => Boolean(choice));
+        nextChoices.forEach((choice) => {
+          choiceCacheRef.current[choice.itemId] = choice;
+        });
+        preloadChoices(nextChoices);
+      })
+      .catch(() => {
+        // Preview prefetch is best-effort; the real next battle still loads normally.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentBattle, domain, sessionId]);
 
   useEffect(() => {
     if (finalChoice) {
@@ -472,7 +520,13 @@ export default function BattleScreen() {
         return;
       }
       const ws = wsRef.current;
-      if (!ws) {
+      // Also check readyState: a CLOSING/CLOSED socket that has not been nulled
+      // yet would otherwise swallow the vote, so the card flies off screen and
+      // nothing happens with no explanation.
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        setError('Not connected to the room. Your vote was not sent.');
+        stickyWinnerRef.current = null;
+        resetCardTransformsImmediate();
         releaseSelectionLock();
         return;
       }
@@ -486,6 +540,8 @@ export default function BattleScreen() {
       } catch (error) {
         console.warn('vote error', error);
         setError('Unable to send your vote.');
+        stickyWinnerRef.current = null;
+        resetCardTransformsImmediate();
         releaseSelectionLock();
       }
       return;
@@ -712,31 +768,27 @@ export default function BattleScreen() {
     }
   }, []);
 
+  // Reads isHostMember/hasBattleBegun from refs rather than closing over the
+  // state values. This callback is a dependency of the WebSocket effect below,
+  // so if its identity changed the socket would be torn down and reopened —
+  // which is exactly what used to happen on the first `battle.started` message,
+  // since that sets hasBattleBegun. See the effect for details.
   const evaluateWaiting = useCallback((list: SessionMember[]): boolean => {
-    if (!isGroupMode || !memberId || isHostMember || hasBattleBegun) {
+    if (!isGroupMode || !memberId || isHostMemberRef.current || hasBattleBegunRef.current) {
       setWaitingForHost(false);
       return false;
     }
     const shouldWait = !list.some((m) => m.id !== memberId);
     setWaitingForHost(shouldWait);
     return shouldWait;
-  }, [isGroupMode, memberId, isHostMember, hasBattleBegun]);
+  }, [isGroupMode, memberId]);
 
-  const phaseLabel = useMemo(() => {
-    switch (phase) {
-      case 'voting':
-        return 'Voting in progress';
-      case 'completed':
-        return 'Session completed';
-      case 'resolving':
-        return 'Resolving…';
-      case 'transition':
-        return 'Next battle loading';
-      default:
-        return 'Waiting to start';
-    }
-  }, [phase]);
-
+  // One socket per session. Every callback in this effect's dependency list must
+  // be identity-stable for the life of the session: anything that changes will
+  // close the live socket and open a new one, silently dropping whatever
+  // tally/deadline/resolved messages arrive in the gap, and leaving wsRef.current
+  // momentarily null so a vote becomes a no-op. If you add a dependency here,
+  // make sure it is a `useCallback` with stable deps (use a ref otherwise).
   useEffect(() => {
     if (!isGroupMode || !sessionId || !memberId) {
       return undefined;
@@ -744,6 +796,10 @@ export default function BattleScreen() {
     const wsUrl = buildWsUrl(`/ws?sessionId=${sessionId}&memberId=${memberId}`);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+
+    ws.onerror = () => {
+      setError('Lost connection to the room. Trying to stay in sync…');
+    };
 
     ws.onmessage = (event) => {
       try {
@@ -882,6 +938,9 @@ export default function BattleScreen() {
               resetCardTransformsImmediate();
               setCurrentBattle(null);
             }
+            // Update the ref synchronously: evaluateWaiting reads it, and it may
+            // run again from a later message before React flushes this setState.
+            hasBattleBegunRef.current = true;
             setHasBattleBegun(true);
             setPhase('voting');
             setTally({ leftVotes: 0, rightVotes: 0, total: 0 });
@@ -998,6 +1057,10 @@ export default function BattleScreen() {
       if (wsRef.current === ws) {
         wsRef.current = null;
       }
+      // Stop the round countdown too; its interval is owned by the socket's
+      // deadline messages, so leaving it running lets two intervals race on
+      // setCountdown if this effect ever does re-run.
+      updateCountdownFromDeadline(null);
       ws.close();
     };
   }, [isGroupMode, sessionId, memberId, updateCountdownFromDeadline, evaluateWaiting, applyIncomingLimit, mergeChoiceDetails, resetCardTransformsImmediate]);
@@ -1172,7 +1235,7 @@ export default function BattleScreen() {
             end={{ x: 0.5, y: 1 }}
           />
           <Text style={styles.fallbackTitle}>Waiting for the host…</Text>
-          <Text style={styles.waitingHint}>The battle starts once everyone's in the room.</Text>
+          <Text style={styles.waitingHint}>The battle starts once everyone&apos;s in the room.</Text>
 
           <View style={styles.waitingInfoBlock}>
             <Text style={styles.waitingBlockLabel}>Settings</Text>
@@ -2726,7 +2789,9 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
         source={{ uri: mediaPrimary }}
         style={styles.cardImage}
         contentFit="contain"
-        cachePolicy="none"
+        // Matches the memory-disk prefetch above. "none" made every render
+        // refetch, discarding the preload and paying Google for each view.
+        cachePolicy="memory-disk"
         recyclingKey={imageKey}
         transition={0}
         priority="high"
@@ -2835,7 +2900,9 @@ function RestaurantCardContent({ choice, details }: CardContentProps) {
           source={{ uri: mediaPrimary }}
           style={styles.cardImage}
           contentFit="contain"
-          cachePolicy="none"
+          // Matches the memory-disk prefetch above. "none" made every render
+          // refetch, discarding the preload and paying Google for each view.
+          cachePolicy="memory-disk"
           recyclingKey={imageKey}
           transition={0}
           priority="high"

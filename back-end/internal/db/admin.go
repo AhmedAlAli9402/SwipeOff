@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 
@@ -11,16 +12,16 @@ import (
 )
 
 type AdminRestaurant struct {
-	ID             string         `json:"id"`
-	Name           string         `json:"name"`
-	Price          *string        `json:"price"`
-	Cuisines       []string       `json:"cuisines"`
-	City           *string        `json:"city"`
-	PrimaryImageURL *string       `json:"primaryImageUrl"`
-	Attributes     map[string]any `json:"attributes"`
-	CreatedAt      time.Time      `json:"createdAt"`
-	ImageCount     int            `json:"imageCount"`
-	Images         []AdminRestaurantImage `json:"images,omitempty"`
+	ID              string                 `json:"id"`
+	Name            string                 `json:"name"`
+	Price           *string                `json:"price"`
+	Cuisines        []string               `json:"cuisines"`
+	City            *string                `json:"city"`
+	PrimaryImageURL *string                `json:"primaryImageUrl"`
+	Attributes      map[string]any         `json:"attributes"`
+	CreatedAt       time.Time              `json:"createdAt"`
+	ImageCount      int                    `json:"imageCount"`
+	Images          []AdminRestaurantImage `json:"images,omitempty"`
 }
 
 type AdminMovie struct {
@@ -592,4 +593,42 @@ func (s *Store) AdminUpdateMovie(ctx context.Context, id, title string, year *in
 func (s *Store) AdminDeleteMovie(ctx context.Context, id string) error {
 	_, err := s.Pool.Exec(ctx, `delete from movie where id = $1`, id)
 	return err
+}
+
+// MarkPhotoUnavailable hides every stored image whose proxy URL carries the
+// given Google photo name, returning the restaurant it belonged to and whether
+// one of the hidden rows was the primary.
+//
+// The rows are hidden (is_selected = false) rather than deleted so that the
+// dashboard can still see them and a later reconcile can replace them. Returns
+// an empty restaurant ID when the photo is not one of ours.
+//
+// The URL is stored as a proxy link with the photo name percent-encoded in the
+// query string, so the match is a substring test on the encoded form. That is a
+// sequential scan of restaurant_image; it is acceptable because the caller runs
+// this at most once per photo name per hour, off the request path.
+func (s *Store) MarkPhotoUnavailable(ctx context.Context, photoName string) (restaurantID string, wasPrimary bool, err error) {
+	encoded := url.QueryEscape(photoName)
+
+	rows, err := s.Pool.Query(ctx, `
+		update restaurant_image
+		set is_selected = false
+		where url like '%' || $1 || '%' and is_selected = true
+		returning restaurant_id::text, is_primary
+	`, encoded)
+	if err != nil {
+		return "", false, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id string
+		var primary bool
+		if err := rows.Scan(&id, &primary); err != nil {
+			return "", false, err
+		}
+		restaurantID = id
+		wasPrimary = wasPrimary || primary
+	}
+	return restaurantID, wasPrimary, rows.Err()
 }
