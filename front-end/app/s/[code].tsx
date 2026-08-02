@@ -47,9 +47,10 @@ export default function JoinByCodeScreen() {
           memberId: response.memberId,
           domain: response.domain,
           timer: String(response.timerSeconds ?? 10),
-          initialBattle: undefined,
+          initialBattle: response.currentBattle ? JSON.stringify(response.currentBattle) : undefined,
           isGroup: 'true',
-          isHost: 'false',
+          isHost: response.isHost ? 'true' : 'false',
+          questionCount: response.maxBattles ? String(response.maxBattles) : undefined,
         },
       });
     } catch (err) {

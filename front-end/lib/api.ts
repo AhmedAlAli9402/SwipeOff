@@ -49,6 +49,11 @@ export interface BattleResponse {
   nextBattle?: BattleCandidates;
 }
 
+export interface PreviewNextResponse {
+  ifLeftWins?: BattleCandidates;
+  ifRightWins?: BattleCandidates;
+}
+
 export interface FinishBattlePayload {
   sessionId: string;
   domain: Domain;
@@ -77,7 +82,7 @@ export interface RestaurantListItem {
   primaryImageUrl?: string | null;
 }
 
-const DEFAULT_BASE_URL = 'http://10.10.5.13:8081';
+const DEFAULT_BASE_URL = 'http://10.247.246.210:8081';
 
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
 
@@ -167,6 +172,11 @@ export async function finishBattle(payload: FinishBattlePayload): Promise<Battle
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function previewNextBattles(sessionId: string, leftId: string, rightId: string): Promise<PreviewNextResponse> {
+  const params = new URLSearchParams({ leftId, rightId });
+  return request<PreviewNextResponse>(`/sessions/${sessionId}/preview-next?${params}`);
 }
 
 export async function listRestaurants(category: 'all' | 'dessert' = 'all'): Promise<RestaurantListItem[]> {
