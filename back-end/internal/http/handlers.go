@@ -829,8 +829,10 @@ func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (typ
 	return *first, *second, nil
 }
 
-func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID string, battles int) logic.RestaurantDiversity {
-	div := logic.RestaurantDiversity{RecentBuckets: map[string]int{}, Battles: battles}
+func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID string, battles, maxBattles int) logic.RestaurantDiversity {
+	// maxBattles is passed through so the diversity windows can scale with the
+	// session length instead of using fixed battle counts.
+	div := logic.RestaurantDiversity{RecentBuckets: map[string]int{}, Battles: battles, MaxBattles: maxBattles}
 	rows, err := s.store.Pool.Query(ctx, `
 		with recent as (
 			select left_item_id, right_item_id
@@ -913,7 +915,7 @@ func (s *Server) selectNextChallenger(ctx context.Context, ses types.Session, wi
 	_, high := logic.Clamp(target+band, 0, 1)
 	var restaurantDiv *logic.RestaurantDiversity
 	if ses.Domain == types.DomainRestaurants {
-		div := s.restaurantDiversityContext(ctx, ses.ID, ses.BattlesCount)
+		div := s.restaurantDiversityContext(ctx, ses.ID, ses.BattlesCount, ses.MaxBattles)
 		restaurantDiv = &div
 	}
 
@@ -963,7 +965,7 @@ func (s *Server) selectNearestUnseen(ctx context.Context, sessionID string, doma
 	if domain == types.DomainRestaurants {
 		ses, err := s.store.GetSession(ctx, sessionID)
 		if err == nil {
-			div := s.restaurantDiversityContext(ctx, sessionID, ses.BattlesCount)
+			div := s.restaurantDiversityContext(ctx, sessionID, ses.BattlesCount, ses.MaxBattles)
 			cands = logic.DiversifyRestaurantCandidates(cands, incumbent, div, domain)
 		}
 	}

@@ -24,6 +24,40 @@ type RestaurantDiversity struct {
 	RecentBuckets map[string]int
 	// Battles is how many battles this session has already resolved.
 	Battles int
+	// MaxBattles is the session's configured length, or 0 when unbounded. The
+	// diversity windows scale with it.
+	MaxBattles int
+}
+
+// The windows were the bare constants 6 and 10 regardless of session length, so
+// a 5-battle session never left maximum diversity pressure while a 30-battle one
+// switched it off a third of the way through. They are now proportional, and
+// anchored so a 15-battle session reproduces the original numbers exactly.
+const (
+	anchorUnseenWindow    = 6
+	anchorDifferentWindow = 10
+	anchorSessionLength   = 15
+)
+
+// diversityWindows returns how many battles the strong ("prefer a bucket not
+// seen recently") and weak ("prefer any bucket but the incumbent's") preferences
+// stay in force for.
+func diversityWindows(maxBattles int) (unseen, different int) {
+	if maxBattles <= 0 {
+		// Unbounded session: there is no length to scale against.
+		return anchorUnseenWindow, anchorDifferentWindow
+	}
+	scale := float64(maxBattles) / anchorSessionLength
+	unseen = int(math.Round(anchorUnseenWindow * scale))
+	different = int(math.Round(anchorDifferentWindow * scale))
+	if unseen < 1 {
+		// Even a very short session gets one round of exploration.
+		unseen = 1
+	}
+	if different < unseen {
+		different = unseen
+	}
+	return unseen, different
 }
 
 // FilterByBand keeps the candidates whose distance from the incumbent falls
@@ -39,8 +73,48 @@ func FilterByBand(cands []types.ChoiceItem, incumbent types.ChoiceItem, domain t
 	return out
 }
 
+// bucketForCuisine maps a single cuisine tag onto a broad family, or "" if the
+// tag is not one we recognise.
+func bucketForCuisine(cuisine string) string {
+	switch normalizeCuisine(cuisine) {
+	case "bahraini", "middleeastern", "arab", "arabic", "lebanese", "turkish", "persian", "shawarma", "falafel", "grill", "kebab":
+		return "middle_eastern"
+	case "indian", "pakistani", "asian", "chinese", "japanese", "korean", "thai", "vietnamese", "filipino", "malaysian", "sushi", "ramen", "noodles":
+		return "asian"
+	case "burger", "burgers", "american", "fastfood", "friedchicken", "chicken", "pizza", "sandwich", "hotdogs":
+		return "western_casual"
+	case "italian", "french", "greek", "spanish", "european", "mediterranean":
+		return "european"
+	case "seafood", "fish", "fishandchips":
+		return "seafood"
+	case "healthy", "vegetarian", "vegan", "salad":
+		return "healthy"
+	case "cafe", "coffee", "breakfast", "brunch", "dessert", "bakery":
+		return "cafe_dessert"
+	case "mexican", "latinamerican", "brazilian", "peruvian", "argentinian":
+		return "latin"
+	}
+	return ""
+}
+
 // CuisineBucket groups a restaurant's cuisine tags into one of a few broad
 // families, which is what the diversity rules reason about.
+//
+// The first tag that maps to a family wins, and that is deliberate rather than
+// incidental: tag order carries authority. The importer writes Google's cuisine
+// types, and the photo classifier appends what it inferred from the images
+// (merge_cuisines in scripts/classify_restaurant_photos.py is
+// `existing + visual_tags`). So the earliest tags are the ones we trust most.
+//
+// A majority vote over the tags was tried and measured against the seeded data.
+// It was worse: the classifier's visual tags are generic descriptors
+// (Breakfast, Dessert, Cafe) that pad the list, so counting them outvoted the
+// real cuisine and moved a seafood restaurant tagged
+// [Seafood Breakfast Dessert Cafe] into cafe_dessert. Trusting the first tag is
+// the better rule on this data.
+//
+// The consequence to be aware of: reordering a restaurant's cuisines — by hand
+// in the dashboard, say — can change its bucket, because order is information.
 func CuisineBucket(item types.ChoiceItem) string {
 	cuisines, ok := item.Attributes["cuisines"].([]any)
 	if !ok || len(cuisines) == 0 {
@@ -51,25 +125,12 @@ func CuisineBucket(item types.ChoiceItem) string {
 		if !ok {
 			continue
 		}
-		switch normalizeCuisine(cuisine) {
-		case "bahraini", "middleeastern", "arab", "arabic", "lebanese", "turkish", "persian", "shawarma", "falafel", "grill", "kebab":
-			return "middle_eastern"
-		case "indian", "pakistani", "asian", "chinese", "japanese", "korean", "thai", "vietnamese", "filipino", "malaysian", "sushi", "ramen", "noodles":
-			return "asian"
-		case "burger", "burgers", "american", "fastfood", "friedchicken", "chicken", "pizza", "sandwich", "hotdogs":
-			return "western_casual"
-		case "italian", "french", "greek", "spanish", "european", "mediterranean":
-			return "european"
-		case "seafood", "fish", "fishandchips":
-			return "seafood"
-		case "healthy", "vegetarian", "vegan", "salad":
-			return "healthy"
-		case "cafe", "coffee", "breakfast", "brunch", "dessert", "bakery":
-			return "cafe_dessert"
-		case "mexican", "latinamerican", "brazilian", "peruvian", "argentinian":
-			return "latin"
+		if bucket := bucketForCuisine(cuisine); bucket != "" {
+			return bucket
 		}
 	}
+	// Nothing mapped: fall back to the first tag as its own ad-hoc bucket, so
+	// two unmapped restaurants sharing a cuisine still count as alike.
 	if first, ok := cuisines[0].(string); ok && strings.TrimSpace(first) != "" {
 		return normalizeCuisine(first)
 	}
@@ -98,7 +159,8 @@ func DiversityValue(item types.ChoiceItem, incumbent types.ChoiceItem, div *Rest
 	if bucket == incumbentBucket {
 		value -= 0.55
 	}
-	if div.Battles < 6 && recentCount == 0 && bucket != incumbentBucket {
+	unseenWindow, _ := diversityWindows(div.MaxBattles)
+	if div.Battles < unseenWindow && recentCount == 0 && bucket != incumbentBucket {
 		value += 0.85
 	}
 	return value
@@ -110,6 +172,7 @@ func DiversifyRestaurantCandidates(cands []types.ChoiceItem, incumbent types.Cho
 	if domain != types.DomainRestaurants || len(cands) <= 1 {
 		return cands
 	}
+	unseenWindow, differentWindow := diversityWindows(div.MaxBattles)
 	incumbentBucket := CuisineBucket(incumbent)
 	unseenBuckets := []types.ChoiceItem{}
 	differentBucket := []types.ChoiceItem{}
@@ -117,7 +180,7 @@ func DiversifyRestaurantCandidates(cands []types.ChoiceItem, incumbent types.Cho
 		bucket := CuisineBucket(cand)
 		if bucket != incumbentBucket {
 			differentBucket = append(differentBucket, cand)
-			if div.Battles < 6 && div.RecentBuckets[bucket] == 0 {
+			if div.Battles < unseenWindow && div.RecentBuckets[bucket] == 0 {
 				unseenBuckets = append(unseenBuckets, cand)
 			}
 		}
@@ -125,7 +188,7 @@ func DiversifyRestaurantCandidates(cands []types.ChoiceItem, incumbent types.Cho
 	if len(unseenBuckets) > 0 {
 		return unseenBuckets
 	}
-	if div.Battles < 10 && len(differentBucket) > 0 {
+	if div.Battles < differentWindow && len(differentBucket) > 0 {
 		return differentBucket
 	}
 	return cands
