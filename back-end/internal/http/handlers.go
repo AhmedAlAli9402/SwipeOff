@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"math/rand"
 	"net/http"
 	"net/url"
@@ -830,67 +829,8 @@ func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (typ
 	return *first, *second, nil
 }
 
-func filterByBand(cands []types.ChoiceItem, incumbent types.ChoiceItem, domain types.Domain, low, high float64) []types.ChoiceItem {
-	out := []types.ChoiceItem{}
-	for _, it := range cands {
-		d := logic.AttrDistance(incumbent, it, domain)
-		if d >= low && d <= high {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
-type restaurantDiversity struct {
-	recentBuckets map[string]int
-	battles       int
-}
-
-func cuisineBucket(item types.ChoiceItem) string {
-	cuisines, ok := item.Attributes["cuisines"].([]any)
-	if !ok || len(cuisines) == 0 {
-		return "other"
-	}
-	for _, raw := range cuisines {
-		cuisine, ok := raw.(string)
-		if !ok {
-			continue
-		}
-		switch normalizeCuisine(cuisine) {
-		case "bahraini", "middleeastern", "arab", "arabic", "lebanese", "turkish", "persian", "shawarma", "falafel", "grill", "kebab":
-			return "middle_eastern"
-		case "indian", "pakistani", "asian", "chinese", "japanese", "korean", "thai", "vietnamese", "filipino", "malaysian", "sushi", "ramen", "noodles":
-			return "asian"
-		case "burger", "burgers", "american", "fastfood", "friedchicken", "chicken", "pizza", "sandwich", "hotdogs":
-			return "western_casual"
-		case "italian", "french", "greek", "spanish", "european", "mediterranean":
-			return "european"
-		case "seafood", "fish", "fishandchips":
-			return "seafood"
-		case "healthy", "vegetarian", "vegan", "salad":
-			return "healthy"
-		case "cafe", "coffee", "breakfast", "brunch", "dessert", "bakery":
-			return "cafe_dessert"
-		case "mexican", "latinamerican", "brazilian", "peruvian", "argentinian":
-			return "latin"
-		}
-	}
-	if first, ok := cuisines[0].(string); ok && strings.TrimSpace(first) != "" {
-		return normalizeCuisine(first)
-	}
-	return "other"
-}
-
-func normalizeCuisine(cuisine string) string {
-	cuisine = strings.ToLower(strings.TrimSpace(cuisine))
-	replacer := strings.NewReplacer(" ", "", "_", "", "-", "", "&", "and", "'", "")
-	cuisine = replacer.Replace(cuisine)
-	cuisine = strings.TrimSuffix(cuisine, "restaurant")
-	return cuisine
-}
-
-func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID string, battles int) restaurantDiversity {
-	div := restaurantDiversity{recentBuckets: map[string]int{}, battles: battles}
+func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID string, battles int) logic.RestaurantDiversity {
+	div := logic.RestaurantDiversity{RecentBuckets: map[string]int{}, Battles: battles}
 	rows, err := s.store.Pool.Query(ctx, `
 		with recent as (
 			select left_item_id, right_item_id
@@ -922,7 +862,7 @@ func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID strin
 		for _, cuisine := range cuisines {
 			attrs["cuisines"] = append(attrs["cuisines"].([]any), cuisine)
 		}
-		div.recentBuckets[cuisineBucket(types.ChoiceItem{Attributes: attrs})]++
+		div.RecentBuckets[logic.CuisineBucket(types.ChoiceItem{Attributes: attrs})]++
 	}
 	return div
 }
@@ -949,80 +889,9 @@ func (s *Server) restaurantBucketCounts(ctx context.Context, sessionID string) m
 		for _, cuisine := range cuisines {
 			attrs["cuisines"] = append(attrs["cuisines"].([]any), cuisine)
 		}
-		counts[cuisineBucket(types.ChoiceItem{Attributes: attrs})]++
+		counts[logic.CuisineBucket(types.ChoiceItem{Attributes: attrs})]++
 	}
 	return counts
-}
-
-func diversityValue(item types.ChoiceItem, incumbent types.ChoiceItem, div *restaurantDiversity, domain types.Domain) float64 {
-	if div == nil || domain != types.DomainRestaurants {
-		return 0
-	}
-	bucket := cuisineBucket(item)
-	incumbentBucket := cuisineBucket(incumbent)
-	recentCount := div.recentBuckets[bucket]
-
-	value := -0.45 * float64(recentCount)
-	if bucket == incumbentBucket {
-		value -= 0.55
-	}
-	if div.battles < 6 && recentCount == 0 && bucket != incumbentBucket {
-		value += 0.85
-	}
-	return value
-}
-
-func diversifyRestaurantCandidates(cands []types.ChoiceItem, incumbent types.ChoiceItem, div restaurantDiversity, domain types.Domain) []types.ChoiceItem {
-	if domain != types.DomainRestaurants || len(cands) <= 1 {
-		return cands
-	}
-	incumbentBucket := cuisineBucket(incumbent)
-	unseenBuckets := []types.ChoiceItem{}
-	differentBucket := []types.ChoiceItem{}
-	for _, cand := range cands {
-		bucket := cuisineBucket(cand)
-		if bucket != incumbentBucket {
-			differentBucket = append(differentBucket, cand)
-			if div.battles < 6 && div.recentBuckets[bucket] == 0 {
-				unseenBuckets = append(unseenBuckets, cand)
-			}
-		}
-	}
-	if len(unseenBuckets) > 0 {
-		return unseenBuckets
-	}
-	if div.battles < 10 && len(differentBucket) > 0 {
-		return differentBucket
-	}
-	return cands
-}
-
-// The global math/rand source has been seeded automatically since Go 1.20.
-// Calling rand.Seed here (as this used to) replaced that with a clock-derived
-// seed, so two calls landing in the same coarse tick — routine when concurrent
-// group battles resolve together — produced identical sequences.
-func (s *Server) rankBest(cands []types.ChoiceItem, incumbent types.ChoiceItem, pref *types.SessionPref, target float64, domain types.Domain, div *restaurantDiversity) types.ChoiceItem {
-	best := cands[0]
-	bestVal := -1e9
-	for _, it := range cands {
-		sc := logic.Score(it, pref)
-		dist := logic.AttrDistance(incumbent, it, domain)
-		val := sc - 2.0*math.Abs(dist-target) + diversityValue(it, incumbent, div, domain) + (rand.Float64() * 0.05)
-		if val > bestVal {
-			bestVal = val
-			best = it
-		}
-	}
-	return best
-}
-
-func useRandomRestaurantChallenger(ses types.Session) bool {
-	if ses.Domain != types.DomainRestaurants || ses.MaxBattles <= 0 {
-		return false
-	}
-	nextBattleNumber := ses.BattlesCount + 1
-	firstHalfBattleCount := (ses.MaxBattles + 1) / 2
-	return nextBattleNumber <= firstHalfBattleCount
 }
 
 func (s *Server) selectExplorationRestaurant(ctx context.Context, sessionID string, incumbent types.ChoiceItem) (types.ChoiceItem, bool) {
@@ -1030,50 +899,25 @@ func (s *Server) selectExplorationRestaurant(ctx context.Context, sessionID stri
 	if len(cands) == 0 {
 		return types.ChoiceItem{}, false
 	}
-	bucketCounts := s.restaurantBucketCounts(ctx, sessionID)
-	incumbentBucket := cuisineBucket(incumbent)
-	bestCount := int(^uint(0) >> 1)
-	balanced := []types.ChoiceItem{}
-	for _, cand := range cands {
-		bucket := cuisineBucket(cand)
-		if bucket == incumbentBucket && len(cands) > 1 {
-			continue
-		}
-		count := bucketCounts[bucket]
-		if count < bestCount {
-			bestCount = count
-			balanced = []types.ChoiceItem{cand}
-		} else if count == bestCount {
-			balanced = append(balanced, cand)
-		}
-	}
+	balanced := logic.BalanceByBucket(cands, s.restaurantBucketCounts(ctx, sessionID), incumbent)
 	if len(balanced) == 0 {
-		bestCount = int(^uint(0) >> 1)
-		for _, cand := range cands {
-			count := bucketCounts[cuisineBucket(cand)]
-			if count < bestCount {
-				bestCount = count
-				balanced = []types.ChoiceItem{cand}
-			} else if count == bestCount {
-				balanced = append(balanced, cand)
-			}
-		}
+		return types.ChoiceItem{}, false
 	}
 	return balanced[rand.Intn(len(balanced))], true
 }
 
 func (s *Server) selectNextChallenger(ctx context.Context, ses types.Session, winner types.ChoiceItem, pref *types.SessionPref, markSeen bool) (types.ChoiceItem, bool) {
-	target := rampTarget(ses.BattlesCount)
+	target := logic.RampTarget(ses.BattlesCount)
 	band := 0.06
-	low, _ := clamp(target-band, 0, 1)
-	_, high := clamp(target+band, 0, 1)
-	var restaurantDiv *restaurantDiversity
+	low, _ := logic.Clamp(target-band, 0, 1)
+	_, high := logic.Clamp(target+band, 0, 1)
+	var restaurantDiv *logic.RestaurantDiversity
 	if ses.Domain == types.DomainRestaurants {
 		div := s.restaurantDiversityContext(ctx, ses.ID, ses.BattlesCount)
 		restaurantDiv = &div
 	}
 
-	if useRandomRestaurantChallenger(ses) {
+	if logic.UseExplorationPhase(ses) {
 		if challenger, ok := s.selectExplorationRestaurant(ctx, ses.ID, winner); ok {
 			if markSeen {
 				_ = s.store.MarkSeen(ctx, ses.ID, ses.Domain, challenger.ItemID)
@@ -1085,20 +929,20 @@ func (s *Server) selectNextChallenger(ctx context.Context, ses types.Session, wi
 	wWidth := band
 	for tries := 0; tries < 3; tries++ {
 		cands := s.fetchCandidates(ctx, ses.ID, ses.Domain, winner.ItemID, 120)
-		filtered := filterByBand(cands, winner, ses.Domain, low, high)
+		filtered := logic.FilterByBand(cands, winner, ses.Domain, low, high)
 		if restaurantDiv != nil {
-			filtered = diversifyRestaurantCandidates(filtered, winner, *restaurantDiv, ses.Domain)
+			filtered = logic.DiversifyRestaurantCandidates(filtered, winner, *restaurantDiv, ses.Domain)
 		}
 		if len(filtered) > 0 {
-			challenger := s.rankBest(filtered, winner, pref, target, ses.Domain, restaurantDiv)
+			challenger := logic.RankBest(filtered, winner, pref, target, ses.Domain, restaurantDiv)
 			if markSeen {
 				_ = s.store.MarkSeen(ctx, ses.ID, ses.Domain, challenger.ItemID)
 			}
 			return challenger, true
 		}
 		wWidth *= 1.8
-		low, _ = clamp(target-wWidth, 0, 1)
-		_, high = clamp(target+wWidth, 0, 1)
+		low, _ = logic.Clamp(target-wWidth, 0, 1)
+		_, high = logic.Clamp(target+wWidth, 0, 1)
 	}
 
 	if nearest, ok := s.selectNearestUnseen(ctx, ses.ID, ses.Domain, winner); ok {
@@ -1120,7 +964,7 @@ func (s *Server) selectNearestUnseen(ctx context.Context, sessionID string, doma
 		ses, err := s.store.GetSession(ctx, sessionID)
 		if err == nil {
 			div := s.restaurantDiversityContext(ctx, sessionID, ses.BattlesCount)
-			cands = diversifyRestaurantCandidates(cands, incumbent, div, domain)
+			cands = logic.DiversifyRestaurantCandidates(cands, incumbent, div, domain)
 		}
 	}
 	best := cands[0]
@@ -1132,21 +976,6 @@ func (s *Server) selectNearestUnseen(ctx context.Context, sessionID string, doma
 		}
 	}
 	return best, true
-}
-
-func rampTarget(battles int) float64 {
-	// Start wide, get tighter (distance target from 0..1). Floor prevents getting too similar.
-	base := 0.60
-	step := 0.08
-	floor := 0.15
-	t := base - step*float64(battles)
-	if t < floor {
-		t = floor
-	}
-	return t
-}
-func clamp(x, lo, hi float64) (float64, float64) {
-	return math.Max(lo, x), math.Min(hi, x)
 }
 
 // ErrInvalidBattleInput marks a battle result that is structurally impossible,
