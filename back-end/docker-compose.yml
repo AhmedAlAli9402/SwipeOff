@@ -9,7 +9,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./initdb:/docker-entrypoint-initdb.d:ro
+      # No docker-entrypoint-initdb.d mount: the schema is owned by the
+      # migrations in internal/db/migrations, applied by the API on startup.
+      # Mounting the seed SQL here would run it before the API has created any
+      # tables, and would also make the schema definition live in two places.
+      # Load sample data explicitly instead:  go run ./seed
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s

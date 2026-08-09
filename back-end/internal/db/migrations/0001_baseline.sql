@@ -1,16 +1,34 @@
--- ---------- Extensions
+-- Baseline schema.
+--
+-- This reproduces what initdb/001_schema.sql created, and is written to be safe
+-- against three starting points: an empty database, a database created by that
+-- old init script, and a database that has already had this migration applied.
+--
+-- Index names are spelled out to match the names Postgres generated for the
+-- unnamed `create index on ...` statements in the original script, so that
+-- running this against an existing database does not build a second copy of
+-- every index under a different name.
+
 create extension if not exists "uuid-ossp";
 
--- ---------- Users & Sessions
-create table app_user (
+-- ---------- Users & sessions
+
+create table if not exists app_user (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now()
 );
 
--- Domain is constrained to current supported types; add more later.
-create type decision_domain as enum ('restaurants', 'movies');
+do $do$
+begin
+  if not exists (select 1 from pg_type where typname = 'decision_domain') then
+    create type decision_domain as enum ('restaurants', 'movies');
+  end if;
+end
+$do$;
 
-create table decision_session (
+-- max_battles is deliberately absent here: it was never in the original script
+-- and is added by 0002, which mirrors how existing databases actually evolved.
+create table if not exists decision_session (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references app_user(id),
   domain decision_domain not null,
@@ -21,25 +39,22 @@ create table decision_session (
   created_at timestamptz not null default now()
 );
 
--- Per-session preference profile (attribute weights & numeric targets)
-create table session_pref (
+create table if not exists session_pref (
   session_id uuid primary key references decision_session(id) on delete cascade,
-  -- enums & sets: {"price":{"$":-0.3,"$$":0.4,...}, "cuisine":{"Italian":0.8,...}, "genre":{"Action":0.5,...}}
   attr_weights jsonb not null default '{}'::jsonb,
-  -- numerics: {"distance_km":4.0, "rating":4.3, "year":2018}
   num_targets  jsonb not null default '{}'::jsonb
 );
 
-create table session_member (
+create table if not exists session_member (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references decision_session(id) on delete cascade,
   display_name text not null,
   joined_at timestamptz not null default now()
 );
 
-create index on session_member (session_id);
+create index if not exists session_member_session_id_idx on session_member (session_id);
 
-create table battle_member_vote (
+create table if not exists battle_member_vote (
   id bigserial primary key,
   session_id uuid not null references decision_session(id) on delete cascade,
   member_id uuid not null references session_member(id) on delete cascade,
@@ -49,18 +64,17 @@ create table battle_member_vote (
   unique (session_id, battle_number, member_id)
 );
 
-create index on battle_member_vote (session_id, battle_number);
+create index if not exists battle_member_vote_session_id_battle_number_idx
+  on battle_member_vote (session_id, battle_number);
 
--- Track which options have been shown in a session (avoid repeats)
-create table session_seen_option (
+create table if not exists session_seen_option (
   session_id uuid not null references decision_session(id) on delete cascade,
   domain decision_domain not null,
   item_id uuid not null,
   primary key (session_id, domain, item_id)
 );
 
--- Battle log (polymorphic by domain + id pair)
-create table battle_vote (
+create table if not exists battle_vote (
   id bigserial primary key,
   session_id uuid not null references decision_session(id) on delete cascade,
   domain decision_domain not null,
@@ -72,23 +86,33 @@ create table battle_vote (
   decided_at timestamptz not null default now()
 );
 
-create index on battle_vote (session_id);
+create index if not exists battle_vote_session_id_idx on battle_vote (session_id);
 
--- ---------- Content: Restaurants
-create type price_bucket as enum ('$', '$$', '$$$', '$$$$');
+-- ---------- Content: restaurants
 
-create table restaurant (
+-- Tagged $do$ rather than $$: the enum values themselves contain $$, and the
+-- server's lexer does not treat single quotes as protecting a dollar-quote
+-- delimiter, so a plain $$ body would end early inside '$$'.
+do $do$
+begin
+  if not exists (select 1 from pg_type where typname = 'price_bucket') then
+    create type price_bucket as enum ('$', '$$', '$$$', '$$$$');
+  end if;
+end
+$do$;
+
+create table if not exists restaurant (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   price price_bucket,
-  cuisines text[] not null default '{}',      -- e.g., {'Italian','Pizza'}
+  cuisines text[] not null default '{}',
   city text,
-  primary_image_url text,                     -- convenience (derived from images)
-  attributes jsonb not null default '{}'::jsonb,  -- any extra structured flags
+  primary_image_url text,
+  attributes jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 
-create table restaurant_image (
+create table if not exists restaurant_image (
   id uuid primary key default gen_random_uuid(),
   restaurant_id uuid not null references restaurant(id) on delete cascade,
   url text not null,
@@ -97,32 +121,32 @@ create table restaurant_image (
   sort_order int not null default 0
 );
 
-create index on restaurant (city);
-create index on restaurant (price);
-create index on restaurant using gin (cuisines);
-create index on restaurant_image (restaurant_id);
+create index if not exists restaurant_city_idx on restaurant (city);
+create index if not exists restaurant_price_idx on restaurant (price);
+create index if not exists restaurant_cuisines_idx on restaurant using gin (cuisines);
+create index if not exists restaurant_image_restaurant_id_idx on restaurant_image (restaurant_id);
 
--- ---------- Content: Movies
-create table movie (
+-- ---------- Content: movies
+
+create table if not exists movie (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   year int,
-  genres text[] not null default '{}',        -- {'Action','Comedy'}
-  rating numeric(3,2),                        -- e.g., IMDb-style 0-10 or 0-5; decide and be consistent
+  genres text[] not null default '{}',
+  rating numeric(3,2),
   runtime_min int,
-  trailer_url text,                           -- you’ll use this instead of images
-  poster_url text,                            -- optional
+  trailer_url text,
+  poster_url text,
   attributes jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 
-create index on movie (year);
-create index on movie using gin (genres);
+create index if not exists movie_year_idx on movie (year);
+create index if not exists movie_genres_idx on movie using gin (genres);
 
 -- ---------- Convenience views (unified shape for the API layer)
--- A "choice item" view per domain to simplify reads. Use whichever one the session needs.
 
-create view choice_restaurant as
+create or replace view choice_restaurant as
 select
   'restaurants'::decision_domain as domain,
   r.id as item_id,
@@ -131,11 +155,11 @@ select
     'price', r.price,
     'cuisines', r.cuisines
   ) || r.attributes as attributes,
-  r.primary_image_url as media_primary,        -- main image
+  r.primary_image_url as media_primary,
   null::text as media_trailer
 from restaurant r;
 
-create view choice_movie as
+create or replace view choice_movie as
 select
   'movies'::decision_domain as domain,
   m.id as item_id,
@@ -146,6 +170,6 @@ select
     'rating', m.rating,
     'runtime_min', m.runtime_min
   ) || m.attributes as attributes,
-  m.poster_url as media_primary,               -- poster or thumbnail
+  m.poster_url as media_primary,
   m.trailer_url as media_trailer
 from movie m;

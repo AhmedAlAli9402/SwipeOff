@@ -17,7 +17,10 @@ Decision app where users compare two options at a time until one winner remains.
 ## Project Structure
 
 - `front-end/`: mobile/web client
-- `back-end/`: API server, realtime hub, DB schema/seeds
+- `dashboard/`: Next.js admin dashboard for restaurants, movies and images
+- `back-end/`: API server and realtime hub
+- `back-end/internal/db/migrations/`: schema, applied automatically on startup
+- `back-end/seeds/`: optional sample data, loaded explicitly
 - `back-end/scripts/`: data import and provider scripts
 
 ## Environment Variables
@@ -33,8 +36,15 @@ Backend `.env` (`back-end/.env`) should include:
 - `DATABASE_URL`
 - `SERVER_ADDR` (default `:8081`)
 - `WEB_APP_BASE_URL` (public frontend URL used for battle invite links and QR codes)
+- `ADMIN_TOKEN` (bearer token gating `/admin/*`; if unset those routes are not mounted)
 - `GOOGLE_PLACES_API_KEY` (for Google importer and image proxy)
 - `FOURSQUARE_RESTAURANT_API_KEY` (for Foursquare template script)
+- `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` (used by Docker Compose)
+
+Optional photo cache settings are documented in `back-end/.env.example`.
+
+Copy `.env.example` to `.env` in the repo root, `back-end/` and `dashboard/`
+and fill in real values. None of the `.env` files are tracked.
 
 ## Quick Start
 
@@ -52,13 +62,42 @@ cd back-end
 go run ./cmd
 ```
 
-3. Run frontend
+The API applies any outstanding database migrations on startup and refuses to
+start if they fail, so the schema is always current before it serves traffic.
+It logs either the migrations it applied or `database schema is up to date`.
+
+3. Load sample data (optional, once)
+
+```bash
+cd back-end
+go run ./seed                      # restaurants
+go run ./seed -file seeds/movies.sql
+```
+
+4. Run frontend
 
 ```bash
 cd front-end
 npm install
 npx expo start
 ```
+
+## Database Schema
+
+The schema lives in `back-end/internal/db/migrations` as numbered SQL files,
+embedded into the binary and applied on startup. Applied versions are recorded
+in the `schema_migrations` table, and each file's checksum is verified on every
+run, so editing a migration after it has shipped is reported as an error rather
+than silently letting environments drift apart.
+
+To change the schema, add a new file — never edit an applied one:
+
+```
+back-end/internal/db/migrations/0004_your_change.sql
+```
+
+Migrations are applied in version order, each in its own transaction, and
+concurrent instances serialise on a Postgres advisory lock.
 
 ## Running on Web
 

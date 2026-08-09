@@ -7,9 +7,11 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"leftOrRight/internal/types"
@@ -21,6 +23,12 @@ func New(ctx context.Context, url string) (*Store, error) {
 	p, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return nil, err
+	}
+	// pgxpool connects lazily, so without this the process starts happily
+	// against a database that is unreachable and only fails on first request.
+	if err := p.Ping(ctx); err != nil {
+		p.Close()
+		return nil, fmt.Errorf("connect to database: %w", err)
 	}
 	return &Store{Pool: p}, nil
 }
@@ -54,19 +62,7 @@ func (s *Store) CreateSession(ctx context.Context, userID string, domain types.D
 		if err == nil {
 			break
 		}
-		if isMissingTimerColumnErr(err) {
-			if alterErr := s.ensureTimerSecondsColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if isMissingMaxBattlesColumnErr(err) {
-			if alterErr := s.ensureMaxBattlesColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if strings.Contains(err.Error(), "invite_code") {
+		if isInviteCodeCollision(err) {
 			code = generateInviteCode()
 			continue
 		}
@@ -91,28 +87,20 @@ func generateInviteCode() string {
 	return strings.ToLower(strings.TrimRight(base32.StdEncoding.EncodeToString(b[:]), "="))
 }
 
-func isMissingTimerColumnErr(err error) bool {
-	if err == nil {
+// isInviteCodeCollision reports a unique-violation on decision_session's invite
+// code, which CreateSession retries with a freshly generated code.
+//
+// Matches on the SQLSTATE rather than the message text: the previous check was a
+// substring test for "invite_code", which would also have matched an unrelated
+// error that happened to mention the column, and would break entirely if the
+// constraint were ever renamed.
+func isInviteCodeCollision(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
 		return false
 	}
-	return strings.Contains(err.Error(), `column "timer_seconds"`)
-}
-
-func (s *Store) ensureTimerSecondsColumn(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `alter table decision_session add column if not exists timer_seconds int not null default 30`)
-	return err
-}
-
-func isMissingMaxBattlesColumnErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	return strings.Contains(err.Error(), `column "max_battles"`)
-}
-
-func (s *Store) ensureMaxBattlesColumn(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `alter table decision_session add column if not exists max_battles int not null default 0`)
-	return err
+	const uniqueViolation = "23505"
+	return pgErr.Code == uniqueViolation && strings.Contains(pgErr.ConstraintName, "invite_code")
 }
 
 func (s *Store) InsertPrefIfMissing(ctx context.Context, sessionID string) error {
@@ -123,65 +111,33 @@ func (s *Store) InsertPrefIfMissing(ctx context.Context, sessionID string) error
 func (s *Store) GetSessionByInviteCode(ctx context.Context, code string) (types.Session, error) {
 	var ses types.Session
 	var userID sql.NullString
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		err = s.Pool.QueryRow(ctx, `
+	err := s.Pool.QueryRow(ctx, `
 	  select id, user_id, invite_code, domain, status, battles_count, max_battles, timer_seconds, created_at
 	  from decision_session where invite_code=$1
 	`, code).Scan(&ses.ID, &userID, &ses.InviteCode, &ses.Domain, &ses.Status, &ses.BattlesCount, &ses.MaxBattles, &ses.TimerSeconds, &ses.CreatedAt)
-		if err == nil {
-			if userID.Valid {
-				ses.UserID = userID.String
-			}
-			return ses, nil
-		}
-		if isMissingTimerColumnErr(err) {
-			if alterErr := s.ensureTimerSecondsColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if isMissingMaxBattlesColumnErr(err) {
-			if alterErr := s.ensureMaxBattlesColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
+	if err != nil {
 		return ses, err
 	}
-	return ses, err
+	if userID.Valid {
+		ses.UserID = userID.String
+	}
+	return ses, nil
 }
 
 func (s *Store) GetSession(ctx context.Context, id string) (types.Session, error) {
 	var ses types.Session
 	var userID sql.NullString
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		err = s.Pool.QueryRow(ctx, `
+	err := s.Pool.QueryRow(ctx, `
 	  select id, user_id, invite_code, domain, status, battles_count, max_battles, timer_seconds, created_at
 	  from decision_session where id=$1
 	`, id).Scan(&ses.ID, &userID, &ses.InviteCode, &ses.Domain, &ses.Status, &ses.BattlesCount, &ses.MaxBattles, &ses.TimerSeconds, &ses.CreatedAt)
-		if err == nil {
-			if userID.Valid {
-				ses.UserID = userID.String
-			}
-			return ses, nil
-		}
-		if isMissingTimerColumnErr(err) {
-			if alterErr := s.ensureTimerSecondsColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if isMissingMaxBattlesColumnErr(err) {
-			if alterErr := s.ensureMaxBattlesColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
+	if err != nil {
 		return ses, err
 	}
-	return ses, err
+	if userID.Valid {
+		ses.UserID = userID.String
+	}
+	return ses, nil
 }
 
 func (s *Store) CreateMember(ctx context.Context, sessionID, displayName string) (types.SessionMember, error) {

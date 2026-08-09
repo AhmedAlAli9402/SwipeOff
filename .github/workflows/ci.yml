@@ -19,6 +19,28 @@ jobs:
     defaults:
       run:
         working-directory: back-end
+
+    # The migration tests are integration tests by necessity: their whole claim
+    # is that the SQL applies correctly to a real server. Without this service
+    # they skip, and the schema would be the one part of the system CI does not
+    # actually exercise.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+
     steps:
       - uses: actions/checkout@v4
 

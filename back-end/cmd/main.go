@@ -43,6 +43,21 @@ func main() {
 	}
 	defer store.Close()
 
+	// Migrate before serving. The schema used to be created by
+	// docker-entrypoint-initdb.d and then patched at runtime by ALTER TABLE
+	// issued from inside whichever request first failed, which left a freshly
+	// initialised database broken until that happened. Failing to start is the
+	// right outcome if the schema cannot be brought up to date.
+	applied, err := store.Migrate(ctx)
+	if err != nil {
+		log.Fatalf("database migration failed: %v", err)
+	}
+	if len(applied) > 0 {
+		log.Printf("applied %d migration(s): %s", len(applied), strings.Join(applied, ", "))
+	} else {
+		log.Println("database schema is up to date")
+	}
+
 	addr := os.Getenv("SERVER_ADDR")
 	certFile := os.Getenv("TLS_CERT_FILE")
 	keyFile := os.Getenv("TLS_KEY_FILE")

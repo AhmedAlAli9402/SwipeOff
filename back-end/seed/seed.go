@@ -22,7 +22,7 @@ func loadEnv() error {
 }
 func main() {
 	var sqlFile string
-	flag.StringVar(&sqlFile, "file", "", "Path to the seed SQL file (defaults to ../initdb/001_seed.sql)")
+	flag.StringVar(&sqlFile, "file", "", "Path to the seed SQL file (defaults to seeds/restaurants.sql)")
 	flag.Parse()
 
 	if sqlFile == "" {
@@ -31,8 +31,8 @@ func main() {
 			log.Fatalf("resolve working directory: %v", err)
 		}
 		candidates := []string{
-			filepath.Join(cwd, "initdb", "001_seed.sql"),
-			filepath.Join(cwd, "../initdb", "001_seed.sql"),
+			filepath.Join(cwd, "seeds", "restaurants.sql"),
+			filepath.Join(cwd, "../seeds", "restaurants.sql"),
 		}
 		for _, cand := range candidates {
 			if info, err := os.Stat(cand); err == nil && !info.IsDir() {
@@ -41,7 +41,7 @@ func main() {
 			}
 		}
 		if sqlFile == "" {
-			log.Fatal("could not locate 001_seed.sql automatically; pass -file to specify the path")
+			log.Fatal("could not locate seeds/restaurants.sql automatically; pass -file to specify the path")
 		}
 	}
 	dbUser := os.Getenv("POSTGRES_USER")
