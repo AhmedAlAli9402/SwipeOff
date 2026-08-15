@@ -17,6 +17,20 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 )
 
+// Server timeouts. Without these a single slow client could hold a connection
+// open indefinitely (slowloris), and idle keep-alives accumulated forever.
+//
+// WriteTimeout covers the whole response, which would cut off the server-sent
+// event endpoints mid-import; those clear their own deadline via
+// streamingWriteDeadlineOff. Websockets are unaffected because the connection
+// is hijacked out from under the server.
+const (
+	readHeaderTimeout = 10 * time.Second
+	readTimeout       = 30 * time.Second
+	writeTimeout      = 60 * time.Second
+	idleTimeout       = 120 * time.Second
+)
+
 func loadEnv() error {
 	// Try to load .env file if present
 	if _, err := os.Stat(".env"); err == nil {
@@ -112,9 +126,13 @@ func main() {
 		}()
 
 		server := &http.Server{
-			Addr:      addr,
-			Handler:   api.Router(),
-			TLSConfig: manager.TLSConfig(),
+			ReadHeaderTimeout: readHeaderTimeout,
+			ReadTimeout:       readTimeout,
+			WriteTimeout:      writeTimeout,
+			IdleTimeout:       idleTimeout,
+			Addr:              addr,
+			Handler:           api.Router(),
+			TLSConfig:         manager.TLSConfig(),
 		}
 
 		log.Printf("listening with HTTPS (autocert) on %s", addr)
@@ -124,8 +142,12 @@ func main() {
 
 	if certFile == "" || keyFile == "" {
 		server := &http.Server{
-			Addr:    addr,
-			Handler: api.Router(),
+			ReadHeaderTimeout: readHeaderTimeout,
+			ReadTimeout:       readTimeout,
+			WriteTimeout:      writeTimeout,
+			IdleTimeout:       idleTimeout,
+			Addr:              addr,
+			Handler:           api.Router(),
 		}
 		log.Printf("listening with HTTP on %s", addr)
 		log.Fatal(server.ListenAndServe())
@@ -142,9 +164,13 @@ func main() {
 	}
 
 	server := &http.Server{
-		Addr:      addr,
-		Handler:   api.Router(),
-		TLSConfig: tlsConfig,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		Addr:              addr,
+		Handler:           api.Router(),
+		TLSConfig:         tlsConfig,
 	}
 
 	log.Printf("listening with HTTPS on %s", addr)

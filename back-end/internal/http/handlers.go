@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5"
@@ -27,10 +28,6 @@ import (
 	"leftOrRight/internal/realtime"
 	"leftOrRight/internal/types"
 )
-
-// maxRequestBody caps decoded JSON bodies so a single request cannot make the
-// server allocate without bound.
-const maxRequestBody = 1 << 20 // 1 MiB
 
 type Server struct {
 	store  *db.Store
@@ -104,8 +101,24 @@ func photoCacheMaxBytes() int64 {
 	return defaultPhotoCacheMaxBytes
 }
 
+// logf is the server's log line. Kept in one place so the ~15 fmt.Printf calls
+// that used to write untimestamped, unlevelled text to stdout can be migrated
+// onto it.
+var logf = log.Printf
+
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
+
+	// Order matters. RequestID first so everything downstream can name the
+	// request; Recoverer before the routes so a panic in any handler becomes a
+	// 500 rather than taking the process down — there was no recovery anywhere,
+	// and this session found a live panic in the realtime hub.
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Recoverer)
+	r.Use(accessLog)
+	r.Use(withBodyLimit(maxBodyBytes))
+
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
@@ -308,7 +321,7 @@ func (s *Server) postSessionJoin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) postBattleFinish(w http.ResponseWriter, r *http.Request) {
 	var req types.BattleFinishInput
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxRequestBody)).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}

@@ -360,6 +360,9 @@ func (s *Server) adminImportRestaurants(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.Header().Set("Connection", "keep-alive")
+	// This response stays open for the length of the run, which is longer than
+	// the server's write timeout.
+	streamingWriteDeadlineOff(w)
 	w.WriteHeader(http.StatusOK)
 
 	flusher, canFlush := w.(http.Flusher)
@@ -650,6 +653,9 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.Header().Set("Connection", "keep-alive")
+	// This response stays open for the length of the run, which is longer than
+	// the server's write timeout.
+	streamingWriteDeadlineOff(w)
 	w.WriteHeader(http.StatusOK)
 
 	flusher, canFlush := w.(http.Flusher)
