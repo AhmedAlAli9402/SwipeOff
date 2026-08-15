@@ -348,21 +348,61 @@ func TestRankBestFollowsLearnedPreference(t *testing.T) {
 	}
 }
 
-// Documents a limitation worth knowing about: AttrDistance measures cuisine
-// similarity by exact tag overlap, so two restaurants in the same family are
-// exactly as "far apart" as two in different families whenever their tag sets
-// are disjoint. The bucket taxonomy informs the diversity rules but plays no
-// part in the distance the ramp targets.
-func TestAttrDistanceIgnoresCuisineFamilies(t *testing.T) {
+// Distance blends broad family agreement with exact tag overlap. Two
+// restaurants in the same family are meaningfully closer than two in different
+// families, even when they share no tag at all — which is the common case,
+// since most restaurants have disjoint tag lists.
+//
+// Before this, Sushi vs Ramen and Sushi vs Lebanese both measured 0.700, so the
+// ramp had nothing to grip and the band matched almost nothing past the middle
+// of a session.
+func TestAttrDistanceUnderstandsCuisineFamilies(t *testing.T) {
 	incumbent := restaurant("Sushi")
 	sameFamily := AttrDistance(incumbent, restaurant("Ramen"), types.DomainRestaurants)
 	otherFamily := AttrDistance(incumbent, restaurant("Lebanese"), types.DomainRestaurants)
 
-	if sameFamily != otherFamily {
-		t.Fatalf("behaviour changed: same-family %v vs other-family %v; "+
-			"if distance now understands families, revisit the ramp targets", sameFamily, otherFamily)
+	if sameFamily >= otherFamily {
+		t.Fatalf("same family (%v) should be closer than a different one (%v)", sameFamily, otherFamily)
 	}
-	if CuisineBucket(restaurant("Ramen")) == CuisineBucket(restaurant("Lebanese")) {
-		t.Fatal("fixture no longer spans two buckets")
+	// No shared tag and a different family is still the cuisine ceiling.
+	if otherFamily != 0.7 {
+		t.Fatalf("unrelated cuisines should sit at the cuisine ceiling, got %v", otherFamily)
+	}
+	// Same family, no shared tag: half the similarity comes from the family.
+	if sameFamily != 0.7*(1-familyBlend) {
+		t.Fatalf("same-family distance should be 0.7*(1-familyBlend), got %v", sameFamily)
+	}
+	// An identical restaurant is still zero distance.
+	if got := AttrDistance(incumbent, restaurant("Sushi"), types.DomainRestaurants); got != 0 {
+		t.Fatalf("identical cuisines should be zero distance, got %v", got)
+	}
+}
+
+// Family agreement must not flatten everything: two restaurants sharing a
+// family but no tags stay further apart than two sharing the actual cuisine.
+func TestAttrDistanceStillRewardsExactTagOverlap(t *testing.T) {
+	incumbent := restaurant("Sushi", "Japanese")
+	sharedTag := AttrDistance(incumbent, restaurant("Sushi", "Asian"), types.DomainRestaurants)
+	familyOnly := AttrDistance(incumbent, restaurant("Ramen", "Noodles"), types.DomainRestaurants)
+
+	if sharedTag >= familyOnly {
+		t.Fatalf("sharing a tag (%v) should beat sharing only a family (%v)", sharedTag, familyOnly)
+	}
+}
+
+// When neither side has a recognised family there is no family judgement to
+// make, and unrelated unmapped cuisines must not be treated as a match.
+func TestAttrDistanceFallsBackToTagsWithoutFamilies(t *testing.T) {
+	a := restaurant("Ethiopian")
+	b := restaurant("Georgian")
+	if got := AttrDistance(a, b, types.DomainRestaurants); got != 0.7 {
+		t.Fatalf("two unmapped, unrelated cuisines should sit at the ceiling, got %v", got)
+	}
+	if got := AttrDistance(a, restaurant("Ethiopian"), types.DomainRestaurants); got != 0 {
+		t.Fatalf("the same unmapped cuisine should be zero distance, got %v", got)
+	}
+	// One side mapped, the other not: still no family comparison.
+	if got := AttrDistance(a, restaurant("Sushi"), types.DomainRestaurants); got != 0.7 {
+		t.Fatalf("expected the tag-only ceiling, got %v", got)
 	}
 }

@@ -48,9 +48,7 @@ func AttrDistance(a, b types.ChoiceItem, domain types.Domain) float64 {
 	d := 0.0
 	switch domain {
 	case types.DomainRestaurants:
-		ac := toCuisineSet(a.Attributes["cuisines"])
-		bc := toCuisineSet(b.Attributes["cuisines"])
-		d += 0.7 * (1 - jaccard(ac, bc))
+		d += 0.7 * (1 - cuisineSimilarity(a.Attributes["cuisines"], b.Attributes["cuisines"]))
 		d += 0.3 * (priceGap(a.Attributes["price"], b.Attributes["price"]) / 3.0)
 	case types.DomainMovies:
 		ag := toSet(a.Attributes["genres"])
@@ -67,6 +65,56 @@ func AttrDistance(a, b types.ChoiceItem, domain types.Domain) float64 {
 		d = 1
 	}
 	return d
+}
+
+// familyBlend splits the cuisine similarity between broad family agreement and
+// exact tag overlap. At 0.5 the two count equally.
+//
+// Tag overlap alone is too sparse to be useful: most restaurants share no tag
+// at all, so a sushi place and a ramen place scored the same distance as a
+// sushi place and a shawarma place — the maximum. Family alone is too coarse,
+// since it would call any two Asian restaurants identical. Blending keeps the
+// fine signal where tags do overlap while giving same-family pairs a
+// mid-range distance instead of the ceiling.
+//
+// 0.5 was chosen by sweeping the value over every pair in the seeded corpus and
+// counting how many candidates the selector's distance band actually matches.
+// See the commit that introduced this for the numbers.
+const familyBlend = 0.5
+
+// cuisineSimilarity scores how alike two restaurants' cuisines are, from 0
+// (nothing in common) to 1 (the same).
+func cuisineSimilarity(aCuisines, bCuisines any) float64 {
+	tagSim := jaccard(toCuisineSet(aCuisines), toCuisineSet(bCuisines))
+
+	af, bf := toFamilySet(aCuisines), toFamilySet(bCuisines)
+	if len(af) == 0 || len(bf) == 0 {
+		// At least one side has no tag we recognise, so there is no family
+		// judgement to make and the raw tags are all we have. Note this is not
+		// the same as an empty-vs-empty comparison, which jaccard treats as a
+		// match.
+		return tagSim
+	}
+	return familyBlend*jaccard(af, bf) + (1-familyBlend)*tagSim
+}
+
+// toFamilySet reduces a restaurant's tags to the broad families they belong to,
+// discarding any tag that maps to none. A restaurant spanning two families
+// keeps both, so partial overlap is measurable.
+func toFamilySet(v any) map[string]struct{} {
+	out := map[string]struct{}{}
+	if arr, ok := v.([]any); ok {
+		for _, x := range arr {
+			s, ok := x.(string)
+			if !ok {
+				continue
+			}
+			if f := bucketForCuisine(s); f != "" {
+				out[f] = struct{}{}
+			}
+		}
+	}
+	return out
 }
 
 // toCuisineSet builds the tag set used to measure how alike two restaurants
