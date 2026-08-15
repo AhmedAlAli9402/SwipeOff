@@ -5,7 +5,26 @@ import (
 	"math"
 )
 
-// Weighted utility based on session pref
+// Score is a weighted utility from the session's learned preferences.
+//
+// The categorical weights here accumulate without bound — UpdatePreferences
+// adds ±0.5 per matching tag every battle with no decay — and by battle 8 the
+// raw sum reaches ~13 against a distance term bounded at 2. That looks like
+// preference drowning out everything else, and squashing it with tanh was
+// implemented and measured before being reverted: across 1000 simulated
+// sessions per configuration it was slightly WORSE (68.3% convergence
+// unbounded, 64.3% and 65.6% for two bounded settings) and left the variety
+// shown to the user unchanged.
+//
+// The reason is that magnitude is the wrong thing to look at. By the time
+// RankBest runs, FilterByBand has already constrained distance and
+// DiversifyRestaurantCandidates has already narrowed by cuisine family, so
+// those two act as filters rather than as competing terms. Measured across the
+// pool RankBest actually sees, Score's spread is 1.4–2.2 against a distance
+// spread of 0.72 and a diversity spread of 1.00 — comparable, not dominant.
+//
+// See TestSimulationTermSpreadWithinFilteredPool in simulate_test.go. Please
+// re-run that harness before attempting this again.
 func Score(option types.ChoiceItem, sp *types.SessionPref) float64 {
 	s := 0.0
 	w := sp.AttrWeights
