@@ -99,6 +99,27 @@ back-end/internal/db/migrations/0004_your_change.sql
 Migrations are applied in version order, each in its own transaction, and
 concurrent instances serialise on a Postgres advisory lock.
 
+## Repairing primary images
+
+A bug in the photo classifier deleted the image row it had just chosen as a
+restaurant's primary, leaving `restaurant.primary_image_url` pointing at
+something that no longer existed. The classifier is fixed, but rows damaged
+before that stay damaged, and `/admin/fix-images` cannot detect it because it
+only inspects the rows that still exist.
+
+```bash
+cd back-end
+go run ./repair            # report what would change
+go run ./repair -apply     # write the repairs
+```
+
+It restores three invariants: exactly one `restaurant_image` row per restaurant
+is `is_primary`, that row's URL matches `restaurant.primary_image_url`, and a
+primary row is always `is_selected`. The whole run is one transaction, so a
+failure writes nothing. It is safe to re-run — a second pass reports zero
+repairs. The deleted original cannot be recovered, so the best surviving image
+is promoted; re-running the classifier afterwards will choose a better one.
+
 ## Running on Web
 
 ```bash
