@@ -1,16 +1,36 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081'
 
+// The API compares the bearer token by exact string equality, against a value
+// it has already trimmed. Pasting from .env commonly carries a trailing newline
+// or space, which fails with no visible difference between the two strings, so
+// both sides are trimmed here. Trimming on read as well as write means a value
+// already stored with stray whitespace heals itself without being re-entered.
 export function getToken(): string {
   if (typeof window === 'undefined') return ''
-  return localStorage.getItem('admin_token') ?? ''
+  return (localStorage.getItem('admin_token') ?? '').trim()
 }
 
 export function setToken(token: string) {
-  localStorage.setItem('admin_token', token)
+  localStorage.setItem('admin_token', token.trim())
+}
+
+// Every admin page surfaces the thrown message directly, so these need to say
+// what to do rather than just what happened. "unauthorized" — the API's own
+// wording — reads identically whether no token was ever entered or the wrong
+// one was, which are very different problems.
+export const NO_TOKEN_MESSAGE =
+  'No admin token set. Paste it into the Admin Token box in the sidebar.'
+export const BAD_TOKEN_MESSAGE =
+  'Admin token rejected. Check it matches ADMIN_TOKEN in back-end/.env, and that the API was restarted since that value last changed.'
+
+function requireToken(): string {
+  const token = getToken()
+  if (!token) throw new Error(NO_TOKEN_MESSAGE)
+  return token
 }
 
 async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
-  const token = getToken()
+  const token = requireToken()
   const res = await fetch(`${API_URL}${path}`, {
     ...opts,
     headers: {
@@ -19,6 +39,9 @@ async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response>
       ...(opts.headers ?? {}),
     },
   })
+  if (res.status === 401) {
+    throw new Error(BAD_TOKEN_MESSAGE)
+  }
   return res
 }
 
@@ -195,7 +218,7 @@ export interface FixImagesResult {
 // Callers must pass their AbortSignal through so that stopping the UI actually
 // cancels the request rather than just hiding it.
 async function* streamSSE(path: string, init: RequestInit, signal?: AbortSignal): AsyncGenerator<string> {
-  const token = getToken()
+  const token = requireToken()
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
@@ -204,6 +227,9 @@ async function* streamSSE(path: string, init: RequestInit, signal?: AbortSignal)
     },
     signal,
   })
+  if (res.status === 401) {
+    throw new Error(BAD_TOKEN_MESSAGE)
+  }
   if (!res.ok) {
     throw new Error(await res.text())
   }
