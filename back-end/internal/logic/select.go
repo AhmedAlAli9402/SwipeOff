@@ -48,8 +48,8 @@ func AttrDistance(a, b types.ChoiceItem, domain types.Domain) float64 {
 	d := 0.0
 	switch domain {
 	case types.DomainRestaurants:
-		ac := toSet(a.Attributes["cuisines"])
-		bc := toSet(b.Attributes["cuisines"])
+		ac := toCuisineSet(a.Attributes["cuisines"])
+		bc := toCuisineSet(b.Attributes["cuisines"])
 		d += 0.7 * (1 - jaccard(ac, bc))
 		d += 0.3 * (priceGap(a.Attributes["price"], b.Attributes["price"]) / 3.0)
 	case types.DomainMovies:
@@ -67,6 +67,37 @@ func AttrDistance(a, b types.ChoiceItem, domain types.Domain) float64 {
 		d = 1
 	}
 	return d
+}
+
+// toCuisineSet builds the tag set used to measure how alike two restaurants
+// are, normalising each tag first.
+//
+// The raw tags are compared as exact strings, and they are not written in a
+// consistent style: Google contributes types like "MiddleEasternRestaurant"
+// while the photo classifier contributes "Middle Eastern", and a single
+// restaurant can carry both "Seafood Restaurant" and "SeafoodRestaurant".
+// Comparing those verbatim meant two Middle Eastern restaurants scored the
+// maximum possible cuisine distance from each other, and duplicate spellings
+// inflated the union, pushing the distance up further still.
+//
+// normalizeCuisine is the same function CuisineBucket already uses, so the
+// distance metric and the diversity rules now agree on when two tags mean the
+// same thing. Tags that normalise to nothing (a bare "Restaurant") are dropped
+// rather than kept as an empty key.
+func toCuisineSet(v any) map[string]struct{} {
+	out := map[string]struct{}{}
+	if arr, ok := v.([]any); ok {
+		for _, x := range arr {
+			s, ok := x.(string)
+			if !ok {
+				continue
+			}
+			if n := normalizeCuisine(s); n != "" {
+				out[n] = struct{}{}
+			}
+		}
+	}
+	return out
 }
 
 func toSet(v any) map[string]struct{} {
