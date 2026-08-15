@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,7 +59,7 @@ func parsePageLimit(r *http.Request) (offset, limit int) {
 func (s *Server) adminGetStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := s.store.AdminGetStats(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminGetStats", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(stats)
@@ -74,7 +75,7 @@ func (s *Server) adminListRestaurants(w http.ResponseWriter, r *http.Request) {
 
 	items, total, err := s.store.AdminListRestaurants(r.Context(), offset, limit, search)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminListRestaurants", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -118,7 +119,7 @@ func (s *Server) adminCreateRestaurant(w http.ResponseWriter, r *http.Request) {
 	}
 	restaurant, err := s.store.AdminCreateRestaurant(r.Context(), req.Name, req.Price, req.Cuisines, req.City, req.Attributes)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminCreateRestaurant", err)
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
@@ -141,7 +142,7 @@ func (s *Server) adminUpdateRestaurant(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminUpdateRestaurant", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(restaurant)
@@ -154,7 +155,7 @@ func (s *Server) adminDeleteRestaurant(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminDeleteRestaurant", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -164,7 +165,7 @@ func (s *Server) adminListRestaurantImages(w http.ResponseWriter, r *http.Reques
 	id := chi.URLParam(r, "id")
 	images, err := s.store.AdminListRestaurantImages(r.Context(), id)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminListRestaurantImages", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(images)
@@ -190,7 +191,7 @@ func (s *Server) adminAddRestaurantImage(w http.ResponseWriter, r *http.Request)
 	}
 	img, err := s.store.AdminAddRestaurantImage(r.Context(), restaurantID, req.URL, req.IsPrimary, req.IsSelected, req.SortOrder)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminAddRestaurantImage", err)
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
@@ -205,7 +206,7 @@ func (s *Server) adminUpdateRestaurantImage(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := s.store.AdminUpdateRestaurantImage(r.Context(), imageID, req.URL, req.IsPrimary, req.IsSelected, req.SortOrder); err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminUpdateRestaurantImage", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -232,12 +233,12 @@ func (s *Server) adminFetchRestaurantImages(w http.ResponseWriter, r *http.Reque
 
 	added, err := importer.AppendFreshImages(r.Context(), s.store.Pool, apiKey, id, placeID, 15)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		upstreamError(w, r, "adminFetchRestaurantImages", err)
 		return
 	}
 	images, err := s.store.AdminListRestaurantImages(r.Context(), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		serverError(w, r, "adminFetchRestaurantImages", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -249,7 +250,7 @@ func (s *Server) adminFetchRestaurantImages(w http.ResponseWriter, r *http.Reque
 func (s *Server) adminDeleteRestaurantImage(w http.ResponseWriter, r *http.Request) {
 	imageID := chi.URLParam(r, "imageId")
 	if err := s.store.AdminDeleteRestaurantImage(r.Context(), imageID); err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminDeleteRestaurantImage", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -265,7 +266,7 @@ func (s *Server) adminListMovies(w http.ResponseWriter, r *http.Request) {
 
 	items, total, err := s.store.AdminListMovies(r.Context(), offset, limit, search)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminListMovies", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -312,7 +313,7 @@ func (s *Server) adminCreateMovie(w http.ResponseWriter, r *http.Request) {
 	}
 	movie, err := s.store.AdminCreateMovie(r.Context(), req.Title, req.Year, req.Genres, req.Rating, req.RuntimeMin, req.TrailerURL, req.PosterURL, req.Attributes)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminCreateMovie", err)
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
@@ -331,7 +332,7 @@ func (s *Server) adminUpdateMovie(w http.ResponseWriter, r *http.Request) {
 	}
 	movie, err := s.store.AdminUpdateMovie(r.Context(), id, req.Title, req.Year, req.Genres, req.Rating, req.RuntimeMin, req.TrailerURL, req.PosterURL, req.Attributes)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminUpdateMovie", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(movie)
@@ -340,7 +341,7 @@ func (s *Server) adminUpdateMovie(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminDeleteMovie(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := s.store.AdminDeleteMovie(r.Context(), id); err != nil {
-		http.Error(w, err.Error(), 500)
+		serverError(w, r, "adminDeleteMovie", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -381,13 +382,19 @@ func (s *Server) adminImportRestaurants(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	seenPath, err := resolveSeenFilePath(req.SeenFilePath)
+	if err != nil {
+		sendEvent("ERROR:" + err.Error())
+		return
+	}
+
 	cfg := importer.Config{
 		APIKey:       apiKey,
 		Pool:         s.store.Pool,
 		Limit:        req.Limit,
 		Exhaustive:   req.Exhaustive,
 		SkipExisting: req.SkipExisting,
-		SeenFilePath: req.SeenFilePath,
+		SeenFilePath: seenPath,
 	}
 
 	result, err := importer.Run(r.Context(), cfg, func(msg string) {
@@ -647,6 +654,31 @@ func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, pre
 	_, _ = s.store.Pool.Exec(ctx, `update restaurant_image set is_primary=true where restaurant_id=$1 and url=$2`, restaurantID, bestURL)
 	_, err := s.store.Pool.Exec(ctx, `update restaurant set primary_image_url=$2 where id=$1`, restaurantID, bestURL)
 	return err
+}
+
+// seenFileDir is the only directory the importer's seen-list may live in.
+const seenFileDir = "seeds"
+
+// resolveSeenFilePath constrains the caller-supplied seen-list path.
+//
+// It arrives in a request body and reaches os.MkdirAll and os.OpenFile with
+// O_CREATE inside the importer, so it turned the admin token into arbitrary
+// file creation anywhere the process could write, and arbitrary file reads back
+// out through the progress stream. It is now a plain filename inside a fixed
+// directory; an empty value keeps the importer's own default.
+func resolveSeenFilePath(requested string) (string, error) {
+	requested = strings.TrimSpace(requested)
+	if requested == "" {
+		return "", nil
+	}
+	name := filepath.Base(filepath.Clean(requested))
+	if name != requested || name == "." || name == ".." || strings.ContainsRune(name, filepath.Separator) {
+		return "", fmt.Errorf("seenFilePath must be a bare filename inside %s/", seenFileDir)
+	}
+	if filepath.Ext(name) != ".txt" {
+		return "", fmt.Errorf("seenFilePath must end in .txt")
+	}
+	return filepath.Join(seenFileDir, name), nil
 }
 
 func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {

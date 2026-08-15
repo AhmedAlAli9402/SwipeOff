@@ -113,6 +113,16 @@ func photoCacheMaxBytes() int64 {
 	return defaultPhotoCacheMaxBytes
 }
 
+// Rate limits, per client IP. Generous enough that ordinary play never touches
+// them: a battle loads two cards, and the app prefetches the next pair.
+const (
+	apiRatePerSec = 30.0
+	apiBurst      = 90.0
+	// The photo proxy costs real money per miss, so it is held tighter.
+	photoRatePerSec = 10.0
+	photoBurst      = 40.0
+)
+
 // logf is the server's log line. Kept in one place so the ~15 fmt.Printf calls
 // that used to write untimestamped, unlevelled text to stdout can be migrated
 // onto it.
@@ -130,6 +140,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(accessLog)
 	r.Use(withBodyLimit(maxBodyBytes))
+	r.Use(newRateLimiter(apiRatePerSec, apiBurst).middleware)
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   corsOrigins(allowedOrigins()),
@@ -158,7 +169,10 @@ func (s *Server) Router() http.Handler {
 	r.Get("/sessions/{id}/preview-next", s.getSessionPreviewNext)
 	r.Get("/restaurants", s.listRestaurants)
 	r.Get("/restaurants/{id}/images", s.getRestaurantImages)
-	r.Get("/google-places/photo", s.getGooglePlacesPhoto)
+	// The photo proxy is unauthenticated and spends a billed Google quota on
+	// every cache miss, so it gets a tighter limit than the rest of the API.
+	r.With(newRateLimiter(photoRatePerSec, photoBurst).middleware).
+		Get("/google-places/photo", s.getGooglePlacesPhoto)
 	r.Get("/ws", s.handleWS)
 
 	adminToken := strings.TrimSpace(os.Getenv("ADMIN_TOKEN"))
@@ -234,19 +248,19 @@ func (s *Server) postSessions(w http.ResponseWriter, r *http.Request) {
 
 	ses, err := s.store.CreateSession(ctx, req.UserID, req.Domain, timer, maxBattles)
 	if err != nil {
-		fmt.Printf("postSessions CreateSession: %v\n", err)
-		http.Error(w, err.Error(), 500)
+		logf("postSessions CreateSession: %v", err)
+		serverError(w, r, "postSessions", err)
 		return
 	}
 
 	a, b, err := s.pickTwoStarters(ctx, req)
 	if err != nil {
-		fmt.Printf("postSessions PickTwoStarters: %v\n", err)
-		http.Error(w, err.Error(), 500)
+		logf("postSessions PickTwoStarters: %v", err)
+		serverError(w, r, "postSessions", err)
 		return
 	}
 	if _, err := s.hub.InitSession(ctx, ses, types.BattleCandidates{Left: a, Right: b}, !req.GroupMode); err != nil {
-		fmt.Printf("postSessions InitSession hub: %v\n", err)
+		logf("postSessions InitSession hub: %v", err)
 	}
 
 	_ = s.store.MarkSeen(ctx, ses.ID, req.Domain, a.ItemID)
@@ -287,20 +301,20 @@ func (s *Server) postSessionJoin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ses, err := s.store.GetSessionByInviteCode(ctx, strings.TrimSpace(req.InviteCode))
 	if err != nil {
-		fmt.Printf("postSessionJoin GetSessionByInviteCode: %v\n", err)
+		logf("postSessionJoin GetSessionByInviteCode: %v", err)
 		http.Error(w, "session not found", 404)
 		return
 	}
 	member, err := s.store.CreateMember(ctx, ses.ID, strings.TrimSpace(req.DisplayName))
 	if err != nil {
-		fmt.Printf("postSessionJoin CreateMember: %v\n", err)
-		http.Error(w, err.Error(), 500)
+		logf("postSessionJoin CreateMember: %v", err)
+		serverError(w, r, "postSessionJoin", err)
 		return
 	}
 	s.hub.NotifyMemberJoined(ses.ID, member)
 	members, err := s.store.ListMembers(ctx, ses.ID)
 	if err != nil {
-		fmt.Printf("postSessionJoin ListMembers: %v\n", err)
+		logf("postSessionJoin ListMembers: %v", err)
 		members = nil
 	}
 	isHost := len(members) <= 1
@@ -356,7 +370,7 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	ses, err := s.store.GetSession(r.Context(), id)
 	if err != nil {
-		fmt.Printf("getSession QueryRow: %v\n", err)
+		logf("getSession QueryRow: %v", err)
 		http.Error(w, "not found", 404)
 		return
 	}
@@ -463,7 +477,7 @@ func (s *Server) listRestaurants(w http.ResponseWriter, r *http.Request) {
 		order by lower(name) asc
 	`, where))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		serverError(w, r, "listRestaurants", err)
 		return
 	}
 	defer rows.Close()
@@ -474,7 +488,7 @@ func (s *Server) listRestaurants(w http.ResponseWriter, r *http.Request) {
 		var cuisines []string
 		var primaryImageURL *string
 		if err := rows.Scan(&id, &name, &cuisines, &primaryImageURL); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			serverError(w, r, "listRestaurants", err)
 			return
 		}
 		out = append(out, map[string]any{
@@ -485,7 +499,7 @@ func (s *Server) listRestaurants(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		serverError(w, r, "listRestaurants", err)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(out)
@@ -495,8 +509,8 @@ func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	images, err := s.store.ListSelectedRestaurantImages(r.Context(), id, 7)
 	if err != nil {
-		fmt.Printf("getRestaurantImages List: %v\n", err)
-		http.Error(w, err.Error(), 500)
+		logf("getRestaurantImages List: %v", err)
+		serverError(w, r, "getRestaurantImages", err)
 		return
 	}
 
@@ -737,7 +751,7 @@ func (s *Server) fetchCandidates(ctx context.Context, sessionID string, domain t
 		return nil
 	}
 	if err != nil {
-		fmt.Printf("fetchCandidates query: %v\n", err)
+		logf("fetchCandidates query: %v", err)
 		return nil
 	}
 	defer rows.Close()
