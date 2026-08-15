@@ -30,17 +30,19 @@ import (
 )
 
 type Server struct {
-	store  *db.Store
-	hub    *realtime.Hub
-	photos *photocache.Cache
+	store    *db.Store
+	hub      *realtime.Hub
+	photos   *photocache.Cache
+	upgrader websocket.Upgrader
 	// deadPhotos remembers photo names we have already reported as gone, so a
 	// broken image that is still being requested does not repeat its repair
 	// work on every view.
 	deadPhotos *recentSet
 }
 
-var wsUpgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
+// wsUpgrader is built per-server so it can consult the configured origins.
+func newWSUpgrader(allowed []string) websocket.Upgrader {
+	return websocket.Upgrader{CheckOrigin: checkWebsocketOrigin(allowed)}
 }
 
 // Photo cache defaults. Any of these can be overridden by environment; setting
@@ -55,7 +57,17 @@ const (
 )
 
 func New(store *db.Store) *Server {
-	srv := &Server{store: store, deadPhotos: newRecentSet(deadPhotoMemory)}
+	origins := allowedOrigins()
+	if len(origins) == 0 {
+		log.Println("ALLOWED_ORIGINS not set; every browser origin may call the API and open a websocket. Set it to lock this down.")
+	} else {
+		log.Printf("allowed browser origins: %s", strings.Join(origins, ", "))
+	}
+	srv := &Server{
+		store:      store,
+		deadPhotos: newRecentSet(deadPhotoMemory),
+		upgrader:   newWSUpgrader(origins),
+	}
 	srv.hub = realtime.NewHub(store, srv.resolveBattle)
 
 	cache, err := photocache.New(photoCacheDir(), photoCacheTTL(), photoCacheMaxBytes())
@@ -120,7 +132,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(withBodyLimit(maxBodyBytes))
 
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"*"},
+		AllowedOrigins:   corsOrigins(allowedOrigins()),
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link"},
@@ -362,7 +374,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sessionId and memberId required", http.StatusBadRequest)
 		return
 	}
-	conn, err := wsUpgrader.Upgrade(w, r, nil)
+	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("ws upgrade error: %v", err)
 		return

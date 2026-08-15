@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,11 +23,17 @@ import (
 	"leftOrRight/internal/importer"
 )
 
+// adminAuthMiddleware gates the admin routes on a shared bearer token.
+//
+// The comparison is constant-time. A plain != returns as soon as two bytes
+// differ, so the time it takes leaks how much of the token a caller has right,
+// which is enough to recover it a byte at a time given enough attempts.
 func adminAuthMiddleware(token string) func(http.Handler) http.Handler {
+	expected := []byte("Bearer " + token)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			auth := r.Header.Get("Authorization")
-			if auth != "Bearer "+token {
+			got := []byte(r.Header.Get("Authorization"))
+			if subtle.ConstantTimeCompare(got, expected) != 1 {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
