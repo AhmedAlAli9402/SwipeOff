@@ -50,16 +50,30 @@ type AdminStats struct {
 	Restaurants int `json:"restaurants"`
 	Movies      int `json:"movies"`
 	Images      int `json:"images"`
+	// StaleRestaurants have not had their photo set reconciled recently.
+	StaleRestaurants int `json:"staleRestaurants"`
+	// CuratedImages were chosen by hand and are protected from the sweep.
+	CuratedImages int `json:"curatedImages"`
 }
+
+// PhotosStaleAfter is how long a restaurant's photo set is trusted before the
+// dashboard flags it as needing another look.
+const PhotosStaleAfter = 90 * 24 * time.Hour
 
 func (s *Store) AdminGetStats(ctx context.Context) (AdminStats, error) {
 	var st AdminStats
+	// StaleRestaurants answers "what needs updating?" from photos_refreshed_at
+	// instead of leaving it to guesswork.
 	err := s.Pool.QueryRow(ctx, `
 		select
 			(select count(*) from restaurant),
 			(select count(*) from movie),
-			(select count(*) from restaurant_image)
-	`).Scan(&st.Restaurants, &st.Movies, &st.Images)
+			(select count(*) from restaurant_image),
+			(select count(*) from restaurant
+			  where photos_refreshed_at is null
+			     or photos_refreshed_at < now() - make_interval(secs => $1)),
+			(select count(*) from restaurant_image where is_manually_curated)
+	`, PhotosStaleAfter.Seconds()).Scan(&st.Restaurants, &st.Movies, &st.Images, &st.StaleRestaurants, &st.CuratedImages)
 	return st, err
 }
 
@@ -664,4 +678,76 @@ func (s *Store) SetPrimaryImage(ctx context.Context, restaurantID, url string) e
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// ImageToCheck is one image the fix-images sweep may need to verify.
+type ImageToCheck struct {
+	ID        string
+	URL       string
+	IsPrimary bool
+}
+
+// ListImagesDueForCheck returns a restaurant's images that have not been
+// verified against Google within freshFor.
+//
+// Every image was re-probed on every run, and each probe is a billed Places
+// Photo request. Photo names do not rot minute to minute, so re-checking one
+// verified yesterday spends quota to learn nothing. Rows never checked come
+// first, since they are the ones we know least about.
+//
+// Manually curated images are excluded outright: a human chose them, and the
+// sweep deletes what it cannot verify.
+func (s *Store) ListImagesDueForCheck(ctx context.Context, restaurantID string, freshFor time.Duration) ([]ImageToCheck, error) {
+	rows, err := s.Pool.Query(ctx, `
+		select id::text, url, is_primary
+		from restaurant_image
+		where restaurant_id = $1
+		  and not is_manually_curated
+		  and (last_checked_at is null or last_checked_at < now() - make_interval(secs => $2))
+		order by last_checked_at asc nulls first, is_primary desc, sort_order asc
+	`, restaurantID, freshFor.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []ImageToCheck{}
+	for rows.Next() {
+		var img ImageToCheck
+		if err := rows.Scan(&img.ID, &img.URL, &img.IsPrimary); err != nil {
+			return nil, err
+		}
+		out = append(out, img)
+	}
+	return out, rows.Err()
+}
+
+// MarkImagesChecked records that these images were verified as present just now,
+// so the next sweep can skip them.
+func (s *Store) MarkImagesChecked(ctx context.Context, imageIDs []string) error {
+	if len(imageIDs) == 0 {
+		return nil
+	}
+	_, err := s.Pool.Exec(ctx,
+		`update restaurant_image set last_checked_at = now() where id = any($1::uuid[])`, imageIDs)
+	return err
+}
+
+// MarkPhotosRefreshed stamps when a restaurant's photo set was last reconciled,
+// which is what answers "which restaurants need attention?" without guessing.
+func (s *Store) MarkPhotosRefreshed(ctx context.Context, restaurantID string) error {
+	_, err := s.Pool.Exec(ctx,
+		`update restaurant set photos_refreshed_at = now() where id = $1`, restaurantID)
+	return err
+}
+
+// CountRestaurantsNeedingRefresh reports how many restaurants have not had their
+// photos reconciled within staleAfter.
+func (s *Store) CountRestaurantsNeedingRefresh(ctx context.Context, staleAfter time.Duration) (int, error) {
+	var n int
+	err := s.Pool.QueryRow(ctx, `
+		select count(*) from restaurant
+		where photos_refreshed_at is null or photos_refreshed_at < now() - make_interval(secs => $1)
+	`, staleAfter.Seconds()).Scan(&n)
+	return n, err
 }

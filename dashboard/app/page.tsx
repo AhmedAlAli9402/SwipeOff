@@ -152,6 +152,24 @@ export default function DashboardPage() {
           <CardContent>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
+                <p className="text-xs uppercase tracking-wide text-zinc-500">Photos needing a refresh</p>
+                <p className={`mt-2 text-xl font-semibold ${stats && stats.staleRestaurants > 0 ? 'text-amber-400' : ''}`}>
+                  {stats ? formatCount(stats.staleRestaurants) : '—'}
+                </p>
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  Not reconciled against Google in 90 days
+                </p>
+              </div>
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
+                <p className="text-xs uppercase tracking-wide text-zinc-500">Hand-picked images</p>
+                <p className="mt-2 text-xl font-semibold">
+                  {stats ? formatCount(stats.curatedImages) : '—'}
+                </p>
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  Protected from the fix-images sweep
+                </p>
+              </div>
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
                 <p className="text-xs uppercase tracking-wide text-zinc-500">Images per restaurant</p>
                 <p className="mt-2 text-xl font-semibold">
                   {stats && stats.restaurants > 0 ? (stats.images / stats.restaurants).toFixed(1) : '—'}
@@ -161,12 +179,6 @@ export default function DashboardPage() {
                 <p className="text-xs uppercase tracking-wide text-zinc-500">Total content</p>
                 <p className="mt-2 text-xl font-semibold">
                   {stats ? formatCount(stats.restaurants + stats.movies) : '—'}
-                </p>
-              </div>
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
-                <p className="text-xs uppercase tracking-wide text-zinc-500">Image coverage</p>
-                <p className="mt-2 text-xl font-semibold">
-                  {stats && stats.restaurants > 0 ? `${Math.min(100, Math.round((stats.images / stats.restaurants) * 100))}%+` : '—'}
                 </p>
               </div>
             </div>

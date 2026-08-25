@@ -653,6 +653,13 @@ func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, pre
 	return s.store.SetPrimaryImage(ctx, restaurantID, bestURL)
 }
 
+// photoCheckFreshFor is how long a verified photo is trusted before the sweep
+// looks at it again. Every image used to be re-probed on every run, and each
+// probe is a billed Google Places Photo request; photo names do not rot minute
+// to minute, so re-checking one verified yesterday spends quota to learn
+// nothing.
+const photoCheckFreshFor = 7 * 24 * time.Hour
+
 // seenFileDir is the only directory the importer's seen-list may live in.
 const seenFileDir = "seeds"
 
@@ -739,9 +746,16 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 	// rather than looking like a clean pass.
 	inconclusive := map[int]int{}
 
+	skipped := 0
 	for _, rest := range restaurants {
-		images, err := s.store.AdminListRestaurantImages(ctx, rest.id)
-		if err != nil || len(images) == 0 {
+		// Only images not verified recently, and never ones a human curated.
+		images, err := s.store.ListImagesDueForCheck(ctx, rest.id, photoCheckFreshFor)
+		if err != nil {
+			sendEvent(fmt.Sprintf("[%s] could not list images: %v", rest.name, err))
+			continue
+		}
+		if len(images) == 0 {
+			skipped++
 			continue
 		}
 
@@ -769,7 +783,7 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 		}
 		wg.Wait()
 
-		var badIDs []string
+		var badIDs, verifiedIDs []string
 		primaryWasBad := false
 		for _, c := range checks {
 			if !c.probe.conclusive() {
@@ -780,7 +794,20 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 				if c.isPrimary {
 					primaryWasBad = true
 				}
+				continue
 			}
+			// Only a conclusive 2xx counts as verified. Stamping an inconclusive
+			// probe would let a rate-limited run skip these images next time.
+			if c.probe.conclusive() {
+				verifiedIDs = append(verifiedIDs, c.id)
+			}
+		}
+
+		if err := s.store.MarkImagesChecked(ctx, verifiedIDs); err != nil {
+			logf("fix-images: marking %d images checked: %v", len(verifiedIDs), err)
+		}
+		if err := s.store.MarkPhotosRefreshed(ctx, rest.id); err != nil {
+			logf("fix-images: stamping restaurant %s: %v", rest.id, err)
 		}
 
 		if len(badIDs) == 0 {
@@ -810,6 +837,11 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 			_ = s.promoteNewPrimary(ctx, rest.id, true)
 			sendEvent(fmt.Sprintf("[%s] Primary image updated", rest.name))
 		}
+	}
+
+	if skipped > 0 {
+		sendEvent(fmt.Sprintf("Skipped %d restaurants whose images were all checked within the last %s",
+			skipped, photoCheckFreshFor))
 	}
 
 	if len(inconclusive) > 0 {

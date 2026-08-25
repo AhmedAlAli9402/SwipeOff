@@ -93,6 +93,10 @@ export interface Stats {
   restaurants: number
   movies: number
   images: number
+  /** Restaurants whose photo set has not been reconciled recently. */
+  staleRestaurants: number
+  /** Images chosen by hand, which the fix-images sweep will not touch. */
+  curatedImages: number
 }
 
 export interface ImportResult {

@@ -640,15 +640,54 @@ def save_restaurant_results(
 
     with conn.transaction():
         with conn.cursor() as cur:
-            cur.execute("delete from restaurant_image where restaurant_id = %s::uuid", (restaurant["id"],))
+            # Images a human chose in the dashboard survive a re-run. This
+            # function replaces the whole image set, so without the guard a
+            # second classification silently discarded every hand-picked image.
+            cur.execute(
+                "delete from restaurant_image "
+                "where restaurant_id = %s::uuid and not is_manually_curated",
+                (restaurant["id"],),
+            )
+            # Whatever survived the delete is curated. Two things follow: a URL
+            # it already holds must not be inserted again — (restaurant_id, url)
+            # is unique — and the new rows must sort after it rather than
+            # colliding on sort_order.
+            cur.execute(
+                "select url, sort_order, is_primary from restaurant_image "
+                "where restaurant_id = %s::uuid",
+                (restaurant["id"],),
+            )
+            kept = cur.fetchall()
+            kept_urls = {row[0] for row in kept}
+            next_order = max((row[1] for row in kept), default=-1) + 1
+            kept_primary = any(row[2] for row in kept)
+
             for row in rows:
+                if row.url in kept_urls:
+                    continue
                 cur.execute(
                     """
                     insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
                     values (%s::uuid, %s, %s, %s, %s)
                     """,
-                    (restaurant["id"], row.url, row.is_primary, row.is_selected, row.sort_order),
+                    # A curated image already carrying is_primary keeps it; the
+                    # invariant is exactly one primary per restaurant.
+                    (restaurant["id"], row.url, row.is_primary and not kept_primary,
+                     row.is_selected, next_order),
                 )
+                next_order += 1
+
+            # If a curated image is the primary, leave primary_image_url pointing
+            # at it rather than overwriting a human's choice.
+            if kept_primary:
+                cur.execute(
+                    "select url from restaurant_image "
+                    "where restaurant_id = %s::uuid and is_primary limit 1",
+                    (restaurant["id"],),
+                )
+                found = cur.fetchone()
+                if found:
+                    primary_url = found[0]
             cur.execute(
                 """
                 update restaurant
