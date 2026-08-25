@@ -632,3 +632,36 @@ func (s *Store) MarkPhotoUnavailable(ctx context.Context, photoName string) (res
 	}
 	return restaurantID, wasPrimary, rows.Err()
 }
+
+// SetPrimaryImage points a restaurant at one of its images, atomically.
+//
+// This was three separate statements with the first two errors discarded, so an
+// interruption could leave a restaurant with no primary at all, or with
+// primary_image_url naming one image while a different row carried the
+// is_primary flag — the same inconsistency the repair tool exists to clean up.
+// Now one transaction, and is_selected comes along because a primary that is
+// hidden from the app is not a primary.
+func (s *Store) SetPrimaryImage(ctx context.Context, restaurantID, url string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx,
+		`update restaurant_image set is_primary = false where restaurant_id = $1 and url <> $2`,
+		restaurantID, url); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`update restaurant_image set is_primary = true, is_selected = true where restaurant_id = $1 and url = $2`,
+		restaurantID, url); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`update restaurant set primary_image_url = $2 where id = $1`,
+		restaurantID, url); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

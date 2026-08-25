@@ -1058,17 +1058,9 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 	if err := validateBattleInput(req); err != nil {
 		return nil, nil, nil, err
 	}
-	if err := s.store.RecordBattle(ctx, types.BattleVote{
-		SessionID: req.SessionID, Domain: req.Domain,
-		LeftID:      req.LeftID,
-		RightID:     req.RightID,
-		WinnerID:    req.WinnerID,
-		TimeMs:      req.TimeMs,
-		AutoTimeout: req.AutoTimeout,
-	}); err != nil {
-		return nil, nil, nil, err
-	}
 
+	// Read before writing. RecordBattle used to run first, so a failure looking
+	// up either option left a battle logged for a pairing we could not resolve.
 	winner, err := s.store.GetChoice(ctx, req.Domain, req.WinnerID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -1081,17 +1073,37 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+
+	vote := types.BattleVote{
+		SessionID:   req.SessionID,
+		Domain:      req.Domain,
+		LeftID:      req.LeftID,
+		RightID:     req.RightID,
+		WinnerID:    req.WinnerID,
+		TimeMs:      req.TimeMs,
+		AutoTimeout: req.AutoTimeout,
+	}
+
 	if req.ForceDone {
+		// The session is over, so there is no preference left to learn from it
+		// and nothing further to show; only the battle itself is recorded.
+		if err := s.store.RecordBattle(ctx, vote); err != nil {
+			return nil, nil, nil, err
+		}
 		return &types.BattleResponse{Done: true, Winner: winner}, winner, loser, nil
 	}
 
-	_ = s.store.InsertPrefIfMissing(ctx, req.SessionID)
 	pref, _ := s.store.GetPref(ctx, req.SessionID)
 	if pref == nil {
 		pref = &types.SessionPref{SessionID: req.SessionID}
 	}
+	pref.SessionID = req.SessionID
 	pref = logic.UpdatePreferences(pref, req.Domain, *winner, *loser)
-	if err := s.store.UpsertPref(ctx, *pref); err != nil {
+
+	// One transaction for the vote, the session counter, the learned preference
+	// and the winner being marked seen. These were four statements on the pool,
+	// and a failure between them left the session permanently inconsistent.
+	if err := s.store.CommitBattle(ctx, vote, *pref, req.WinnerID); err != nil {
 		return nil, nil, nil, err
 	}
 
@@ -1100,20 +1112,13 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 		return nil, nil, nil, err
 	}
 
-	if err := s.store.MarkSeen(ctx, req.SessionID, req.Domain, req.WinnerID); err != nil {
-		return nil, nil, nil, err
-	}
-
 	resp := &types.BattleResponse{Done: true, Winner: winner}
-
 	if challenger, ok := s.selectNextChallenger(ctx, ses, *winner, pref, true); ok {
 		resp = &types.BattleResponse{
 			Done:       false,
 			Winner:     winner,
 			NextBattle: &types.BattleCandidates{Left: *winner, Right: challenger},
 		}
-		return resp, winner, loser, nil
 	}
-
 	return resp, winner, loser, nil
 }

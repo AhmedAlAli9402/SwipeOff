@@ -650,10 +650,7 @@ func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, pre
 	if bestURL == "" {
 		return nil
 	}
-	_, _ = s.store.Pool.Exec(ctx, `update restaurant_image set is_primary=false where restaurant_id=$1`, restaurantID)
-	_, _ = s.store.Pool.Exec(ctx, `update restaurant_image set is_primary=true where restaurant_id=$1 and url=$2`, restaurantID, bestURL)
-	_, err := s.store.Pool.Exec(ctx, `update restaurant set primary_image_url=$2 where id=$1`, restaurantID, bestURL)
-	return err
+	return s.store.SetPrimaryImage(ctx, restaurantID, bestURL)
 }
 
 // seenFileDir is the only directory the importer's seen-list may live in.

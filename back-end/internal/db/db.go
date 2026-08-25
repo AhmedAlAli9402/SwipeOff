@@ -275,16 +275,32 @@ func (s *Store) MarkSeen(ctx context.Context, sessionID string, domain types.Dom
 	return err
 }
 
+// RecordBattle logs a decided battle and advances the session's counter.
+//
+// Both statements run in one transaction. They were separate, so a failure
+// between them left the vote log and battles_count permanently disagreeing —
+// and that counter is not cosmetic: it drives RampTarget, which sets how similar
+// the next pair should be, and UseExplorationPhase, which decides whether the
+// session is still exploring. A session that lost a count would stay in the
+// wrong phase for the rest of its life.
 func (s *Store) RecordBattle(ctx context.Context, v types.BattleVote) error {
-	_, err := s.Pool.Exec(ctx, `
-	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
-	  values ($1,$2,$3,$4,$5,$6,$7)
-	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout)
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = s.Pool.Exec(ctx, `update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID)
-	return err
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
+	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
+	  values ($1,$2,$3,$4,$5,$6,$7)
+	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) GetPref(ctx context.Context, sessionID string) (*types.SessionPref, error) {
@@ -316,4 +332,65 @@ func (s *Store) UpsertPref(ctx context.Context, sp types.SessionPref) error {
 	    num_targets  = excluded.num_targets
 	`, sp.SessionID, wj, nj)
 	return err
+}
+
+// CommitBattle records one decided battle: the vote log, the session counter,
+// the updated preference profile, and the winner marked as seen — all in a
+// single transaction.
+//
+// These were four separate statements on the pool, so a failure part-way
+// through left the session inconsistent in ways that persist for its whole life:
+// a battle logged whose preference was never learned, or a winner that stays
+// unseen and can be offered again. battles_count in particular drives which
+// phase the selector thinks it is in, so losing an update changes every
+// subsequent pairing.
+//
+// InsertPrefIfMissing is gone from this path: UpsertPref is already an
+// `on conflict do update`, so the extra insert was a wasted round-trip on every
+// battle.
+func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, pref types.SessionPref, seenItemID string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
+	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
+	  values ($1,$2,$3,$4,$5,$6,$7)
+	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
+		return err
+	}
+
+	wj, err := json.Marshal(pref.AttrWeights)
+	if err != nil {
+		return err
+	}
+	nj, err := json.Marshal(pref.NumTargets)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+	  insert into session_pref(session_id, attr_weights, num_targets)
+	  values ($1,$2,$3)
+	  on conflict (session_id) do update set
+	    attr_weights = excluded.attr_weights,
+	    num_targets  = excluded.num_targets
+	`, pref.SessionID, wj, nj); err != nil {
+		return err
+	}
+
+	if seenItemID != "" {
+		if _, err := tx.Exec(ctx, `
+		  insert into session_seen_option(session_id, domain, item_id)
+		  values ($1,$2,$3) on conflict do nothing
+		`, v.SessionID, v.Domain, seenItemID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
