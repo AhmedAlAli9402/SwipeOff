@@ -29,6 +29,10 @@ func withBodyLimit(max int64) func(http.Handler) http.Handler {
 	}
 }
 
+func isHealthPath(path string) bool {
+	return path == "/healthz" || path == "/readyz"
+}
+
 func isWebsocketPath(path string) bool {
 	return path == "/ws" || strings.HasPrefix(path, "/ws/")
 }
@@ -40,6 +44,12 @@ func isWebsocketPath(path string) bool {
 // are the only thing standing in for authentication on several routes.
 func accessLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Health probes run every few seconds forever; logging them would bury
+		// everything else.
+		if isHealthPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 

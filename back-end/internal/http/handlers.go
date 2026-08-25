@@ -140,7 +140,6 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(accessLog)
 	r.Use(withBodyLimit(maxBodyBytes))
-	r.Use(newRateLimiter(apiRatePerSec, apiBurst).middleware)
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   corsOrigins(allowedOrigins()),
@@ -151,56 +150,66 @@ func (s *Server) Router() http.Handler {
 		MaxAge:           300,
 	}))
 
-	assetsDir := os.Getenv("ASSETS_DIR")
-	if assetsDir == "" {
-		assetsDir = "assets"
-	}
-	if info, err := os.Stat(assetsDir); err == nil && info.IsDir() {
-		fs := http.FileServer(http.Dir(assetsDir))
-		r.Handle("/assets/*", http.StripPrefix("/assets/", fs))
-	} else if err != nil {
-		log.Printf("static assets disabled, assets dir lookup failed: %v", err)
-	}
-	r.Post("/sessions", s.postSessions)
-	r.Post("/sessions/join", s.postSessionJoin)
-	r.Post("/battles/finish", s.postBattleFinish)
-	r.Get("/sessions/{id}", s.getSession)
-	r.Get("/sessions/{id}/members", s.getSessionMembers)
-	r.Get("/sessions/{id}/preview-next", s.getSessionPreviewNext)
-	r.Get("/restaurants", s.listRestaurants)
-	r.Get("/restaurants/{id}/images", s.getRestaurantImages)
-	// The photo proxy is unauthenticated and spends a billed Google quota on
-	// every cache miss, so it gets a tighter limit than the rest of the API.
-	r.With(newRateLimiter(photoRatePerSec, photoBurst).middleware).
-		Get("/google-places/photo", s.getGooglePlacesPhoto)
-	r.Get("/ws", s.handleWS)
+	// Health probes are mounted outside the rate limiter: an orchestrator polling
+	// every few seconds must never be told to back off.
+	r.Get("/healthz", s.getHealthz)
+	r.Get("/readyz", s.getReadyz)
 
-	adminToken := strings.TrimSpace(os.Getenv("ADMIN_TOKEN"))
-	if adminToken != "" {
-		r.Route("/admin", func(r chi.Router) {
-			r.Use(adminAuthMiddleware(adminToken))
-			r.Get("/stats", s.adminGetStats)
-			r.Get("/restaurants", s.adminListRestaurants)
-			r.Post("/restaurants", s.adminCreateRestaurant)
-			r.Get("/restaurants/{id}", s.adminGetRestaurant)
-			r.Put("/restaurants/{id}", s.adminUpdateRestaurant)
-			r.Delete("/restaurants/{id}", s.adminDeleteRestaurant)
-			r.Post("/restaurants/{id}/fetch-images", s.adminFetchRestaurantImages)
-			r.Get("/restaurants/{id}/images", s.adminListRestaurantImages)
-			r.Post("/restaurants/{id}/images", s.adminAddRestaurantImage)
-			r.Put("/restaurants/images/{imageId}", s.adminUpdateRestaurantImage)
-			r.Delete("/restaurants/images/{imageId}", s.adminDeleteRestaurantImage)
-			r.Get("/movies", s.adminListMovies)
-			r.Post("/movies", s.adminCreateMovie)
-			r.Get("/movies/{id}", s.adminGetMovie)
-			r.Put("/movies/{id}", s.adminUpdateMovie)
-			r.Delete("/movies/{id}", s.adminDeleteMovie)
-			r.Post("/import/restaurants", s.adminImportRestaurants)
-			r.Post("/fix-images", s.adminFixImages)
-		})
-	} else {
-		log.Println("ADMIN_TOKEN not set; admin routes disabled")
-	}
+	// Everything except the health probes is rate limited, per client IP.
+	r.Group(func(r chi.Router) {
+		r.Use(newRateLimiter(apiRatePerSec, apiBurst).middleware)
+
+		assetsDir := os.Getenv("ASSETS_DIR")
+		if assetsDir == "" {
+			assetsDir = "assets"
+		}
+		if info, err := os.Stat(assetsDir); err == nil && info.IsDir() {
+			fs := http.FileServer(http.Dir(assetsDir))
+			r.Handle("/assets/*", http.StripPrefix("/assets/", fs))
+		} else if err != nil {
+			log.Printf("static assets disabled, assets dir lookup failed: %v", err)
+		}
+		r.Post("/sessions", s.postSessions)
+		r.Post("/sessions/join", s.postSessionJoin)
+		r.Post("/battles/finish", s.postBattleFinish)
+		r.Get("/sessions/{id}", s.getSession)
+		r.Get("/sessions/{id}/members", s.getSessionMembers)
+		r.Get("/sessions/{id}/preview-next", s.getSessionPreviewNext)
+		r.Get("/restaurants", s.listRestaurants)
+		r.Get("/restaurants/{id}/images", s.getRestaurantImages)
+		// The photo proxy is unauthenticated and spends a billed Google quota on
+		// every cache miss, so it gets a tighter limit than the rest of the API.
+		r.With(newRateLimiter(photoRatePerSec, photoBurst).middleware).
+			Get("/google-places/photo", s.getGooglePlacesPhoto)
+		r.Get("/ws", s.handleWS)
+
+		adminToken := strings.TrimSpace(os.Getenv("ADMIN_TOKEN"))
+		if adminToken != "" {
+			r.Route("/admin", func(r chi.Router) {
+				r.Use(adminAuthMiddleware(adminToken))
+				r.Get("/stats", s.adminGetStats)
+				r.Get("/restaurants", s.adminListRestaurants)
+				r.Post("/restaurants", s.adminCreateRestaurant)
+				r.Get("/restaurants/{id}", s.adminGetRestaurant)
+				r.Put("/restaurants/{id}", s.adminUpdateRestaurant)
+				r.Delete("/restaurants/{id}", s.adminDeleteRestaurant)
+				r.Post("/restaurants/{id}/fetch-images", s.adminFetchRestaurantImages)
+				r.Get("/restaurants/{id}/images", s.adminListRestaurantImages)
+				r.Post("/restaurants/{id}/images", s.adminAddRestaurantImage)
+				r.Put("/restaurants/images/{imageId}", s.adminUpdateRestaurantImage)
+				r.Delete("/restaurants/images/{imageId}", s.adminDeleteRestaurantImage)
+				r.Get("/movies", s.adminListMovies)
+				r.Post("/movies", s.adminCreateMovie)
+				r.Get("/movies/{id}", s.adminGetMovie)
+				r.Put("/movies/{id}", s.adminUpdateMovie)
+				r.Delete("/movies/{id}", s.adminDeleteMovie)
+				r.Post("/import/restaurants", s.adminImportRestaurants)
+				r.Post("/fix-images", s.adminFixImages)
+			})
+		} else {
+			log.Println("ADMIN_TOKEN not set; admin routes disabled")
+		}
+	})
 
 	r.Options("/*", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
