@@ -267,13 +267,33 @@ func BalanceByBucket(cands []types.ChoiceItem, bucketCounts map[string]int, incu
 	return balanced
 }
 
+// Ramp parameters. Package vars rather than constants so the simulation in
+// simulate_test.go can sweep them; nothing else writes to them.
+//
+// The floor was 0.15, which the catalogue cannot supply: measured over every
+// pair in the seeded corpus the 5th percentile distance is 0.385, so late in a
+// session the first band attempt matched nothing and only the widened retries
+// landed. Each retry re-samples 120 candidates with `order by random()` over the
+// whole view, so that cost two extra full scans per battle.
+//
+// Raising it to 0.40 takes the average from 2.43 scans per battle to 1.51, and
+// triples how often the first attempt succeeds (72 -> 225 of 336 sampled
+// battles). Convergence is unchanged within confidence: 64.6% +/- 3.0 at 0.15
+// against 65.5% +/- 2.9 at 0.40 over 1000 sessions each, with variety shown
+// slightly up and time-to-lead slightly down.
+var (
+	rampBase  = 0.60
+	rampStep  = 0.08
+	rampFloor = 0.40
+)
+
 // RampTarget is the distance from the incumbent we aim for at a given point in
 // the session: start wide and exploratory, tighten towards similar options.
 func RampTarget(battles int) float64 {
 	// Start wide, get tighter (distance target from 0..1). Floor prevents getting too similar.
-	base := 0.60
-	step := 0.08
-	floor := 0.15
+	base := rampBase
+	step := rampStep
+	floor := rampFloor
 	t := base - step*float64(battles)
 	if t < floor {
 		t = floor

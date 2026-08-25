@@ -511,3 +511,91 @@ func TestSimulationTermSpreadWithinFilteredPool(t *testing.T) {
 		seen[challenger.ItemID] = true
 	}
 }
+
+// Sweeps the ramp floor. The ramp drives toward 0.15, but the seeded corpus
+// offers 0.385 at its 5th percentile, so the first band attempt can never match
+// late in a session and only the widened retries land — two extra full scans per
+// battle. Run with:
+//
+//	RUN_SIMULATION=1 go test -run TestSimulationRampFloorSweep -v ./internal/logic/
+func TestSimulationRampFloorSweep(t *testing.T) {
+	requireSimulation(t)
+	families := []string{"middle_eastern", "asian", "western_casual", "cafe_dessert"}
+	orig := rampFloor
+	defer func() { rampFloor = orig }()
+
+	t.Log("\n  floor | converged  battles  distinct")
+	for _, f := range []float64{0.15, 0.25, 0.30, 0.35, 0.40, 0.45} {
+		rampFloor = f
+		rep := simulate(t, families, 150, 12, 20260815)
+		t.Logf("  %.2f  |   %5.1f%%    %5.2f    %5.2f",
+			f, float64(rep.converged)/float64(rep.trials)*100, rep.avgBattles, rep.avgDistinct)
+	}
+}
+
+// Counts which band attempt succeeds. Each retry re-samples 120 candidates with
+// `order by random()` over the whole view, so a battle that needs try3 costs
+// three full scans instead of one. This is the ramp floor's real cost, and it is
+// deterministic — unlike convergence, it needs no averaging over noise.
+func TestSimulationBandAttemptCost(t *testing.T) {
+	requireSimulation(t)
+	orig := rampFloor
+	defer func() { rampFloor = orig }()
+
+	items := make([]types.ChoiceItem, 0, len(simCorpus))
+	for _, r := range simCorpus {
+		items = append(items, r.item())
+	}
+
+	t.Log("\n  floor | try1   try2   try3   fell through | scans per battle")
+	for _, f := range []float64{0.15, 0.25, 0.30, 0.35, 0.40, 0.45} {
+		rampFloor = f
+		var tries [4]int
+		for _, incumbent := range items {
+			for battle := 1; battle <= 12; battle++ {
+				div := RestaurantDiversity{
+					RecentBuckets: map[string]int{CuisineBucket(incumbent): 1},
+					Battles:       battle, MaxBattles: 12,
+				}
+				target := RampTarget(battle)
+				width, landed := 0.06, 3
+				for try := 0; try < 3; try++ {
+					low, _ := Clamp(target-width, 0, 1)
+					_, high := Clamp(target+width, 0, 1)
+					f := FilterByBand(items, incumbent, types.DomainRestaurants, low, high)
+					f = DiversifyRestaurantCandidates(f, incumbent, div, types.DomainRestaurants)
+					if len(f) > 0 {
+						landed = try
+						break
+					}
+					width *= 1.8
+				}
+				tries[landed]++
+			}
+		}
+		total := tries[0] + tries[1] + tries[2] + tries[3]
+		scans := float64(tries[0]*1+tries[1]*2+tries[2]*3+tries[3]*3) / float64(total)
+		t.Logf("  %.2f  | %4d   %4d   %4d   %11d | %.2f",
+			f, tries[0], tries[1], tries[2], tries[3], scans)
+	}
+}
+
+// Higher-trial head-to-head on the ramp floor, with confidence intervals, so a
+// real quality difference can be told from sampling noise.
+func TestSimulationRampFloorHeadToHead(t *testing.T) {
+	requireSimulation(t)
+	families := []string{"middle_eastern", "asian", "western_casual", "cafe_dessert"}
+	orig := rampFloor
+	defer func() { rampFloor = orig }()
+
+	const per = 250 // 1000 sessions per floor
+	t.Log("\n  convergence with 95% confidence interval")
+	for _, f := range []float64{0.15, 0.40} {
+		rampFloor = f
+		rep := simulate(t, families, per, 12, 913371)
+		p := float64(rep.converged) / float64(rep.trials)
+		se := math.Sqrt(p * (1 - p) / float64(rep.trials))
+		t.Logf("  floor %.2f  %5.1f%% +/- %.1f  (n=%d)  battles %.2f  distinct %.2f",
+			f, p*100, se*100*1.96, rep.trials, rep.avgBattles, rep.avgDistinct)
+	}
+}

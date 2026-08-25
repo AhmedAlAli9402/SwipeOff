@@ -5,6 +5,22 @@ import (
 	"math"
 )
 
+// prefKey is the key a cuisine is stored under in the learned preferences.
+//
+// The raw tag was used directly, so a vote for a restaurant tagged
+// "Middle Eastern" taught nothing about one tagged "MiddleEasternRestaurant" —
+// the same cuisine written the two ways the importer and the photo classifier
+// each produce. Preference was fragmented across spellings. AttrDistance was
+// already fixed for this; this is the same normalisation applied to learning.
+//
+// Genres are left alone: they come from a controlled vocabulary.
+func prefKey(cuisine string) string {
+	if n := normalizeCuisine(cuisine); n != "" {
+		return n
+	}
+	return cuisine
+}
+
 // Score is a weighted utility from the session's learned preferences.
 //
 // The categorical weights here accumulate without bound — UpdatePreferences
@@ -37,7 +53,7 @@ func Score(option types.ChoiceItem, sp *types.SessionPref) float64 {
 	if cs, ok := option.Attributes["cuisines"].([]any); ok {
 		for _, v := range cs {
 			if sv, ok := v.(string); ok {
-				s += w["cuisine"][sv]
+				s += w["cuisine"][prefKey(sv)]
 			}
 		}
 	}

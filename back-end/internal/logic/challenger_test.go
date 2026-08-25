@@ -133,23 +133,36 @@ func TestCuisineBucketUnchangedForSingleTag(t *testing.T) {
 	}
 }
 
+// The ramp narrows from a wide opening target down to a floor, then holds.
+// Asserted against rampFloor rather than a literal, so tuning the floor does not
+// require rewriting the test — see the sweep in simulate_test.go.
 func TestRampTargetNarrowsThenFloors(t *testing.T) {
-	if got := RampTarget(0); got != 0.60 {
-		t.Errorf("battle 0: got %v, want 0.60", got)
+	if got := RampTarget(0); got != rampBase {
+		t.Errorf("battle 0 should open at the base target %v, got %v", rampBase, got)
 	}
+
 	prev := RampTarget(0)
-	for b := 1; b <= 5; b++ {
+	reachedFloor := -1
+	for b := 1; b < 40; b++ {
 		got := RampTarget(b)
-		if got >= prev {
-			t.Errorf("target should narrow at battle %d: %v then %v", b, prev, got)
+		if got < rampFloor-1e-9 {
+			t.Fatalf("battle %d dropped below the floor: %v", b, got)
+		}
+		if got == rampFloor && reachedFloor == -1 {
+			reachedFloor = b
+		}
+		if reachedFloor == -1 && got >= prev {
+			t.Errorf("target should still be narrowing at battle %d: %v then %v", b, prev, got)
+		}
+		if reachedFloor != -1 && got != rampFloor {
+			t.Errorf("battle %d should hold the floor, got %v", b, got)
 		}
 		prev = got
 	}
-	for b := 6; b < 40; b++ {
-		if got := RampTarget(b); got != 0.15 {
-			t.Errorf("battle %d should sit on the floor, got %v", b, got)
-		}
+	if reachedFloor == -1 {
+		t.Fatal("the ramp never reached its floor")
 	}
+	t.Logf("ramp narrows from %.2f and reaches its %.2f floor at battle %d", rampBase, rampFloor, reachedFloor)
 }
 
 func TestFilterByBandKeepsOnlyInBandCandidates(t *testing.T) {
@@ -338,7 +351,8 @@ func TestRankBestFollowsLearnedPreference(t *testing.T) {
 	incumbent := restaurant("Sushi")
 	cands := []types.ChoiceItem{restaurant("Burgers"), restaurant("Lebanese")}
 	pref := &types.SessionPref{
-		AttrWeights: map[string]map[string]float64{"cuisine": {"Lebanese": 3.0, "Burgers": -3.0}},
+		// Keys are the normalised cuisine, which is what learning now stores.
+		AttrWeights: map[string]map[string]float64{"cuisine": {"lebanese": 3.0, "burgers": -3.0}},
 		NumTargets:  map[string]float64{},
 	}
 	for i := 0; i < 20; i++ {

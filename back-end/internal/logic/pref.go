@@ -28,17 +28,19 @@ func UpdatePreferences(sp *types.SessionPref, domain types.Domain, winner, loser
 		if v, ok := loser.Attributes["price"].(string); ok {
 			bump("price", v, -delta)
 		}
+		// Keyed on the normalised cuisine so learning transfers between the
+		// spellings the importer and the classifier each produce. See prefKey.
 		if arr, ok := winner.Attributes["cuisines"].([]any); ok {
 			for _, x := range arr {
 				if s, ok := x.(string); ok {
-					bump("cuisine", s, +delta)
+					bump("cuisine", prefKey(s), +delta)
 				}
 			}
 		}
 		if arr, ok := loser.Attributes["cuisines"].([]any); ok {
 			for _, x := range arr {
 				if s, ok := x.(string); ok {
-					bump("cuisine", s, -delta)
+					bump("cuisine", prefKey(s), -delta)
 				}
 			}
 		}
