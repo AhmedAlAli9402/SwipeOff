@@ -135,8 +135,16 @@ func (s *Server) Router() http.Handler {
 	// request; Recoverer before the routes so a panic in any handler becomes a
 	// 500 rather than taking the process down — there was no recovery anywhere,
 	// and this session found a live panic in the realtime hub.
+	proxies, err := trustedProxies()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(proxies) == 0 {
+		log.Println("TRUSTED_PROXIES not set; forwarding headers are ignored and the TCP peer is treated as the client")
+	}
+
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	r.Use(realIP(proxies))
 	r.Use(middleware.Recoverer)
 	r.Use(accessLog)
 	r.Use(withBodyLimit(maxBodyBytes))

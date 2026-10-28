@@ -93,8 +93,8 @@ func (l *rateLimiter) middleware(next http.Handler) http.Handler {
 	})
 }
 
-// clientKey identifies the caller. chi's RealIP middleware has already resolved
-// X-Forwarded-For into RemoteAddr by the time this runs.
+// clientKey identifies the caller. realIP has already resolved RemoteAddr to the
+// client, trusting X-Forwarded-For only from TRUSTED_PROXIES.
 func clientKey(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

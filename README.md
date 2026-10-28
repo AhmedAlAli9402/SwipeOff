@@ -36,6 +36,7 @@ Backend `.env` (`back-end/.env`) should include:
 - `DATABASE_URL`
 - `SERVER_ADDR` (default `:8081`)
 - `WEB_APP_BASE_URL` (public frontend URL used for battle invite links and QR codes)
+- `TRUSTED_PROXIES` (IPs/CIDRs allowed to set `X-Forwarded-For`; leave unset unless behind a load balancer)
 - `ADMIN_TOKEN` (bearer token gating `/admin/*`; if unset those routes are not mounted)
 - `GOOGLE_PLACES_API_KEY` (for Google importer and image proxy)
 - `FOURSQUARE_RESTAURANT_API_KEY` (for Foursquare template script)
