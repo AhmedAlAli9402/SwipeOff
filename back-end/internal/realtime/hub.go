@@ -148,6 +148,10 @@ type Room struct {
 	maxBattles     int
 	lastWinner     *types.ChoiceItem
 	lastWinnerSide string
+	// paused is set when a round's deadline passes with nobody connected. The
+	// round is left open rather than force-resolved, because a forced resolve
+	// with no voters picks a random winner and commits it to the session.
+	paused bool
 	// lastActive is bumped whenever a client attaches, detaches or sends a
 	// message; the hub janitor uses it to evict abandoned rooms.
 	lastActive time.Time
@@ -294,6 +298,7 @@ func (r *Room) AddClient(ctx context.Context, memberID string, conn *websocket.C
 	client := NewClient(conn, memberID, r)
 	r.clients[memberID] = client
 	r.lastActive = time.Now()
+	r.resumeLocked()
 	currentBattle := r.current
 	shouldStart := r.phase == "idle" && r.current.Left.ItemID != "" && r.current.Right.ItemID != "" && len(r.members) >= 2
 	r.mu.Unlock()
@@ -351,20 +356,17 @@ func (r *Room) startBattle(battle types.BattleCandidates) {
 	}
 	r.current = battle
 	r.phase = "voting"
-	r.roundStarted = time.Now()
 	if r.timerSeconds <= 0 {
 		r.timerSeconds = 30
 	}
 	duration := time.Duration(r.timerSeconds) * time.Second
-	r.deadline = r.roundStarted.Add(duration)
 	r.voteTallies = make(map[string]string)
 	r.battleNumber++
+	r.paused = false
+	r.armDeadlineLocked(duration)
 	deadline := r.deadline
 	battleNumber := r.battleNumber
 	current := r.current
-	r.deadlineTimer = time.AfterFunc(duration, func() {
-		r.handleDeadline(battleNumber, deadline)
-	})
 	prevWinner := r.lastWinner
 	prevSide := r.lastWinnerSide
 	maxBattles := r.maxBattles
@@ -735,17 +737,9 @@ func (r *Room) recoverFromFailedResolve() {
 	if r.timerSeconds <= 0 {
 		r.timerSeconds = 30
 	}
-	duration := time.Duration(r.timerSeconds) * time.Second
-	r.roundStarted = time.Now()
-	r.deadline = r.roundStarted.Add(duration)
+	r.paused = false
+	r.armDeadlineLocked(time.Duration(r.timerSeconds) * time.Second)
 	deadline := r.deadline
-	battleNumber := r.battleNumber
-	if r.deadlineTimer != nil {
-		r.deadlineTimer.Stop()
-	}
-	r.deadlineTimer = time.AfterFunc(duration, func() {
-		r.handleDeadline(battleNumber, deadline)
-	})
 	r.mu.Unlock()
 
 	r.broadcastEvent("battle.resolve_failed", map[string]any{
@@ -821,9 +815,41 @@ func (r *Room) handleVote(c *Client, data json.RawMessage) {
 	}
 }
 
+// armDeadlineLocked starts the round clock from now. The deadline is bound into
+// the callback so a timer that fires after the round has moved on, or after the
+// room was resumed with a fresh deadline, recognises itself as stale.
+func (r *Room) armDeadlineLocked(duration time.Duration) {
+	if r.deadlineTimer != nil {
+		r.deadlineTimer.Stop()
+	}
+	r.roundStarted = time.Now()
+	r.deadline = r.roundStarted.Add(duration)
+	battleNumber, deadline := r.battleNumber, r.deadline
+	r.deadlineTimer = time.AfterFunc(duration, func() {
+		r.handleDeadline(battleNumber, deadline)
+	})
+}
+
+// resumeLocked restarts the clock on a round that was paused for lack of
+// connected clients. The battle number and any votes already cast are kept, so
+// the round carries on rather than being counted twice.
+func (r *Room) resumeLocked() {
+	if !r.paused || r.phase != "voting" {
+		return
+	}
+	r.paused = false
+	r.armDeadlineLocked(time.Duration(r.timerSeconds) * time.Second)
+}
+
 func (r *Room) handleDeadline(expectedBattleNumber int, expectedDeadline time.Time) {
 	r.mu.Lock()
 	if r.phase != "voting" || r.battleNumber != expectedBattleNumber || !r.deadline.Equal(expectedDeadline) {
+		r.mu.Unlock()
+		return
+	}
+	if len(r.clients) == 0 {
+		r.paused = true
+		r.deadlineTimer = nil
 		r.mu.Unlock()
 		return
 	}

@@ -268,8 +268,13 @@ func (s *Server) postSessions(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "postSessions", err)
 		return
 	}
-	if _, err := s.hub.InitSession(ctx, ses, types.BattleCandidates{Left: a, Right: b}, !req.GroupMode); err != nil {
-		logf("postSessions InitSession hub: %v", err)
+	// Only group sessions get a room. Solo play is driven entirely by
+	// /battles/finish and never opens a websocket, so a room here would run its
+	// deadline timer unattended and commit random battles into the session.
+	if req.GroupMode {
+		if _, err := s.hub.InitSession(ctx, ses, types.BattleCandidates{Left: a, Right: b}, false); err != nil {
+			logf("postSessions InitSession hub: %v", err)
+		}
 	}
 
 	_ = s.store.MarkSeen(ctx, ses.ID, req.Domain, a.ItemID)
