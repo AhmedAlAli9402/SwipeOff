@@ -186,7 +186,12 @@ func countFaults(r *PrimaryImageReport, faults int) {
 
 // diagnosePrimary decides which image should be primary and reports what is
 // wrong with the current state. A nil desired result means the restaurant has
-// no images and primary_image_url should be cleared.
+// no image that can be shown and its primary should be cleared.
+//
+// Only selected images are eligible. is_selected = false is how a photo Google
+// has stopped serving is taken out of circulation (MarkPhotoUnavailable), and
+// this used to promote such a row and force it back to selected, putting the
+// dead photo on the card again.
 //
 // Split out from the database work so the decision can be tested directly.
 func diagnosePrimary(primaryURL *string, images []repairImage) (desired *repairImage, faults int) {
@@ -215,47 +220,60 @@ func diagnosePrimary(primaryURL *string, images []repairImage) (desired *repairI
 	}
 
 	// Prefer the row the restaurant already names, so a healthy restaurant is
-	// never reshuffled. Duplicate URLs are possible, since nothing constrains
-	// (restaurant_id, url); the lowest sort_order wins.
+	// never reshuffled. Duplicate URLs were possible before 0004 added the
+	// (restaurant_id, url) unique index; the lowest sort_order wins.
 	if primaryURL != nil {
+		named := false
 		for i := range sorted {
-			if sorted[i].url == *primaryURL {
+			if sorted[i].url != *primaryURL {
+				continue
+			}
+			named = true
+			if sorted[i].isSelected {
 				chosen := &sorted[i]
 				if !chosen.isPrimary {
 					faults |= faultFlagDisagreed
 				}
-				if !chosen.isSelected {
-					faults |= faultPrimaryUnselected
-				}
 				return chosen, faults
 			}
 		}
-		// Named an image that is not there any more.
-		faults |= faultDangling
+		if named {
+			// The named primary was hidden; replace it below.
+			faults |= faultPrimaryUnselected
+		} else {
+			// Named an image that is not there any more.
+			faults |= faultDangling
+		}
 	} else if flagged > 0 {
 		faults |= faultFlagDisagreed
 	}
 
-	// Fall back to the already-flagged row if there is exactly one, otherwise
-	// the first by sort order — the same order promoteNewPrimary falls back to.
-	for i := range sorted {
-		if sorted[i].isPrimary && flagged == 1 {
-			chosen := &sorted[i]
-			if !chosen.isSelected {
-				faults |= faultPrimaryUnselected
+	// Fall back to the already-flagged row if there is exactly one and it is
+	// selected, otherwise the first selected by sort order — the same order
+	// promoteNewPrimary falls back to.
+	if flagged == 1 {
+		for i := range sorted {
+			if sorted[i].isPrimary && sorted[i].isSelected {
+				return &sorted[i], faults
 			}
-			return chosen, faults
 		}
 	}
-	chosen := &sorted[0]
-	if !chosen.isSelected {
-		faults |= faultPrimaryUnselected
+	for i := range sorted {
+		if sorted[i].isSelected {
+			return &sorted[i], faults
+		}
 	}
-	return chosen, faults
+	// Every image is hidden: nothing can be shown, so clear the primary.
+	faults |= faultPrimaryUnselected
+	return nil, faults
 }
 
 func applyPrimaryRepair(ctx context.Context, tx pgx.Tx, restaurantID string, desired *repairImage) error {
 	if desired == nil {
+		if _, err := tx.Exec(ctx,
+			`update restaurant_image set is_primary = false where restaurant_id = $1`, restaurantID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `update restaurant set primary_image_url = null where id = $1`, restaurantID)
 		return err
 	}
@@ -265,7 +283,7 @@ func applyPrimaryRepair(ctx context.Context, tx pgx.Tx, restaurantID string, des
 		return err
 	}
 	if _, err := tx.Exec(ctx,
-		`update restaurant_image set is_primary = true, is_selected = true where id = $1`,
+		`update restaurant_image set is_primary = true where id = $1`,
 		desired.id); err != nil {
 		return err
 	}

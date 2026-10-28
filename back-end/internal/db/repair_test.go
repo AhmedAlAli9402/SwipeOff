@@ -86,11 +86,46 @@ func TestDiagnoseMultipleFlaggedRows(t *testing.T) {
 }
 
 // is_primary must imply is_selected, or the app will not serve the card image.
+// A hidden row was taken out of circulation on purpose, so the fix is to
+// promote a visible one, never to un-hide it.
 func TestDiagnoseHiddenPrimary(t *testing.T) {
-	images := []repairImage{img("1", "a.jpg", true, false, 0)}
-	_, faults := diagnosePrimary(strptr("a.jpg"), images)
+	images := []repairImage{
+		img("1", "a.jpg", true, false, 0),
+		img("2", "b.jpg", false, true, 1),
+	}
+	desired, faults := diagnosePrimary(strptr("a.jpg"), images)
 	if faults&faultPrimaryUnselected == 0 {
 		t.Fatalf("expected a hidden primary to be reported, got %b", faults)
+	}
+	if desired == nil || desired.id != "2" {
+		t.Fatalf("expected the visible image to be promoted, got %+v", desired)
+	}
+}
+
+func TestDiagnoseAllImagesHiddenClearsPrimary(t *testing.T) {
+	images := []repairImage{
+		img("1", "a.jpg", true, false, 0),
+		img("2", "b.jpg", false, false, 1),
+	}
+	desired, faults := diagnosePrimary(strptr("a.jpg"), images)
+	if desired != nil {
+		t.Fatalf("no image is visible, so none may become primary; got %+v", desired)
+	}
+	if faults&faultPrimaryUnselected == 0 {
+		t.Fatalf("expected the hidden primary to be reported, got %b", faults)
+	}
+}
+
+// The fallback used to take the first row by sort order whether or not it was
+// hidden.
+func TestDiagnoseFallbackSkipsHiddenRows(t *testing.T) {
+	images := []repairImage{
+		img("1", "dead.jpg", false, false, 0),
+		img("2", "ok.jpg", false, true, 1),
+	}
+	desired, _ := diagnosePrimary(strptr("gone.jpg"), images)
+	if desired == nil || desired.id != "2" {
+		t.Fatalf("expected the first visible image, got %+v", desired)
 	}
 }
 
@@ -158,7 +193,7 @@ func checkInvariants(t *testing.T, s *Store, restaurantID string) {
 	}
 	defer rows.Close()
 
-	flagged, total := 0, 0
+	flagged, total, selected := 0, 0, 0
 	var flaggedURL string
 	var flaggedSelected bool
 	for rows.Next() {
@@ -168,15 +203,21 @@ func checkInvariants(t *testing.T, s *Store, restaurantID string) {
 			t.Fatal(err)
 		}
 		total++
+		if isSelected {
+			selected++
+		}
 		if isPrimary {
 			flagged++
 			flaggedURL, flaggedSelected = url, isSelected
 		}
 	}
 
-	if total == 0 {
+	if total == 0 || selected == 0 {
 		if primaryURL != nil {
-			t.Fatalf("restaurant with no images should have a null primary, got %q", *primaryURL)
+			t.Fatalf("restaurant with no visible images should have a null primary, got %q", *primaryURL)
+		}
+		if flagged != 0 {
+			t.Fatalf("restaurant with no visible images should flag none, got %d", flagged)
 		}
 		return
 	}
@@ -248,6 +289,7 @@ func TestRepairFixesEveryFaultShape(t *testing.T) {
 	})
 	hidden := seedRestaurant(t, store, "Hidden", strptr("a.jpg"), []repairImage{
 		img("", "a.jpg", true, false, 0),
+		img("", "b.jpg", false, true, 1),
 	})
 	orphaned := seedRestaurant(t, store, "Orphaned", strptr("gone.jpg"), nil)
 	healthy := seedRestaurant(t, store, "Healthy", strptr("a.jpg"), []repairImage{
@@ -279,6 +321,20 @@ func TestRepairFixesEveryFaultShape(t *testing.T) {
 
 	for _, id := range []string{dangling, wrongFlag, several, hidden, orphaned, healthy} {
 		checkInvariants(t, store, id)
+	}
+
+	// The hidden primary was replaced, not un-hidden: it is a photo Google
+	// stopped serving.
+	var deadSelected bool
+	var hiddenPrimary string
+	if err := store.Pool.QueryRow(ctx, `
+		select i.is_selected, r.primary_image_url from restaurant r
+		join restaurant_image i on i.restaurant_id = r.id and i.url = 'a.jpg'
+		where r.id = $1`, hidden).Scan(&deadSelected, &hiddenPrimary); err != nil {
+		t.Fatal(err)
+	}
+	if deadSelected || hiddenPrimary != "b.jpg" {
+		t.Fatalf("hidden photo selected=%v, primary=%q; want it left hidden and b.jpg promoted", deadSelected, hiddenPrimary)
 	}
 
 	// The damaged restaurant should now point at a surviving image.

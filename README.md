@@ -123,7 +123,9 @@ go run ./repair -apply     # write the repairs
 
 It restores three invariants: exactly one `restaurant_image` row per restaurant
 is `is_primary`, that row's URL matches `restaurant.primary_image_url`, and a
-primary row is always `is_selected`. The whole run is one transaction, so a
+primary row is always `is_selected`. Only selected images are ever promoted: a
+hidden image is one Google stopped serving, so it is never un-hidden, and a
+restaurant with no visible image gets its primary cleared. The whole run is one transaction, so a
 failure writes nothing. It is safe to re-run — a second pass reports zero
 repairs. The deleted original cannot be recovered, so the best surviving image
 is promoted; re-running the classifier afterwards will choose a better one.
