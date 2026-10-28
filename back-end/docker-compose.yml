@@ -19,8 +19,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    # Loopback only. A bare "5432:5432" publishes on every interface, and
+    # Docker's iptables rules bypass ufw, so the database was reachable from the
+    # network with whatever password .env held.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
 volumes:
   pgdata:
