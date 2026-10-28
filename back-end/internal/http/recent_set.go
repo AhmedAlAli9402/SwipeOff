@@ -47,3 +47,14 @@ func (r *recentSet) Add(key string) bool {
 	r.seen[key] = now
 	return true
 }
+
+// Has reports whether key was added within the window, without recording it.
+func (r *recentSet) Has(key string) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	at, ok := r.seen[key]
+	return ok && time.Since(at) < r.window
+}

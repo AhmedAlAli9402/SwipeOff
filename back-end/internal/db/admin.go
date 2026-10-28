@@ -685,6 +685,42 @@ func (s *Store) MarkPhotoUnavailable(ctx context.Context, photoName string) (res
 	return restaurantID, wasPrimary, tx.Commit(ctx)
 }
 
+// IsKnownPhoto reports whether photoName is a photo of one of our restaurants.
+//
+// The photo proxy is unauthenticated and every cache miss is a billed Google
+// request, so it must only ever spend quota on photos we actually show. The
+// place ID embedded in the name finds the candidate restaurants through
+// restaurant_google_place_id_idx; their image URLs are then matched exactly.
+// Hidden rows count: the dashboard still displays them.
+func (s *Store) IsKnownPhoto(ctx context.Context, photoName string) (bool, error) {
+	parts := strings.Split(photoName, "/")
+	if len(parts) != 4 || parts[0] != "places" || parts[2] != "photos" {
+		return false, nil
+	}
+	rows, err := s.Pool.Query(ctx, `
+		select i.url from restaurant r
+		join restaurant_image i on i.restaurant_id = r.id
+		where r.attributes->>'google_place_id' = $1
+		union all
+		select r.primary_image_url from restaurant r
+		where r.attributes->>'google_place_id' = $1 and r.primary_image_url is not null
+	`, parts[1])
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return false, err
+		}
+		if photoNameFromProxyURL(u) == photoName {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
 // photoNameFromProxyURL returns the Google photo name a stored proxy URL
 // carries, or "" when the URL is not one of ours.
 func photoNameFromProxyURL(imageURL string) string {

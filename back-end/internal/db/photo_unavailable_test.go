@@ -119,3 +119,41 @@ func TestMarkPhotoUnavailableReportsPrimary(t *testing.T) {
 		t.Fatalf("got (%q, %v), want (%q, true)", got, wasPrimary, id)
 	}
 }
+
+func TestIsKnownPhoto(t *testing.T) {
+	store := migratedStore(t)
+	ctx := context.Background()
+
+	if _, err := store.Pool.Exec(ctx, `
+		insert into restaurant (name, primary_image_url, attributes)
+		values ('Known', $1, '{"google_place_id": "PK"}')`,
+		proxyURL("places/PK/photos/primary_only")); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := store.Pool.QueryRow(ctx, `select id::text from restaurant where name = 'Known'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Pool.Exec(ctx,
+		`insert into restaurant_image (restaurant_id, url, is_selected) values ($1, $2, false)`,
+		id, proxyURL("places/PK/photos/hidden_one")); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]bool{
+		"places/PK/photos/hidden_one":   true, // hidden rows still show in the dashboard
+		"places/PK/photos/primary_only": true,
+		"places/PK/photos/hidden":       false,
+		"places/PK/photos/_":            false,
+		"places/OTHER/photos/anything":  false,
+		"not/a/photo/name":              false,
+	} {
+		got, err := store.IsKnownPhoto(ctx, name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got != want {
+			t.Errorf("IsKnownPhoto(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

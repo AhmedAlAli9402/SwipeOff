@@ -38,6 +38,14 @@ type Server struct {
 	// broken image that is still being requested does not repeat its repair
 	// work on every view.
 	deadPhotos *recentSet
+	// missingPhotos remembers names Google answered 404/410 for, so repeat
+	// views of a dead photo are refused locally instead of each paying for a
+	// billed miss. Error responses are never written to the photo cache.
+	missingPhotos *recentSet
+	// knownPhoto reports whether a photo belongs to one of our restaurants. The
+	// proxy refuses anything else rather than spend quota on it. Nil skips the
+	// check, which only the store-less unit tests rely on.
+	knownPhoto func(ctx context.Context, photoName string) (bool, error)
 }
 
 // wsUpgrader is built per-server so it can consult the configured origins.
@@ -54,7 +62,17 @@ const (
 	// deadPhotoMemory bounds how long a reported-dead photo name is suppressed
 	// before we would act on it again.
 	deadPhotoMemory = time.Hour
+	// missingPhotoMemory is how long a 404 from Google is trusted before the
+	// photo is asked about again.
+	missingPhotoMemory = time.Hour
 )
+
+// photoSizeBuckets are the only renditions the proxy fetches. Each distinct
+// size is its own cache entry and its own billed miss, so accepting any value
+// from 1 to 4800 let one photo be fetched thousands of times. Requests are
+// rounded up to the next bucket, capped at the largest. 800 must stay a bucket:
+// it is what every stored image URL asks for, and what the cache already holds.
+var photoSizeBuckets = []int{200, 400, 800, 1600}
 
 func New(store *db.Store) *Server {
 	origins := allowedOrigins()
@@ -64,9 +82,13 @@ func New(store *db.Store) *Server {
 		log.Printf("allowed browser origins: %s", strings.Join(origins, ", "))
 	}
 	srv := &Server{
-		store:      store,
-		deadPhotos: newRecentSet(deadPhotoMemory),
-		upgrader:   newWSUpgrader(origins),
+		store:         store,
+		deadPhotos:    newRecentSet(deadPhotoMemory),
+		missingPhotos: newRecentSet(missingPhotoMemory),
+		upgrader:      newWSUpgrader(origins),
+	}
+	if store != nil {
+		srv.knownPhoto = store.IsKnownPhoto
 	}
 	srv.hub = realtime.NewHub(store, srv.resolveBattle)
 
@@ -576,7 +598,12 @@ func normalizePhotoDimension(raw string) (string, bool) {
 	if err != nil || v < 1 || v > 4800 {
 		return "", false
 	}
-	return strconv.Itoa(v), true
+	for _, b := range photoSizeBuckets {
+		if v <= b {
+			return strconv.Itoa(b), true
+		}
+	}
+	return strconv.Itoa(photoSizeBuckets[len(photoSizeBuckets)-1]), true
 }
 
 func (s *Server) getGooglePlacesPhoto(w http.ResponseWriter, r *http.Request) {
@@ -608,6 +635,25 @@ func (s *Server) getGooglePlacesPhoto(w http.ResponseWriter, r *http.Request) {
 	if data, ok := s.photos.Get(cacheKey); ok {
 		writeCachedPhoto(w, data)
 		return
+	}
+
+	if s.missingPhotos.Has(photoName) {
+		http.Error(w, "image unavailable", http.StatusNotFound)
+		return
+	}
+	if s.knownPhoto != nil {
+		known, err := s.knownPhoto(r.Context(), photoName)
+		if err != nil {
+			// Fail closed: letting unverified names through is exactly the
+			// spend this check exists to stop.
+			logf("getGooglePlacesPhoto knownPhoto: %v", err)
+			http.Error(w, "image temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if !known {
+			http.Error(w, "image unavailable", http.StatusNotFound)
+			return
+		}
 	}
 
 	apiKey := strings.TrimSpace(os.Getenv("GOOGLE_PLACES_API_KEY"))
@@ -659,6 +705,7 @@ func (s *Server) getGooglePlacesPhoto(w http.ResponseWriter, r *http.Request) {
 		// signal we get — it arrives on real traffic, for the images users
 		// actually look at — so use it to repair instead of discarding it.
 		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+			s.missingPhotos.Add(photoName)
 			s.reportDeadPhoto(photoName)
 		}
 		// Do not relay Google's error body; it leaks upstream API detail to an
