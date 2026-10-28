@@ -3,8 +3,6 @@
 import './globals.css'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState, useEffect } from 'react'
-import { setToken, getToken } from '@/lib/api'
 import { UtensilsCrossed, Film, Upload, LayoutDashboard, RefreshCw } from 'lucide-react'
 
 const navItems = [
@@ -17,21 +15,6 @@ const navItems = [
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const [token, setLocalToken] = useState('')
-
-  useEffect(() => {
-    setLocalToken(getToken())
-  }, [])
-
-  // Trimmed on the way in so the field shows exactly what will be sent. The
-  // API compares the token by exact equality, and a pasted newline is invisible
-  // in a password input.
-  const handleTokenChange = (val: string) => {
-    const trimmed = val.trim()
-    setLocalToken(trimmed)
-    setToken(trimmed)
-  }
-
   return (
     <html lang="en" className="dark">
       <body className="flex h-screen bg-background text-foreground overflow-hidden">
@@ -58,23 +41,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               )
             })}
           </nav>
-          <div className="px-3 py-4 border-t border-zinc-800">
-            <label className="text-xs text-zinc-500 mb-1 block">Admin Token</label>
-            <input
-              type="password"
-              value={token}
-              onChange={e => handleTokenChange(e.target.value)}
-              placeholder="Bearer token"
-              className={`w-full bg-zinc-800 border rounded px-2 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 ${
-                token ? 'border-zinc-700' : 'border-amber-600/60'
-              }`}
-            />
-            {!token && (
-              <p className="mt-1.5 text-[11px] leading-snug text-amber-500/90">
-                Required. Admin pages cannot load without it.
-              </p>
-            )}
-          </div>
         </aside>
         <main className="flex-1 overflow-auto p-6">{children}</main>
       </body>

@@ -44,8 +44,15 @@ Backend `.env` (`back-end/.env`) should include:
 
 Optional photo cache settings are documented in `back-end/.env.example`.
 
-Copy `.env.example` to `.env` in the repo root, `back-end/` and `dashboard/`
-and fill in real values. None of the `.env` files are tracked.
+Dashboard `.env.local` (`dashboard/`) should include:
+
+- `ADMIN_TOKEN` (same value as the backend's; held server-side and added to admin calls, never sent to the browser)
+- `DASHBOARD_USER` / `DASHBOARD_PASSWORD` (login for the dashboard; if unset it refuses every request)
+- `API_URL` (where admin calls are forwarded) and `NEXT_PUBLIC_API_URL` (used to load images)
+
+Copy `.env.example` to `.env` in the repo root and `back-end/`, and to
+`.env.local` in `dashboard/`, then fill in real values. None of these files are
+tracked.
 
 ## Quick Start
 
