@@ -533,7 +533,21 @@ func (r *Room) removeClient(memberID string, c *Client) {
 		delete(r.clients, memberID)
 		r.lastActive = time.Now()
 		r.broadcastLocked("room.member_left", map[string]any{"memberId": memberID})
+		// If everyone still here has voted, the leaver was the one being
+		// waited on; resolve now rather than at the deadline. tryResolve
+		// rechecks under the lock, so a stale decision here is harmless.
+		if r.phase == "voting" && len(r.clients) > 0 && len(r.voteTallies) >= len(r.clients) {
+			go r.tryResolve(false, false)
+		}
 	}
+}
+
+// voterCountLocked is how many votes complete a round: the members connected
+// right now. It was len(r.members), which only ever grows, so once anyone left
+// every later round sat out the full timer waiting for a vote that could not
+// come.
+func (r *Room) voterCountLocked() int {
+	return len(r.clients)
 }
 
 func (r *Room) handleClientMessage(c *Client, message []byte) {
@@ -587,7 +601,7 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 		r.mu.Unlock()
 		return
 	}
-	memberCount := len(r.members)
+	memberCount := r.voterCountLocked()
 	votes := make(map[string]string, len(r.voteTallies))
 	leftVotes := 0
 	rightVotes := 0
@@ -619,6 +633,9 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 	r.mu.Unlock()
 
 	for memberID, choice := range votes {
+		if r.store == nil {
+			break // store-less rooms exist only in tests
+		}
 		_ = r.store.RecordMemberVote(ctx, types.MemberVote{
 			SessionID:    session.ID,
 			MemberID:     memberID,
@@ -698,12 +715,18 @@ func (r *Room) tryResolve(force bool, autoTimeout bool) {
 		"maxBattles":   maxBattles,
 	}
 
+	// The phase stays "resolving" until startBattle installs the next pair and
+	// reopens voting under the same lock. It used to flip back to "voting" here,
+	// before the next battle existed, so a vote landing in the gap was counted
+	// against the battle just committed and could resolve it a second time:
+	// a duplicate battle_vote and a double preference update.
 	r.mu.Lock()
 	r.voteTallies = make(map[string]string)
-	if resp.Done {
+	switch {
+	case resp.Done:
 		r.phase = "completed"
-	} else {
-		r.phase = "voting"
+	case resp.NextBattle == nil:
+		r.phase = "idle"
 	}
 	r.mu.Unlock()
 
@@ -795,7 +818,7 @@ func (r *Room) handleVote(c *Client, data json.RawMessage) {
 		}
 	}
 	total := len(r.voteTallies)
-	memberCount := len(r.members)
+	memberCount := r.voterCountLocked()
 	if memberCount == 0 {
 		memberCount = total
 	}
