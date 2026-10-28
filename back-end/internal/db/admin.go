@@ -617,34 +617,82 @@ func (s *Store) AdminDeleteMovie(ctx context.Context, id string) error {
 // dashboard can still see them and a later reconcile can replace them. Returns
 // an empty restaurant ID when the photo is not one of ours.
 //
-// The URL is stored as a proxy link with the photo name percent-encoded in the
-// query string, so the match is a substring test on the encoded form. That is a
-// sequential scan of restaurant_image; it is acceptable because the caller runs
-// this at most once per photo name per hour, off the request path.
+// The photo name reaches us from an unauthenticated request, so it must only
+// ever hide the one photo it names exactly. This used to be a LIKE substring
+// match, where `_` is a wildcard and a truncated name matches as a prefix:
+// `places/<id>/photos/_` hid every photo of a place. Now strpos (which has no
+// wildcards) narrows the candidates and each URL's own `name` parameter is
+// compared for equality before anything is written. That is a sequential scan
+// of restaurant_image; it is acceptable because the caller runs this at most
+// once per photo name per hour, off the request path.
 func (s *Store) MarkPhotoUnavailable(ctx context.Context, photoName string) (restaurantID string, wasPrimary bool, err error) {
-	encoded := url.QueryEscape(photoName)
-
-	rows, err := s.Pool.Query(ctx, `
-		update restaurant_image
-		set is_selected = false
-		where url like '%' || $1 || '%' and is_selected = true
-		returning restaurant_id::text, is_primary
-	`, encoded)
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return "", false, err
 	}
-	defer rows.Close()
+	defer func() { _ = tx.Rollback(ctx) }()
 
+	rows, err := tx.Query(ctx, `
+		select id::text, url from restaurant_image
+		where strpos(url, $1) > 0 and is_selected = true
+		for update
+	`, url.QueryEscape(photoName))
+	if err != nil {
+		return "", false, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id, imageURL string
+		if err := rows.Scan(&id, &imageURL); err != nil {
+			rows.Close()
+			return "", false, err
+		}
+		if photoNameFromProxyURL(imageURL) == photoName {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", false, err
+	}
+	if len(ids) == 0 {
+		return "", false, nil
+	}
+
+	rows, err = tx.Query(ctx, `
+		update restaurant_image
+		set is_selected = false
+		where id = any($1::uuid[])
+		returning restaurant_id::text, is_primary
+	`, ids)
+	if err != nil {
+		return "", false, err
+	}
 	for rows.Next() {
 		var id string
 		var primary bool
 		if err := rows.Scan(&id, &primary); err != nil {
+			rows.Close()
 			return "", false, err
 		}
 		restaurantID = id
 		wasPrimary = wasPrimary || primary
 	}
-	return restaurantID, wasPrimary, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", false, err
+	}
+	return restaurantID, wasPrimary, tx.Commit(ctx)
+}
+
+// photoNameFromProxyURL returns the Google photo name a stored proxy URL
+// carries, or "" when the URL is not one of ours.
+func photoNameFromProxyURL(imageURL string) string {
+	parsed, err := url.Parse(imageURL)
+	if err != nil || !strings.HasSuffix(parsed.Path, "/google-places/photo") {
+		return ""
+	}
+	return parsed.Query().Get("name")
 }
 
 // SetPrimaryImage points a restaurant at one of its images, atomically.
