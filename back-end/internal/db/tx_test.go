@@ -90,13 +90,13 @@ func TestCommitBattleIsAtomic(t *testing.T) {
 		SessionID: ses.ID, Domain: types.DomainRestaurants,
 		LeftID: winner, RightID: newUUID(t, store), WinnerID: winner,
 	}
-	pref := types.SessionPref{
-		SessionID:   ses.ID,
-		AttrWeights: map[string]map[string]float64{"cuisine": {"Sushi": 0.5}},
-		NumTargets:  map[string]float64{},
+	learn := func(p *types.SessionPref) *types.SessionPref {
+		p.AttrWeights = map[string]map[string]float64{"cuisine": {"Sushi": 0.5}}
+		p.NumTargets = map[string]float64{}
+		return p
 	}
 
-	if err := store.CommitBattle(ctx, vote, pref, winner); err != nil {
+	if _, err := store.CommitBattle(ctx, vote, learn, winner); err != nil {
 		t.Fatalf("CommitBattle: %v", err)
 	}
 
@@ -134,10 +134,10 @@ func TestCommitBattleIsRepeatable(t *testing.T) {
 		SessionID: ses.ID, Domain: types.DomainRestaurants,
 		LeftID: winner, RightID: newUUID(t, store), WinnerID: winner,
 	}
-	pref := types.SessionPref{SessionID: ses.ID, AttrWeights: map[string]map[string]float64{}, NumTargets: map[string]float64{}}
+	keep := func(p *types.SessionPref) *types.SessionPref { return p }
 
 	for i := 1; i <= 2; i++ {
-		if err := store.CommitBattle(ctx, vote, pref, winner); err != nil {
+		if _, err := store.CommitBattle(ctx, vote, keep, winner); err != nil {
 			t.Fatalf("CommitBattle %d: %v", i, err)
 		}
 		if got := battlesCount(t, store, ses.ID); got != i {
@@ -188,4 +188,51 @@ func newUUID(t *testing.T, s *Store) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+// Preferences were read outside the transaction, so two battles in flight on
+// one session both started from the same profile and the later write erased
+// the earlier one's learning. Each commit now sees the one before it.
+func TestCommitBattleSerialisesPreferenceUpdates(t *testing.T) {
+	store := migratedStore(t)
+	ctx := context.Background()
+	ses := seedSession(t, store)
+
+	const n = 12
+	votes := make([]types.BattleVote, n)
+	for i := range votes {
+		winner := newUUID(t, store)
+		votes[i] = types.BattleVote{SessionID: ses.ID, Domain: types.DomainRestaurants,
+			LeftID: winner, RightID: newUUID(t, store), WinnerID: winner}
+	}
+	errs := make(chan error, n)
+	for _, vote := range votes {
+		go func() {
+			winner := vote.WinnerID
+			_, err := store.CommitBattle(ctx, vote, func(p *types.SessionPref) *types.SessionPref {
+				if p.AttrWeights == nil {
+					p.AttrWeights = map[string]map[string]float64{}
+				}
+				if p.AttrWeights["count"] == nil {
+					p.AttrWeights["count"] = map[string]float64{}
+				}
+				p.AttrWeights["count"]["n"]++
+				return p
+			}, winner)
+			errs <- err
+		}()
+	}
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := store.GetPref(ctx, ses.ID)
+	if err != nil || got == nil {
+		t.Fatalf("GetPref: %v", err)
+	}
+	if c := got.AttrWeights["count"]["n"]; c != n {
+		t.Fatalf("%d concurrent battles left the counter at %v: updates were lost", n, c)
+	}
 }

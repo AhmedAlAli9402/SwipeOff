@@ -397,6 +397,11 @@ func (s *Server) postBattleFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
+	if status, msg := s.checkSoloSession(ctx, req); status != 0 {
+		http.Error(w, msg, status)
+		return
+	}
+
 	resp, _, _, err := s.resolveBattle(ctx, req)
 	if err != nil {
 		if errors.Is(err, ErrInvalidBattleInput) {
@@ -1114,6 +1119,46 @@ func validateBattleInput(req types.BattleFinishInput) error {
 	return nil
 }
 
+// checkSoloSession vets a /battles/finish call against the session it names,
+// returning a status and message when it must be refused.
+//
+// The endpoint is how solo play advances. Group battles are decided by the
+// room's vote, which calls resolveBattle directly, so a group session must
+// never be advanced through here: anyone holding its sessionId (every joiner
+// is sent it) could otherwise skip the vote and commit whatever winner they
+// liked. The domain must also match the session's, or one session would learn
+// preferences from, and be served, the other domain's items.
+func (s *Server) checkSoloSession(ctx context.Context, req types.BattleFinishInput) (int, string) {
+	if strings.TrimSpace(req.SessionID) == "" {
+		return 0, "" // validateBattleInput reports it
+	}
+	ses, err := s.store.GetSession(ctx, req.SessionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusNotFound, "session not found"
+	}
+	if err != nil {
+		logf("postBattleFinish GetSession: %v", err)
+		return http.StatusInternalServerError, "could not load session"
+	}
+	if ses.Domain != req.Domain {
+		return http.StatusBadRequest, "domain does not match the session"
+	}
+	if _, ok := s.hub.SessionRoom(ses.ID); ok {
+		return http.StatusConflict, "group sessions are decided by the room's vote"
+	}
+	members, err := s.store.ListMembers(ctx, ses.ID)
+	if err != nil {
+		logf("postBattleFinish ListMembers: %v", err)
+		return http.StatusInternalServerError, "could not load session"
+	}
+	if len(members) > 0 {
+		// The room may have been evicted while idle; membership still says
+		// this is a group session.
+		return http.StatusConflict, "group sessions are decided by the room's vote"
+	}
+	return 0, ""
+}
+
 func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput) (*types.BattleResponse, *types.ChoiceItem, *types.ChoiceItem, error) {
 	if err := validateBattleInput(req); err != nil {
 		return nil, nil, nil, err
@@ -1153,17 +1198,14 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 		return &types.BattleResponse{Done: true, Winner: winner}, winner, loser, nil
 	}
 
-	pref, _ := s.store.GetPref(ctx, req.SessionID)
-	if pref == nil {
-		pref = &types.SessionPref{SessionID: req.SessionID}
-	}
-	pref.SessionID = req.SessionID
-	pref = logic.UpdatePreferences(pref, req.Domain, *winner, *loser)
-
 	// One transaction for the vote, the session counter, the learned preference
 	// and the winner being marked seen. These were four statements on the pool,
-	// and a failure between them left the session permanently inconsistent.
-	if err := s.store.CommitBattle(ctx, vote, *pref, req.WinnerID); err != nil {
+	// and a failure between them left the session permanently inconsistent. The
+	// preference is updated inside it, under the session's row lock.
+	pref, err := s.store.CommitBattle(ctx, vote, func(p *types.SessionPref) *types.SessionPref {
+		return logic.UpdatePreferences(p, req.Domain, *winner, *loser)
+	}, req.WinnerID)
+	if err != nil {
 		return nil, nil, nil, err
 	}
 

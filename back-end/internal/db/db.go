@@ -304,9 +304,18 @@ func (s *Store) RecordBattle(ctx context.Context, v types.BattleVote) error {
 }
 
 func (s *Store) GetPref(ctx context.Context, sessionID string) (*types.SessionPref, error) {
+	return getPref(ctx, s.Pool, sessionID)
+}
+
+// rowQuerier is satisfied by both the pool and a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func getPref(ctx context.Context, q rowQuerier, sessionID string) (*types.SessionPref, error) {
 	var sp types.SessionPref
 	var wj, nj []byte
-	err := s.Pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 	  select session_id, attr_weights, num_targets
 	  from session_pref where session_id=$1
 	`, sessionID).Scan(&sp.SessionID, &wj, &nj)
@@ -348,31 +357,49 @@ func (s *Store) UpsertPref(ctx context.Context, sp types.SessionPref) error {
 // InsertPrefIfMissing is gone from this path: UpsertPref is already an
 // `on conflict do update`, so the extra insert was a wasted round-trip on every
 // battle.
-func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, pref types.SessionPref, seenItemID string) error {
+func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, learn func(*types.SessionPref) *types.SessionPref, seenItemID string) (*types.SessionPref, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the session first. The preference is read, adjusted and written back
+	// here, inside the transaction, so concurrent battles on one session queue
+	// behind each other. It used to be read before the transaction began, and
+	// two battles in flight each started from the same profile and the second
+	// write erased what the first had learned.
+	if _, err := tx.Exec(ctx, `select 1 from decision_session where id = $1 for update`, v.SessionID); err != nil {
+		return nil, err
+	}
+	pref, err := getPref(ctx, tx, v.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if pref == nil {
+		pref = &types.SessionPref{}
+	}
+	pref.SessionID = v.SessionID
+	pref = learn(pref)
 
 	if _, err := tx.Exec(ctx, `
 	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
 	  values ($1,$2,$3,$4,$5,$6,$7)
 	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx,
 		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
-		return err
+		return nil, err
 	}
 
 	wj, err := json.Marshal(pref.AttrWeights)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	nj, err := json.Marshal(pref.NumTargets)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `
 	  insert into session_pref(session_id, attr_weights, num_targets)
@@ -380,8 +407,8 @@ func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, pref types
 	  on conflict (session_id) do update set
 	    attr_weights = excluded.attr_weights,
 	    num_targets  = excluded.num_targets
-	`, pref.SessionID, wj, nj); err != nil {
-		return err
+	`, v.SessionID, wj, nj); err != nil {
+		return nil, err
 	}
 
 	if seenItemID != "" {
@@ -389,8 +416,11 @@ func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, pref types
 		  insert into session_seen_option(session_id, domain, item_id)
 		  values ($1,$2,$3) on conflict do nothing
 		`, v.SessionID, v.Domain, seenItemID); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return pref, nil
 }
