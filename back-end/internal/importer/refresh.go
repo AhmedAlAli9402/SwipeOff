@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -31,56 +32,111 @@ func FetchPhotosForPlace(ctx context.Context, apiKey, googlePlaceID string, limi
 	return urls, nil
 }
 
-// AppendFreshImages adds new photos to a restaurant until it has at least targetCount
-// images total. Skips URLs already present. Returns the number of images added.
+// minVisibleImages is the fewest images a restaurant should have on show. It
+// matches the fix-images threshold for fetching more.
+const minVisibleImages = 5
+
+// maxAutoSelected caps how many images a refresh turns on; further additions
+// are kept hidden as spares for curation.
+const maxAutoSelected = 7
+
+// AppendFreshImages adds new photos to a restaurant until it has at least
+// targetCount images in total and at least minVisibleImages on show. URLs
+// already present are skipped. Returns the number of images added.
+//
+// The target used to count only total rows. Photos Google has stopped serving
+// stay as hidden rows, so a restaurant whose photos had all died still looked
+// full and was never refilled. Hidden rows cannot simply be left out, because
+// spares beyond maxAutoSelected are hidden too, hence the visible floor.
+//
+// Place Details is called before the transaction, so no lock is held across a
+// network request. The writes then happen in one transaction that locks the
+// restaurant row and recounts, so two concurrent refreshes cannot both decide
+// the same images are missing or collide on sort_order.
 func AppendFreshImages(ctx context.Context, pool *pgxpool.Pool, apiKey, restaurantID, googlePlaceID string, targetCount int) (int, error) {
-	var currentCount int
-	if err := pool.QueryRow(ctx, `select count(*) from restaurant_image where restaurant_id=$1`, restaurantID).Scan(&currentCount); err != nil {
+	return appendImages(ctx, pool, restaurantID, targetCount, func(limit int) ([]string, error) {
+		return FetchPhotosForPlace(ctx, apiKey, googlePlaceID, limit)
+	})
+}
+
+// appendImages is AppendFreshImages with the Google fetch passed in, so the
+// database side can be tested without spending quota.
+func appendImages(ctx context.Context, pool *pgxpool.Pool, restaurantID string, targetCount int, fetch func(limit int) ([]string, error)) (int, error) {
+	needed := func(q interface {
+		QueryRow(context.Context, string, ...any) pgx.Row
+	}) (n, selected int, err error) {
+		var total int
+		if err := q.QueryRow(ctx, `
+			select count(*), count(*) filter (where is_selected)
+			from restaurant_image where restaurant_id = $1`, restaurantID).Scan(&total, &selected); err != nil {
+			return 0, 0, err
+		}
+		return max(targetCount-total, minVisibleImages-selected), selected, nil
+	}
+
+	want, _, err := needed(pool)
+	if err != nil {
 		return 0, err
 	}
-	var selectedCount int
-	if err := pool.QueryRow(ctx, `select count(*) from restaurant_image where restaurant_id=$1 and is_selected=true`, restaurantID).Scan(&selectedCount); err != nil {
-		return 0, err
-	}
-	needed := targetCount - currentCount
-	if needed <= 0 {
+	if want <= 0 {
 		return 0, nil
 	}
 
-	fetchLimit := needed + 5
-	if fetchLimit < 10 {
-		fetchLimit = 10
-	}
-	urls, err := FetchPhotosForPlace(ctx, apiKey, googlePlaceID, fetchLimit)
+	urls, err := fetch(max(want+5, 10))
 	if err != nil {
 		return 0, err
 	}
 
-	var maxOrder int
-	_ = pool.QueryRow(ctx, `select coalesce(max(sort_order), -1) from restaurant_image where restaurant_id=$1`, restaurantID).Scan(&maxOrder)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `select 1 from restaurant where id = $1 for update`, restaurantID); err != nil {
+		return 0, err
+	}
+	want, selected, err := needed(tx)
+	if err != nil {
+		return 0, err
+	}
+	var nextOrder int
+	if err := tx.QueryRow(ctx,
+		`select coalesce(max(sort_order) + 1, 0) from restaurant_image where restaurant_id = $1`,
+		restaurantID).Scan(&nextOrder); err != nil {
+		return 0, err
+	}
 
 	added := 0
 	for _, u := range urls {
-		if added >= needed {
+		if added >= want {
 			break
 		}
-		var exists bool
-		_ = pool.QueryRow(ctx, `select exists(select 1 from restaurant_image where restaurant_id=$1 and url=$2)`, restaurantID, u).Scan(&exists)
-		if exists {
-			continue
-		}
-		maxOrder++
-		isSelected := selectedCount < 7
-		if _, err = pool.Exec(ctx, `
+		isSelected := selected < maxAutoSelected
+		tag, err := tx.Exec(ctx, `
 			insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
 			values ($1, $2, false, $3, $4)
-		`, restaurantID, u, isSelected, maxOrder); err != nil {
-			return added, err
+			on conflict (restaurant_id, url) do nothing
+		`, restaurantID, u, isSelected, nextOrder)
+		if err != nil {
+			return 0, err
 		}
-		if isSelected {
-			selectedCount++
+		if tag.RowsAffected() == 0 {
+			continue // already have it
 		}
+		nextOrder++
 		added++
+		if isSelected {
+			selected++
+		}
+	}
+
+	if _, err := tx.Exec(ctx,
+		`update restaurant set photos_refreshed_at = now() where id = $1`, restaurantID); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
 	}
 	return added, nil
 }

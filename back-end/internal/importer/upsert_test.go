@@ -183,3 +183,95 @@ func TestReimportReplacesAHiddenPrimary(t *testing.T) {
 		t.Fatalf("the next selected image should be promoted: %+v", imgs)
 	}
 }
+
+func fakeFetch(calls *int, urls ...string) func(int) ([]string, error) {
+	return func(int) ([]string, error) { *calls++; return urls, nil }
+}
+
+// Photos Google stopped serving stay as hidden rows. Counting only total rows,
+// a restaurant whose photos had all died looked full and was never refilled.
+func TestAppendImagesRefillsWhenEverythingIsHidden(t *testing.T) {
+	pool := migratedPool(t)
+	ctx := context.Background()
+	id, _ := upsert(t, pool, map[string]any{"google_place_id": "PLACE1"}, "a", "b", "c", "d", "e", "f")
+	if _, err := pool.Exec(ctx, `update restaurant_image set is_selected = false where restaurant_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	calls := 0
+	added, err := appendImages(ctx, pool, id, 5, fakeFetch(&calls, "a", "n1", "n2", "n3", "n4", "n5", "n6"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added != minVisibleImages {
+		t.Fatalf("added %d, want %d visible replacements", added, minVisibleImages)
+	}
+	imgs := images(t, pool, id)
+	if imgs["a"].selected {
+		t.Fatal("an existing hidden photo must not be re-added or re-shown")
+	}
+	visible := 0
+	for _, r := range imgs {
+		if r.selected {
+			visible++
+		}
+	}
+	if visible != minVisibleImages {
+		t.Fatalf("%d visible, want %d", visible, minVisibleImages)
+	}
+	var refreshed bool
+	_ = pool.QueryRow(ctx, `select photos_refreshed_at is not null from restaurant where id = $1`, id).Scan(&refreshed)
+	if !refreshed {
+		t.Fatal("photos_refreshed_at should be stamped")
+	}
+}
+
+func TestAppendImagesSkipsGoogleWhenNothingIsNeeded(t *testing.T) {
+	pool := migratedPool(t)
+	id, _ := upsert(t, pool, map[string]any{"google_place_id": "PLACE1"}, "a", "b", "c", "d", "e")
+
+	calls := 0
+	added, err := appendImages(context.Background(), pool, id, 5, fakeFetch(&calls, "x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added != 0 || calls != 0 {
+		t.Fatalf("added=%d fetches=%d; a full restaurant must not cost a Place Details call", added, calls)
+	}
+}
+
+// Concurrent refreshes used to both decide the same images were missing and
+// race on sort_order.
+func TestConcurrentAppendsDoNotOverfill(t *testing.T) {
+	pool := migratedPool(t)
+	id, _ := upsert(t, pool, map[string]any{"google_place_id": "PLACE1"}, "a")
+
+	errs := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		go func(i int) {
+			urls := []string{}
+			for j := 0; j < 10; j++ {
+				urls = append(urls, fmt.Sprintf("g%d-%d", i, j))
+			}
+			calls := 0
+			_, err := appendImages(context.Background(), pool, id, 5, fakeFetch(&calls, urls...))
+			errs <- err
+		}(i)
+	}
+	for i := 0; i < 4; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	imgs := images(t, pool, id)
+	if len(imgs) != 5 {
+		t.Fatalf("4 concurrent refreshes to a target of 5 left %d images", len(imgs))
+	}
+	orders := map[int]bool{}
+	for _, r := range imgs {
+		if orders[r.order] {
+			t.Fatalf("duplicate sort_order %d: %+v", r.order, imgs)
+		}
+		orders[r.order] = true
+	}
+}
