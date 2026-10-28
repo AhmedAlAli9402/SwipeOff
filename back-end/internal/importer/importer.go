@@ -145,6 +145,24 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	importedNameKeys := make(map[string]string)
 	seenPlaceIDs := make(map[string]struct{})
 
+	// result snapshots what has been committed so far. Every exit returns it,
+	// including errors and cancellation: each restaurant is saved in its own
+	// transaction as the run goes, so a run that fails part-way has still
+	// written rows, and returning an empty Result hid which ones.
+	result := func() Result {
+		skipped := 0
+		for _, v := range counts {
+			skipped += v
+		}
+		return Result{
+			Imported:    importedRestaurants,
+			Images:      importedImages,
+			Skipped:     skipped,
+			SkipDetails: counts,
+			ImportedIDs: importedIDs,
+		}
+	}
+
 	reachedLimit := func() bool {
 		return cfg.Limit > 0 && importedRestaurants >= cfg.Limit
 	}
@@ -279,20 +297,20 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 					break
 				}
 				progress(fmt.Sprintf("Text Search: %q page=%d", query, page))
-				result, fetchErr := fetchTextSearchRestaurants(ctx, client, cfg.APIKey, textEndpoint, query, cfg.MaxResults, pageToken)
+				found, fetchErr := fetchTextSearchRestaurants(ctx, client, cfg.APIKey, textEndpoint, query, cfg.MaxResults, pageToken)
 				if fetchErr != nil {
-					return Result{}, fetchErr
+					return result(), fetchErr
 				}
-				for _, p := range result.Places {
+				for _, p := range found.Places {
 					if cancelled() {
 						break
 					}
 					processPlace(p, "text_search:"+query)
 				}
-				if reachedLimit() || cancelled() || strings.TrimSpace(result.NextPageToken) == "" {
+				if reachedLimit() || cancelled() || strings.TrimSpace(found.NextPageToken) == "" {
 					break
 				}
-				pageToken = result.NextPageToken
+				pageToken = found.NextPageToken
 			}
 		}
 	}
@@ -302,11 +320,11 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 			break
 		}
 		progress(fmt.Sprintf("Nearby Search: %s (%.4f, %.4f) radius=%.0fm", center.Name, center.Latitude, center.Longitude, cfg.RadiusMeters))
-		result, fetchErr := fetchNearbyRestaurants(ctx, client, cfg.APIKey, nearbyEndpoint, cfg.MaxResults, cfg.RadiusMeters, center)
+		nearby, fetchErr := fetchNearbyRestaurants(ctx, client, cfg.APIKey, nearbyEndpoint, cfg.MaxResults, cfg.RadiusMeters, center)
 		if fetchErr != nil {
-			return Result{}, fetchErr
+			return result(), fetchErr
 		}
-		for _, p := range result.Places {
+		for _, p := range nearby.Places {
 			if cancelled() {
 				break
 			}
@@ -319,22 +337,12 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	}
 	if err := ctx.Err(); err != nil {
 		progress("Import stopped by user.")
-		return Result{}, err
+		return result(), err
 	}
 
-	skipped := 0
-	for _, v := range counts {
-		skipped += v
-	}
-	progress(fmt.Sprintf("Import completed: restaurants=%d images=%d skipped=%d", importedRestaurants, importedImages, skipped))
-
-	return Result{
-		Imported:    importedRestaurants,
-		Images:      importedImages,
-		Skipped:     skipped,
-		SkipDetails: counts,
-		ImportedIDs: importedIDs,
-	}, nil
+	r := result()
+	progress(fmt.Sprintf("Import completed: restaurants=%d images=%d skipped=%d", r.Imported, r.Images, r.Skipped))
+	return r, nil
 }
 
 func fetchNearbyRestaurants(ctx context.Context, client *http.Client, apiKey, endpoint string, maxResults int, radiusMeters float64, center searchCenter) (searchNearbyResponse, error) {
@@ -846,8 +854,12 @@ func upsertRestaurantWithImages(
 			return "", 0, err
 		}
 	} else {
+		// Merge rather than replace: keys written by other tools, such as the
+		// classifier's photo_classification, live in the same column and were
+		// wiped by every re-import.
 		_, err = tx.Exec(ctx, `
-			update restaurant set name=$2, price=$3, cuisines=$4, city=$5, attributes=$6::jsonb
+			update restaurant set name=$2, price=$3, cuisines=$4, city=$5,
+			  attributes = coalesce(attributes, '{}'::jsonb) || $6::jsonb
 			where id=$1
 		`, restaurantID, name, price, cuisines, city, string(attrJSON))
 		if err != nil {
@@ -855,49 +867,76 @@ func upsertRestaurantWithImages(
 		}
 	}
 
-	_, err = tx.Exec(ctx, `delete from restaurant_image where restaurant_id=$1`, restaurantID)
-	if err != nil {
+	// Images are only ever added here. This used to delete every image of a
+	// matched restaurant and insert the fresh list, which threw away the ones a
+	// person had curated, resurrected photos already hidden as dead, and reset
+	// the lifecycle columns so the next fix-images run re-checked (and re-billed)
+	// everything. Existing rows now keep their flags; a URL already present is
+	// left alone by the (restaurant_id, url) unique index.
+	var nextOrder int
+	if err := tx.QueryRow(ctx,
+		`select coalesce(max(sort_order) + 1, 0) from restaurant_image where restaurant_id = $1`,
+		restaurantID).Scan(&nextOrder); err != nil {
 		return "", 0, err
 	}
 
-	// Deduplicate URLs while preserving order
+	saved := 0
 	seenURLs := make(map[string]struct{}, len(photoURLs))
-	dedupedURLs := make([]string, 0, len(photoURLs))
 	for _, u := range photoURLs {
 		if strings.TrimSpace(u) == "" {
 			continue
 		}
-		if _, exists := seenURLs[u]; exists {
+		if _, dup := seenURLs[u]; dup {
 			continue
 		}
 		seenURLs[u] = struct{}{}
-		dedupedURLs = append(dedupedURLs, u)
-	}
-	photoURLs = dedupedURLs
-
-	saved := 0
-	primary := ""
-	for idx, u := range photoURLs {
-		if strings.TrimSpace(u) == "" {
-			continue
-		}
-		isPrimary := idx == 0
-		_, err = tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			insert into restaurant_image (restaurant_id, url, is_primary, sort_order)
-			values ($1, $2, $3, $4)
-		`, restaurantID, u, isPrimary, idx)
+			values ($1, $2, false, $3)
+			on conflict (restaurant_id, url) do nothing
+		`, restaurantID, u, nextOrder)
 		if err != nil {
 			return "", saved, err
 		}
-		if isPrimary {
-			primary = u
+		if tag.RowsAffected() == 1 {
+			saved++
+			nextOrder++
 		}
-		saved++
 	}
 
-	_, err = tx.Exec(ctx, `update restaurant set primary_image_url=$2 where id=$1`, restaurantID, primary)
-	if err != nil {
+	// Pick a primary only when the restaurant has no usable one: the first
+	// selected image in sort order, which for a new restaurant is the first
+	// photo Google returned, as before.
+	var hasPrimary bool
+	if err := tx.QueryRow(ctx, `
+		select exists (
+		  select 1 from restaurant r
+		  join restaurant_image i on i.restaurant_id = r.id and i.url = r.primary_image_url
+		  where r.id = $1 and i.is_selected
+		)`, restaurantID).Scan(&hasPrimary); err != nil {
 		return "", saved, err
+	}
+	if !hasPrimary {
+		var primary string
+		err := tx.QueryRow(ctx, `
+			select url from restaurant_image
+			where restaurant_id = $1 and is_selected
+			order by sort_order, url limit 1`, restaurantID).Scan(&primary)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return "", saved, err
+		}
+		if primary != "" {
+			if _, err := tx.Exec(ctx,
+				`update restaurant_image set is_primary = (url = $2) where restaurant_id = $1`,
+				restaurantID, primary); err != nil {
+				return "", saved, err
+			}
+			if _, err := tx.Exec(ctx,
+				`update restaurant set primary_image_url = $2 where id = $1`,
+				restaurantID, primary); err != nil {
+				return "", saved, err
+			}
+		}
 	}
 
 	return restaurantID, saved, tx.Commit(ctx)

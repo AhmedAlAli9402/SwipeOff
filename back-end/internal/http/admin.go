@@ -401,13 +401,13 @@ func (s *Server) adminImportRestaurants(w http.ResponseWriter, r *http.Request) 
 		sendEvent(msg)
 	})
 
-	if err != nil {
-		sendEvent("ERROR:" + err.Error())
-		return
-	}
-
+	// Sent even on failure: restaurants saved before the error are committed,
+	// and the dashboard should say which.
 	resultJSON, _ := json.Marshal(result)
 	sendEvent("RESULT:" + string(resultJSON))
+	if err != nil {
+		sendEvent("ERROR:" + err.Error())
+	}
 }
 
 type fixImagesResult struct {
