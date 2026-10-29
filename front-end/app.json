@@ -34,7 +34,6 @@
           "backgroundColor": "#ffffff"
         }
       ],
-      "expo-barcode-scanner",
       "expo-video",
       "expo-font",
       "expo-web-browser"

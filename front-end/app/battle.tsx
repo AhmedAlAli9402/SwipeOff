@@ -1,6 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { ResizeMode, Video } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
@@ -35,6 +34,7 @@ import {
   previewNextBattles,
 } from '@/lib/api';
 import { recallMembership } from '@/lib/membership';
+import { InlineTrailerVideo, type InlineTrailerHandle } from '@/components/InlineTrailerVideo';
 
 // Multiplayer socket reconnects: the delay doubles from the base up to the cap.
 const WS_RECONNECT_BASE_MS = 500;
@@ -2047,7 +2047,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [trailerLoading, setTrailerLoading] = useState(false);
   const [trailerError, setTrailerError] = useState<string | null>(null);
-  const inlineTrailerRef = useRef<Video | null>(null);
+  const inlineTrailerRef = useRef<InlineTrailerHandle | null>(null);
   const webViewRef = useRef<WebViewType | null>(null);
   const trailerErrorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -2102,7 +2102,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   }, [trailerSource]);
   const stopTrailer = useCallback(() => {
     if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.stopAsync().catch(() => undefined);
+      inlineTrailerRef.current.stop();
     } else if (trailerSource?.type === 'web') {
       sendWebCommand('stop');
     }
@@ -2163,7 +2163,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
       return;
     }
     if (trailerSource.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.pauseAsync().catch(() => undefined);
+      inlineTrailerRef.current.pause();
     } else if (trailerSource.type === 'web') {
       sendWebCommand('pause');
     }
@@ -2175,7 +2175,7 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
       return;
     }
     if (trailerSource.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.playAsync().catch(() => undefined);
+      inlineTrailerRef.current.play();
     } else if (trailerSource.type === 'web') {
       sendWebCommand('play');
     }
@@ -2225,13 +2225,12 @@ function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
       {trailerActive && trailerSource ? (
         <View style={[styles.movieBattleVideoFrame, trailerFrameStyle]}>
           {trailerSource.type === 'video' ? (
-            <Video
+            <InlineTrailerVideo
               ref={inlineTrailerRef}
               style={styles.movieBattleVideo}
-              source={{ uri: trailerSource.uri }}
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay={!trailerPaused}
-              onLoad={() => {
+              uri={trailerSource.uri}
+              paused={trailerPaused}
+              onReady={() => {
                 setTrailerLoading(false);
                 setTrailerPaused(false);
               }}
@@ -2620,7 +2619,7 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
   const [trailerPaused, setTrailerPaused] = useState(false);
   const [trailerLoading, setTrailerLoading] = useState(false);
   const [trailerError, setTrailerError] = useState<string | null>(null);
-  const inlineTrailerRef = useRef<Video | null>(null);
+  const inlineTrailerRef = useRef<InlineTrailerHandle | null>(null);
   const webViewRef = useRef<WebViewType | null>(null);
   const trailerErrorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const youtubeHtml = useMemo(() => {
@@ -2644,7 +2643,7 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
 
   const stopTrailer = useCallback(() => {
     if (trailerSource?.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.stopAsync().catch(() => undefined);
+      inlineTrailerRef.current.stop();
     } else if (trailerSource?.type === 'web') {
       sendWebCommand('stop');
     }
@@ -2714,7 +2713,7 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
       return;
     }
     if (trailerSource.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.pauseAsync().catch(() => undefined);
+      inlineTrailerRef.current.pause();
     } else if (trailerSource.type === 'web') {
       sendWebCommand('pause');
     }
@@ -2726,7 +2725,7 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
       return;
     }
     if (trailerSource.type === 'video' && inlineTrailerRef.current) {
-      inlineTrailerRef.current.playAsync().catch(() => undefined);
+      inlineTrailerRef.current.play();
     } else if (trailerSource.type === 'web') {
       sendWebCommand('play');
     }
@@ -2769,13 +2768,12 @@ function MovieCardContent({ choice, details, highlight }: CardContentProps) {
     if (trailerActive && trailerSource) {
       const player = trailerSource.type === 'video'
         ? (
-          <Video
+          <InlineTrailerVideo
             ref={inlineTrailerRef}
             style={styles.cardVideo}
-            source={{ uri: trailerSource.uri }}
-            resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={!trailerPaused}
-            onLoad={() => {
+            uri={trailerSource.uri}
+            paused={trailerPaused}
+            onReady={() => {
               setTrailerLoading(false);
               setTrailerPaused(false);
             }}
