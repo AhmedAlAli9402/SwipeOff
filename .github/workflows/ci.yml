@@ -192,6 +192,14 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Serves the build above against e2e/fake-api.mjs, a stand-in for the
+      # Go API, so this needs neither the backend nor a database.
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npm run test:e2e
+
       - name: npm audit
         run: npm audit --audit-level=high
 

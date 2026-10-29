@@ -203,10 +203,10 @@ export default function RestaurantsPage() {
                 <TableCell className="text-right">
                   <div className="flex justify-end items-center gap-1">
                     <ImagesDropdown restaurantId={r.id} />
-                    <Link href={`/restaurants/${r.id}`} className="inline-flex items-center justify-center h-7 w-7 rounded-md hover:bg-muted transition-colors">
+                    <Link aria-label={`Edit ${r.name}`} href={`/restaurants/${r.id}`} className="inline-flex items-center justify-center h-7 w-7 rounded-md hover:bg-muted transition-colors">
                       <Pencil size={14} />
                     </Link>
-                    <Button variant="ghost" size="sm" onClick={() => handleDelete(r.id, r.name)}>
+                    <Button variant="ghost" size="sm" aria-label={`Delete ${r.name}`} onClick={() => handleDelete(r.id, r.name)}>
                       <Trash2 size={14} className="text-red-400" />
                     </Button>
                   </div>

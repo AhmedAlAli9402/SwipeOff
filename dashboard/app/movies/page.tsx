@@ -125,10 +125,10 @@ export default function MoviesPage() {
                 <TableCell className="text-zinc-400">{m.runtimeMin ? `${m.runtimeMin}m` : '—'}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
-                    <Link href={`/movies/${m.id}`} className="inline-flex items-center justify-center h-7 w-7 rounded-md hover:bg-muted transition-colors">
+                    <Link aria-label={`Edit ${m.title}`} href={`/movies/${m.id}`} className="inline-flex items-center justify-center h-7 w-7 rounded-md hover:bg-muted transition-colors">
                       <Pencil size={14} />
                     </Link>
-                    <Button variant="ghost" size="sm" onClick={() => handleDelete(m.id, m.title)}>
+                    <Button variant="ghost" size="sm" aria-label={`Delete ${m.title}`} onClick={() => handleDelete(m.id, m.title)}>
                       <Trash2 size={14} className="text-red-400" />
                     </Button>
                   </div>
