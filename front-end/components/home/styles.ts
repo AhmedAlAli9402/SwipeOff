@@ -1,11 +1,11 @@
 import { StyleSheet } from 'react-native';
 
-import {
-  NUMBER_PICKER_VISIBLE_ROWS,
-  NUMBER_PICKER_ITEM_HEIGHT,
-  NUMBER_PICKER_HIGHLIGHT_OFFSET,
-} from '@/components/home/NumberPicker';
 import { TEXT_PRIMARY, TEXT_MUTED, ICE_ACCENT, FIRE_ACCENT } from '@/components/home/theme';
+
+// Wheel picker geometry, shared by the pickers' layout code and styles.
+export const NUMBER_PICKER_VISIBLE_ROWS = 8;
+export const NUMBER_PICKER_ITEM_HEIGHT = 80;
+export const NUMBER_PICKER_HIGHLIGHT_OFFSET = -8;
 
 export const sharedStyles = StyleSheet.create({
   pickerContainer: {

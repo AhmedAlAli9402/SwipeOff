@@ -14,8 +14,8 @@ import {
   NUMBER_PICKER_VISIBLE_ROWS,
   NUMBER_PICKER_ITEM_HEIGHT,
   NUMBER_PICKER_HIGHLIGHT_OFFSET,
-} from '@/components/home/NumberPicker';
-import { sharedStyles } from '@/components/home/styles';
+  sharedStyles,
+} from '@/components/home/styles';
 import { TEXT_MUTED, ICE_ACCENT, FIRE_ACCENT } from '@/components/home/theme';
 
 type RestaurantPickerProps = {

@@ -8,12 +8,14 @@ import {
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { sharedStyles } from '@/components/home/styles';
+import {
+  NUMBER_PICKER_VISIBLE_ROWS,
+  NUMBER_PICKER_ITEM_HEIGHT,
+  NUMBER_PICKER_HIGHLIGHT_OFFSET,
+  sharedStyles,
+} from '@/components/home/styles';
 import { NEUTRAL_ACCENT, ICE_ACCENT, FIRE_ACCENT } from '@/components/home/theme';
 
-export const NUMBER_PICKER_VISIBLE_ROWS = 8;
-export const NUMBER_PICKER_ITEM_HEIGHT = 80;
-export const NUMBER_PICKER_HIGHLIGHT_OFFSET = -8;
 
 type NumberPickerProps = {
   label: string;
