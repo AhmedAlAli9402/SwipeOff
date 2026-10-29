@@ -5,7 +5,6 @@ import {
   Animated,
   Easing,
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Modal,
   NativeScrollEvent,
@@ -27,6 +26,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { rememberInitialBattle, rememberMembership } from '@/lib/session-handoff';
+import { QrCode } from '@/components/QrCode';
 import { PickButton } from '@/components/PickButton';
 import { useArrowKeyPick } from '@/hooks/useArrowKeyPick';
 import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember, listRestaurants, RestaurantListItem } from '@/lib/api';
@@ -209,9 +209,6 @@ export default function HomeScreen() {
   const [hostName, setHostName] = useState('');
   const [joiningRoom, setJoiningRoom] = useState(false);
   const inviteUrl = inviteDetails?.inviteUrl ?? '';
-  const qrUri = useMemo(() => (
-    inviteUrl ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(inviteUrl)}` : undefined
-  ), [inviteUrl]);
 
   const restaurantTranslate = useRef(new Animated.Value(0)).current;
   const movieTranslate = useRef(new Animated.Value(0)).current;
@@ -1909,7 +1906,7 @@ export default function HomeScreen() {
           }
         }}
         inviteCode={inviteDetails?.inviteCode ?? ''}
-        qrUri={qrUri}
+        inviteUrl={inviteUrl}
         hostName={hostName}
         setHostName={setHostName}
         joiningRoom={joiningRoom}
@@ -2439,7 +2436,7 @@ function InviteModal({
   sessionId,
   onRequestClose,
   inviteCode,
-  qrUri,
+  inviteUrl,
   hostName,
   setHostName,
   joiningRoom,
@@ -2450,7 +2447,7 @@ function InviteModal({
   sessionId: string;
   onRequestClose: () => void;
   inviteCode: string;
-  qrUri?: string;
+  inviteUrl: string;
   hostName: string;
   setHostName: (name: string) => void;
   joiningRoom: boolean;
@@ -2489,8 +2486,10 @@ function InviteModal({
             <Text style={styles.modalTitle}>Group Swipeoff Ready</Text>
 
             <View style={styles.qrContainer}>
-              {qrUri ? (
-                <Image source={{ uri: qrUri }} resizeMode="contain" style={styles.qrImage} />
+              {inviteUrl ? (
+                <View style={styles.qrImage}>
+                  <QrCode value={inviteUrl} size={198} accessibilityLabel="QR code for the invite link" />
+                </View>
               ) : null}
             </View>
             {inviteCode ? (
@@ -3441,6 +3440,7 @@ const styles = StyleSheet.create({
   qrImage: {
     width: 200,
     height: 200,
+    overflow: 'hidden',
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(168,246,255,0.34)',
