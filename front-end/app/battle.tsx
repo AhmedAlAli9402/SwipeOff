@@ -790,7 +790,9 @@ export default function BattleScreen() {
               if (payload.battle) {
                 const battleIndex = Number(payload.battle);
                 if (!Number.isNaN(battleIndex)) {
-                  setBattlesPlayed(Math.max(0, battleIndex - 1));
+                  // The room's battle number is the one in play; once the room
+                  // is completed it is the last one, which was played too.
+                  setBattlesPlayed(Math.max(0, incomingPhase === 'completed' ? battleIndex : battleIndex - 1));
                 }
               }
               if (willWait) {
@@ -1829,6 +1831,7 @@ const styles = StyleSheet.create({
   tallyRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
+    gap: 16,
     marginTop: 12,
     paddingHorizontal: 16,
   },
