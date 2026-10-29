@@ -44,7 +44,6 @@ const WS_RECONNECT_MAX_MS = 10_000;
 // Close code the server sends when the session or member does not exist, so
 // retrying is pointless. Matches wsCloseRoomGone in the backend.
 const WS_CLOSE_ROOM_GONE = 4404;
-const WS_RECONNECTING_MESSAGE = 'Lost connection to the room. Reconnecting…';
 
 const FALLBACK_TIMER = 10;
 const MIN_TIMER = 3;
@@ -213,6 +212,11 @@ export default function BattleScreen() {
   const [hasBattleBegun, setHasBattleBegun] = useState(Boolean(initialBattle));
   const [waitingForHost, setWaitingForHost] = useState(() => Boolean(!initialBattle && isGroupMode && memberId && !isHostMember));
   const [dismissedCard, setDismissedCard] = useState<'top' | 'bottom' | null>(null);
+  const [failedPick, setFailedPick] = useState<{ winner: ChoiceItem; autoTimeout: boolean } | null>(null);
+  // The group socket: shown as a banner, since the waiting screen has no
+  // error text and the player otherwise could not tell a dead room from a
+  // quiet one.
+  const [connection, setConnection] = useState<'open' | 'reconnecting' | 'gone'>('open');
   const SWIPE_THRESHOLD = 80;
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -526,6 +530,7 @@ export default function BattleScreen() {
         setError('Not connected to the room. Your vote was not sent.');
         stickyWinnerRef.current = null;
         resetCardTransformsImmediate();
+        setDismissedCard(null);
         releaseSelectionLock();
         return;
       }
@@ -541,6 +546,7 @@ export default function BattleScreen() {
         setError('Unable to send your vote.');
         stickyWinnerRef.current = null;
         resetCardTransformsImmediate();
+        setDismissedCard(null);
         releaseSelectionLock();
       }
       return;
@@ -629,11 +635,19 @@ export default function BattleScreen() {
         setCurrentBattle(null);
       }
     } catch (error) {
-      const message = error instanceof ApiError || error instanceof Error
-        ? error.message
-        : 'Failed to submit your choice.';
+      // fetch rejects with a TypeError when the request never got an answer;
+      // its message ("Failed to fetch", "Network request failed") means
+      // nothing to a player.
+      const message = error instanceof TypeError
+        ? "Couldn't reach the server. Check your connection."
+        : error instanceof ApiError || error instanceof Error
+          ? error.message
+          : 'Failed to submit your choice.';
       setError(message);
-      releaseSelectionLock();
+      // The chosen card has already flown off. Keep the selection lock so the
+      // round timer cannot auto-pick behind the error; the player either
+      // resends this pick or puts both cards back.
+      setFailedPick({ winner, autoTimeout });
     } finally {
       setIsLoading(false);
     }
@@ -700,6 +714,21 @@ export default function BattleScreen() {
       void submitSelection(fallbackWinner, autoTimeout);
     });
   }, [resetCardTransformsImmediate, submitSelection, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
+
+  const retryFailedPick = useCallback(() => {
+    if (!failedPick) return;
+    setFailedPick(null);
+    void submitSelection(failedPick.winner, failedPick.autoTimeout);
+  }, [failedPick, submitSelection]);
+
+  const pickAgain = useCallback(() => {
+    setFailedPick(null);
+    setError(null);
+    setDismissedCard(null);
+    stickyWinnerRef.current = null;
+    resetCardTransformsImmediate();
+    releaseSelectionLock();
+  }, [releaseSelectionLock, resetCardTransformsImmediate]);
 
   const panResponder = useMemo(() => {
     if (!currentBattle || isLoading || (isGroupMode && hasVoted)) {
@@ -805,8 +834,6 @@ export default function BattleScreen() {
     let attempt = 0;
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    const clearConnectionError = () =>
-      setError((prev) => (prev === WS_RECONNECTING_MESSAGE ? null : prev));
 
     const connect = () => {
       const ws = new WebSocket(wsUrl);
@@ -815,7 +842,7 @@ export default function BattleScreen() {
 
       ws.onopen = () => {
         attempt = 0;
-        clearConnectionError();
+        setConnection('open');
       };
 
       ws.onmessage = (event) => {
@@ -1071,10 +1098,10 @@ export default function BattleScreen() {
         if (disposed) return;
         if (event.code === WS_CLOSE_ROOM_GONE) {
           updateCountdownFromDeadline(null);
-          setError('This room no longer exists.');
+          setConnection('gone');
           return;
         }
-        setError(WS_RECONNECTING_MESSAGE);
+        setConnection('reconnecting');
         // Full jitter, so a server restart is not met by every player at once.
         const ceiling = Math.min(WS_RECONNECT_MAX_MS, WS_RECONNECT_BASE_MS * 2 ** attempt);
         attempt += 1;
@@ -1090,7 +1117,7 @@ export default function BattleScreen() {
       if (wsRef.current === socket) {
         wsRef.current = null;
       }
-      clearConnectionError();
+      setConnection('open');
       // Stop the round countdown too; its interval is owned by the socket's
       // deadline messages, so leaving it running lets two intervals race on
       // setCountdown if this effect ever does re-run.
@@ -1265,6 +1292,7 @@ export default function BattleScreen() {
           </View>
           <ActivityIndicator size="large" color={accent} style={{ marginTop: 16 }} />
         </ScrollView>
+        <ConnectionBanner state={isGroupMode ? connection : 'open'} onLeave={() => router.replace('/')} />
       </WinnerScreenShell>
     );
   }
@@ -1311,6 +1339,7 @@ export default function BattleScreen() {
             <Text style={styles.backButtonText}>Leave session</Text>
           </TouchableOpacity>
           {error && <Text style={[styles.fallbackText, { marginTop: 18 }]}>{error}</Text>}
+          <ConnectionBanner state={connection} onLeave={() => router.replace('/')} />
         </View>
       );
     }
@@ -1517,7 +1546,41 @@ export default function BattleScreen() {
 
 
       {error && <Text style={styles.errorText}>{error}</Text>}
+      {failedPick && (
+        <View style={styles.retryRow}>
+          <TouchableOpacity style={styles.retryButton} onPress={retryFailedPick} accessibilityRole="button">
+            <Text style={styles.retryButtonText}>Try again</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.retryButton, styles.retryButtonSecondary]} onPress={pickAgain} accessibilityRole="button">
+            <Text style={styles.retryButtonText}>Pick again</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      <ConnectionBanner state={isGroupMode ? connection : 'open'} onLeave={() => router.replace('/')} />
+    </View>
+  );
+}
 
+// Tells a group player their room connection dropped, or that the room is
+// gone for good, on whichever screen they are on.
+function ConnectionBanner({ state, onLeave }: { state: 'open' | 'reconnecting' | 'gone'; onLeave: () => void }) {
+  if (state === 'open') return null;
+  const gone = state === 'gone';
+  return (
+    <View
+      style={[styles.connectionBanner, gone && styles.connectionBannerGone]}
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+    >
+      {!gone && <ActivityIndicator size="small" color="#06080D" />}
+      <Text style={styles.connectionBannerText}>
+        {gone ? 'This room no longer exists.' : 'Connection lost. Reconnecting…'}
+      </Text>
+      {gone && (
+        <TouchableOpacity onPress={onLeave} accessibilityRole="button" style={styles.connectionBannerButton}>
+          <Text style={styles.connectionBannerButtonText}>Back to start</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -3068,6 +3131,60 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 0 },
     zIndex: 1,
+  },
+  connectionBanner: {
+    position: 'absolute',
+    top: 12,
+    left: 16,
+    right: 16,
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: '#FFD166',
+  },
+  connectionBannerGone: {
+    backgroundColor: '#FF7A7A',
+  },
+  connectionBannerText: {
+    flex: 1,
+    color: '#06080D',
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
+  },
+  connectionBannerButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#06080D',
+  },
+  connectionBannerButtonText: {
+    color: '#FFFFFF',
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 13,
+  },
+  retryRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 12,
+    paddingBottom: 14,
+  },
+  retryButton: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: ICE_ACCENT,
+  },
+  retryButtonSecondary: {
+    backgroundColor: '#FFFFFF',
+  },
+  retryButtonText: {
+    color: '#06080D',
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 14,
   },
   splitContainer: {
     flex: 1,
