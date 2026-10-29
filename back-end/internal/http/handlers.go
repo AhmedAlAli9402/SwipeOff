@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"leftOrRight/internal/db"
 	"leftOrRight/internal/importer"
@@ -460,8 +461,28 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.hub.AttachClient(r.Context(), sessionID, memberID, conn); err != nil {
 		log.Printf("ws attach error: %v", err)
+		// Tell the client whether retrying can help. It reconnects after a
+		// dropped connection, and must not keep doing so for a room that is gone.
+		code, reason := websocket.CloseInternalServerErr, "try again"
+		if roomIsGone(err) {
+			code, reason = wsCloseRoomGone, "room not found"
+		}
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
 		_ = conn.Close()
 	}
+}
+
+// wsCloseRoomGone closes a socket whose session or member does not exist. It
+// is in the 4000-4999 range websocket reserves for applications.
+const wsCloseRoomGone = 4404
+
+func roomIsGone(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.Is(err, pgx.ErrNoRows) ||
+		errors.Is(err, realtime.ErrMemberNotInSession) ||
+		// Not a UUID at all.
+		(errors.As(err, &pgErr) && pgErr.Code == "22P02")
 }
 
 func (s *Server) getSessionMembers(w http.ResponseWriter, r *http.Request) {

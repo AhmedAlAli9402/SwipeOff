@@ -35,6 +35,14 @@ import {
   previewNextBattles,
 } from '@/lib/api';
 
+// Multiplayer socket reconnects: the delay doubles from the base up to the cap.
+const WS_RECONNECT_BASE_MS = 500;
+const WS_RECONNECT_MAX_MS = 10_000;
+// Close code the server sends when the session or member does not exist, so
+// retrying is pointless. Matches wsCloseRoomGone in the backend.
+const WS_CLOSE_ROOM_GONE = 4404;
+const WS_RECONNECTING_MESSAGE = 'Lost connection to the room. Reconnecting…';
+
 const FALLBACK_TIMER = 10;
 const MIN_TIMER = 3;
 const MAX_TIMER = 60;
@@ -793,275 +801,306 @@ export default function BattleScreen() {
     if (!isGroupMode || !sessionId || !memberId) {
       return undefined;
     }
-    const wsUrl = buildWsUrl(`/ws?sessionId=${sessionId}&memberId=${memberId}`);
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    const wsUrl = buildWsUrl(`/ws?sessionId=${encodeURIComponent(sessionId)}&memberId=${encodeURIComponent(memberId)}`);
+    // The socket used to be opened once: when it dropped (a phone sleeping, a
+    // network change, a server restart) the player silently stopped receiving
+    // rounds and every vote failed. It now reconnects with backoff; the server
+    // replays room.state on attach, so nothing else needs resyncing.
+    let disposed = false;
+    let attempt = 0;
+    let socket: WebSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearConnectionError = () =>
+      setError((prev) => (prev === WS_RECONNECTING_MESSAGE ? null : prev));
 
-    ws.onerror = () => {
-      setError('Lost connection to the room. Trying to stay in sync…');
-    };
+    const connect = () => {
+      const ws = new WebSocket(wsUrl);
+      socket = ws;
+      wsRef.current = ws;
 
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        const payload = msg.payload ?? {};
-        switch (msg.type) {
-          case 'room.state': {
-            const membersList = Array.isArray(payload.members) ? payload.members : [];
-            setMembers(membersList);
-            const willWait = evaluateWaiting(membersList);
-            const incomingPhase = payload.phase ? String(payload.phase) : undefined;
-            applyIncomingLimit(payload.maxBattles);
-            if (payload.left) {
-              const incomingLeft = payload.left as ChoiceItem;
-              choiceCacheRef.current[incomingLeft.itemId] = incomingLeft;
-            }
-            if (payload.right) {
-              const incomingRight = payload.right as ChoiceItem;
-              choiceCacheRef.current[incomingRight.itemId] = incomingRight;
-            }
-            if (incomingPhase) {
-              setPhase(incomingPhase);
-            }
-            let deadlineMs: number | null = null;
-            if (payload.deadline) {
-              const parsed = new Date(payload.deadline).getTime();
-              deadlineMs = Number.isNaN(parsed) ? null : parsed;
-            }
-            if (typeof payload.timeLeft === 'number') {
-              setCountdown(Math.max(0, payload.timeLeft));
-            }
-            updateCountdownFromDeadline(deadlineMs);
-            if (payload.battle) {
-              const battleIndex = Number(payload.battle);
-              if (!Number.isNaN(battleIndex)) {
-                setBattlesPlayed(Math.max(0, battleIndex - 1));
+      ws.onopen = () => {
+        attempt = 0;
+        clearConnectionError();
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          const payload = msg.payload ?? {};
+          switch (msg.type) {
+            case 'room.state': {
+              const membersList = Array.isArray(payload.members) ? payload.members : [];
+              setMembers(membersList);
+              const willWait = evaluateWaiting(membersList);
+              const incomingPhase = payload.phase ? String(payload.phase) : undefined;
+              applyIncomingLimit(payload.maxBattles);
+              if (payload.left) {
+                const incomingLeft = payload.left as ChoiceItem;
+                choiceCacheRef.current[incomingLeft.itemId] = incomingLeft;
               }
+              if (payload.right) {
+                const incomingRight = payload.right as ChoiceItem;
+                choiceCacheRef.current[incomingRight.itemId] = incomingRight;
+              }
+              if (incomingPhase) {
+                setPhase(incomingPhase);
+              }
+              let deadlineMs: number | null = null;
+              if (payload.deadline) {
+                const parsed = new Date(payload.deadline).getTime();
+                deadlineMs = Number.isNaN(parsed) ? null : parsed;
+              }
+              if (typeof payload.timeLeft === 'number') {
+                setCountdown(Math.max(0, payload.timeLeft));
+              }
+              updateCountdownFromDeadline(deadlineMs);
+              if (payload.battle) {
+                const battleIndex = Number(payload.battle);
+                if (!Number.isNaN(battleIndex)) {
+                  setBattlesPlayed(Math.max(0, battleIndex - 1));
+                }
+              }
+              if (willWait) {
+                resetCardTransformsImmediate();
+                setCurrentBattle(null);
+              } else if (incomingPhase === 'voting' && payload.left && payload.right) {
+                const baseBattle = {
+                  left: payload.left as ChoiceItem,
+                  right: payload.right as ChoiceItem,
+                };
+                resetCardTransformsImmediate();
+                setCurrentBattle(orientBattleWithSticky(baseBattle, stickyWinnerRef.current));
+              } else if (incomingPhase && incomingPhase !== 'voting') {
+                resetCardTransformsImmediate();
+                setCurrentBattle(null);
+              }
+              break;
             }
-            if (willWait) {
-              resetCardTransformsImmediate();
-              setCurrentBattle(null);
-            } else if (incomingPhase === 'voting' && payload.left && payload.right) {
-              const baseBattle = {
-                left: payload.left as ChoiceItem,
-                right: payload.right as ChoiceItem,
-              };
-              resetCardTransformsImmediate();
-              setCurrentBattle(orientBattleWithSticky(baseBattle, stickyWinnerRef.current));
-            } else if (incomingPhase && incomingPhase !== 'voting') {
-              resetCardTransformsImmediate();
-              setCurrentBattle(null);
+            case 'room.member_joined': {
+              if (payload.member) {
+                setMembers((prev) => {
+                  const existing = prev.find((m) => m.id === payload.member.id);
+                  let updated: SessionMember[];
+                  if (existing) {
+                    updated = prev.map((m) => (m.id === payload.member.id ? payload.member : m));
+                  } else {
+                    updated = [...prev, payload.member];
+                  }
+                  const becameWaiting = evaluateWaiting(updated);
+                  if (becameWaiting) {
+                    resetCardTransformsImmediate();
+                    setCurrentBattle(null);
+                  }
+                  return updated;
+                });
+              }
+              break;
             }
-            break;
-          }
-          case 'room.member_joined': {
-            if (payload.member) {
-              setMembers((prev) => {
-                const existing = prev.find((m) => m.id === payload.member.id);
-                let updated: SessionMember[];
-                if (existing) {
-                  updated = prev.map((m) => (m.id === payload.member.id ? payload.member : m));
+            case 'room.member_left': {
+              if (payload.memberId) {
+                setMembers((prev) => {
+                  const updated = prev.filter((m) => m.id !== payload.memberId);
+                  const becameWaiting = evaluateWaiting(updated);
+                  if (becameWaiting) {
+                    resetCardTransformsImmediate();
+                    setCurrentBattle(null);
+                  }
+                  return updated;
+                });
+              }
+              break;
+            }
+            case 'battle.started': {
+              setWinnerSide(null);
+              applyIncomingLimit(payload.maxBattles);
+              const previousWinnerPayload = payload.previousWinner as ChoiceItem | undefined;
+              if (previousWinnerPayload) {
+                const prevWinner = mergeChoiceDetails(previousWinnerPayload);
+                if (prevWinner) {
+                  choiceCacheRef.current[prevWinner.itemId] = prevWinner;
+                  setResolvedWinner(prevWinner);
+                  setLastWinnerId(prevWinner.itemId);
+                  lastWinnerIdRef.current = prevWinner.itemId;
+                  if (payload.previousWinnerSide === 'right' || payload.previousWinnerSide === 'left') {
+                    const normalizedSide: BattleSide = payload.previousWinnerSide === 'right' ? 'right' : 'left';
+                    stickyWinnerRef.current = { id: prevWinner.itemId, side: normalizedSide };
+                  }
                 } else {
-                  updated = [...prev, payload.member];
-                }
-                const becameWaiting = evaluateWaiting(updated);
-                if (becameWaiting) {
-                  resetCardTransformsImmediate();
-                  setCurrentBattle(null);
-                }
-                return updated;
-              });
-            }
-            break;
-          }
-          case 'room.member_left': {
-            if (payload.memberId) {
-              setMembers((prev) => {
-                const updated = prev.filter((m) => m.id !== payload.memberId);
-                const becameWaiting = evaluateWaiting(updated);
-                if (becameWaiting) {
-                  resetCardTransformsImmediate();
-                  setCurrentBattle(null);
-                }
-                return updated;
-              });
-            }
-            break;
-          }
-          case 'battle.started': {
-            setWinnerSide(null);
-            applyIncomingLimit(payload.maxBattles);
-            const previousWinnerPayload = payload.previousWinner as ChoiceItem | undefined;
-            if (previousWinnerPayload) {
-              const prevWinner = mergeChoiceDetails(previousWinnerPayload);
-              if (prevWinner) {
-                choiceCacheRef.current[prevWinner.itemId] = prevWinner;
-                setResolvedWinner(prevWinner);
-                setLastWinnerId(prevWinner.itemId);
-                lastWinnerIdRef.current = prevWinner.itemId;
-                if (payload.previousWinnerSide === 'right' || payload.previousWinnerSide === 'left') {
-                  const normalizedSide: BattleSide = payload.previousWinnerSide === 'right' ? 'right' : 'left';
-                  stickyWinnerRef.current = { id: prevWinner.itemId, side: normalizedSide };
+                  setResolvedWinner(null);
+                  setLastWinnerId(null);
+                  lastWinnerIdRef.current = null;
                 }
               } else {
                 setResolvedWinner(null);
                 setLastWinnerId(null);
                 lastWinnerIdRef.current = null;
               }
-            } else {
-              setResolvedWinner(null);
-              setLastWinnerId(null);
-              lastWinnerIdRef.current = null;
-            }
-            if (payload.left) {
-              const incomingLeft = payload.left as ChoiceItem;
-              choiceCacheRef.current[incomingLeft.itemId] = incomingLeft;
-            }
-            if (payload.right) {
-              const incomingRight = payload.right as ChoiceItem;
-              choiceCacheRef.current[incomingRight.itemId] = incomingRight;
-            }
-            if (payload.left && payload.right) {
-              const baseBattle: BattleCandidates = {
-                left: payload.left as ChoiceItem,
-                right: payload.right as ChoiceItem,
-              };
-              if (waitingForHostRef.current && !isHostMemberRef.current) {
+              if (payload.left) {
+                const incomingLeft = payload.left as ChoiceItem;
+                choiceCacheRef.current[incomingLeft.itemId] = incomingLeft;
+              }
+              if (payload.right) {
+                const incomingRight = payload.right as ChoiceItem;
+                choiceCacheRef.current[incomingRight.itemId] = incomingRight;
+              }
+              if (payload.left && payload.right) {
+                const baseBattle: BattleCandidates = {
+                  left: payload.left as ChoiceItem,
+                  right: payload.right as ChoiceItem,
+                };
+                if (waitingForHostRef.current && !isHostMemberRef.current) {
+                  resetCardTransformsImmediate();
+                  setCurrentBattle(null);
+                } else {
+                  const oriented = orientBattleWithSticky(baseBattle, stickyWinnerRef.current);
+                  resetCardTransformsImmediate();
+                  setCurrentBattle(oriented);
+                }
+              } else {
                 resetCardTransformsImmediate();
                 setCurrentBattle(null);
-              } else {
-                const oriented = orientBattleWithSticky(baseBattle, stickyWinnerRef.current);
-                resetCardTransformsImmediate();
-                setCurrentBattle(oriented);
               }
-            } else {
-              resetCardTransformsImmediate();
-              setCurrentBattle(null);
-            }
-            // Update the ref synchronously: evaluateWaiting reads it, and it may
-            // run again from a later message before React flushes this setState.
-            hasBattleBegunRef.current = true;
-            setHasBattleBegun(true);
-            setPhase('voting');
-            setTally({ leftVotes: 0, rightVotes: 0, total: 0 });
-            setHasVoted(false);
-            if (payload.deadline) {
-              const deadline = new Date(payload.deadline).getTime();
-              updateCountdownFromDeadline(Number.isNaN(deadline) ? null : deadline);
-            }
-            if (payload.battleNumber) {
-              const index = Number(payload.battleNumber);
-              if (!Number.isNaN(index)) {
-                setBattlesPlayed(Math.max(0, index - 1));
+              // Update the ref synchronously: evaluateWaiting reads it, and it may
+              // run again from a later message before React flushes this setState.
+              hasBattleBegunRef.current = true;
+              setHasBattleBegun(true);
+              setPhase('voting');
+              setTally({ leftVotes: 0, rightVotes: 0, total: 0 });
+              setHasVoted(false);
+              if (payload.deadline) {
+                const deadline = new Date(payload.deadline).getTime();
+                updateCountdownFromDeadline(Number.isNaN(deadline) ? null : deadline);
               }
-            }
-            stickyWinnerRef.current = null;
-            break;
-          }
-          case 'battle.tally': {
-            setTally({
-              leftVotes: payload.leftVotes ?? 0,
-              rightVotes: payload.rightVotes ?? 0,
-              total: payload.total ?? 0,
-            });
-            break;
-          }
-          case 'battle.resolved': {
-            applyIncomingLimit(payload.maxBattles);
-            updateCountdownFromDeadline(null);
-            setTally({
-              leftVotes: payload.leftVotes ?? 0,
-              rightVotes: payload.rightVotes ?? 0,
-              total: payload.total ?? 0,
-            });
-            setPhase('resolving');
-
-            const result = payload.result as BattleResponse | undefined;
-            let resolvedSide: BattleSide | null = payload.winnerChoice === 'right'
-              ? 'right'
-              : payload.winnerChoice === 'left'
-                ? 'left'
-                : null;
-            const snapshot = currentBattleRef.current ?? lastBattleRef.current;
-
-            if (result?.winner) {
-              choiceCacheRef.current[result.winner.itemId] = result.winner;
-              setLastWinnerId(result.winner.itemId);
-              lastWinnerIdRef.current = result.winner.itemId;
-            }
-
-            if (resolvedSide) {
-              setWinnerSide(resolvedSide);
-            }
-
-            if (result?.winner && resolvedSide) {
-              stickyWinnerRef.current = { id: result.winner.itemId, side: resolvedSide };
-            } else if (resolvedSide && stickyWinnerRef.current) {
-              stickyWinnerRef.current = { id: stickyWinnerRef.current.id, side: resolvedSide };
-            }
-
-            const winnerItem = mergeChoiceDetails(
-              result?.winner
-                ?? (snapshot
-                  ? resolvedSide === 'right'
-                    ? snapshot.right
-                    : resolvedSide === 'left'
-                      ? snapshot.left
-                      : null
-                  : null),
-            );
-            if (winnerItem) {
-              setResolvedWinner(winnerItem);
-            }
-
-            if (result) {
-              if (result.done && result.winner) {
-                setFinalChoice(mergeChoiceDetails(result.winner));
-                resetCardTransformsImmediate();
-                setCurrentBattle(null);
-                setPhase('completed');
-                stickyWinnerRef.current = null;
-              } else if (result.nextBattle) {
-                choiceCacheRef.current[result.nextBattle.left.itemId] = result.nextBattle.left;
-                choiceCacheRef.current[result.nextBattle.right.itemId] = result.nextBattle.right;
-                setPhase('transition');
-              } else {
-                stickyWinnerRef.current = null;
+              if (payload.battleNumber) {
+                const index = Number(payload.battleNumber);
+                if (!Number.isNaN(index)) {
+                  setBattlesPlayed(Math.max(0, index - 1));
+                }
               }
-            } else {
-              setPhase('transition');
               stickyWinnerRef.current = null;
+              break;
             }
-            break;
-          }
-          case 'room.deadline': {
-            if (payload.deadline) {
-              const deadline = new Date(payload.deadline).getTime();
-              updateCountdownFromDeadline(Number.isNaN(deadline) ? null : deadline);
+            case 'battle.tally': {
+              setTally({
+                leftVotes: payload.leftVotes ?? 0,
+                rightVotes: payload.rightVotes ?? 0,
+                total: payload.total ?? 0,
+              });
+              break;
             }
-            break;
+            case 'battle.resolved': {
+              applyIncomingLimit(payload.maxBattles);
+              updateCountdownFromDeadline(null);
+              setTally({
+                leftVotes: payload.leftVotes ?? 0,
+                rightVotes: payload.rightVotes ?? 0,
+                total: payload.total ?? 0,
+              });
+              setPhase('resolving');
+
+              const result = payload.result as BattleResponse | undefined;
+              let resolvedSide: BattleSide | null = payload.winnerChoice === 'right'
+                ? 'right'
+                : payload.winnerChoice === 'left'
+                  ? 'left'
+                  : null;
+              const snapshot = currentBattleRef.current ?? lastBattleRef.current;
+
+              if (result?.winner) {
+                choiceCacheRef.current[result.winner.itemId] = result.winner;
+                setLastWinnerId(result.winner.itemId);
+                lastWinnerIdRef.current = result.winner.itemId;
+              }
+
+              if (resolvedSide) {
+                setWinnerSide(resolvedSide);
+              }
+
+              if (result?.winner && resolvedSide) {
+                stickyWinnerRef.current = { id: result.winner.itemId, side: resolvedSide };
+              } else if (resolvedSide && stickyWinnerRef.current) {
+                stickyWinnerRef.current = { id: stickyWinnerRef.current.id, side: resolvedSide };
+              }
+
+              const winnerItem = mergeChoiceDetails(
+                result?.winner
+                  ?? (snapshot
+                    ? resolvedSide === 'right'
+                      ? snapshot.right
+                      : resolvedSide === 'left'
+                        ? snapshot.left
+                        : null
+                    : null),
+              );
+              if (winnerItem) {
+                setResolvedWinner(winnerItem);
+              }
+
+              if (result) {
+                if (result.done && result.winner) {
+                  setFinalChoice(mergeChoiceDetails(result.winner));
+                  resetCardTransformsImmediate();
+                  setCurrentBattle(null);
+                  setPhase('completed');
+                  stickyWinnerRef.current = null;
+                } else if (result.nextBattle) {
+                  choiceCacheRef.current[result.nextBattle.left.itemId] = result.nextBattle.left;
+                  choiceCacheRef.current[result.nextBattle.right.itemId] = result.nextBattle.right;
+                  setPhase('transition');
+                } else {
+                  stickyWinnerRef.current = null;
+                }
+              } else {
+                setPhase('transition');
+                stickyWinnerRef.current = null;
+              }
+              break;
+            }
+            case 'room.deadline': {
+              if (payload.deadline) {
+                const deadline = new Date(payload.deadline).getTime();
+                updateCountdownFromDeadline(Number.isNaN(deadline) ? null : deadline);
+              }
+              break;
+            }
           }
+        } catch (error) {
+          console.warn('WS message parse failed', error);
         }
-      } catch (error) {
-        console.warn('WS message parse failed', error);
-      }
+      };
+
+      ws.onclose = (event) => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+        if (disposed) return;
+        if (event.code === WS_CLOSE_ROOM_GONE) {
+          updateCountdownFromDeadline(null);
+          setError('This room no longer exists.');
+          return;
+        }
+        setError(WS_RECONNECTING_MESSAGE);
+        // Full jitter, so a server restart is not met by every player at once.
+        const ceiling = Math.min(WS_RECONNECT_MAX_MS, WS_RECONNECT_BASE_MS * 2 ** attempt);
+        attempt += 1;
+        retryTimer = setTimeout(connect, ceiling / 2 + Math.random() * (ceiling / 2));
+      };
     };
 
-    ws.onclose = () => {
-      if (wsRef.current === ws) {
-        wsRef.current = null;
-      }
-    };
+    connect();
 
     return () => {
-      if (wsRef.current === ws) {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (wsRef.current === socket) {
         wsRef.current = null;
       }
+      clearConnectionError();
       // Stop the round countdown too; its interval is owned by the socket's
       // deadline messages, so leaving it running lets two intervals race on
       // setCountdown if this effect ever does re-run.
       updateCountdownFromDeadline(null);
-      ws.close();
+      socket?.close();
     };
   }, [isGroupMode, sessionId, memberId, updateCountdownFromDeadline, evaluateWaiting, applyIncomingLimit, mergeChoiceDetails, resetCardTransformsImmediate]);
 
