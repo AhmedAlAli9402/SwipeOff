@@ -1,19 +1,20 @@
 import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+const FIRE_ACCENT = '#EF5544';
+const SCREEN_BACKGROUND = '#0A0A0A';
+const TEXT_PRIMARY = '#FFFFFF';
 
 export default function NotFoundScreen() {
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <ThemedView style={styles.container}>
-        <ThemedText type="title">This screen does not exist.</ThemedText>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={styles.container}>
+        <Text style={styles.title}>This screen does not exist.</Text>
         <Link href="/" style={styles.link}>
-          <ThemedText type="link">Go to home screen!</ThemedText>
+          Back to start
         </Link>
-      </ThemedView>
+      </View>
     </>
   );
 }
@@ -24,9 +25,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
+    backgroundColor: SCREEN_BACKGROUND,
+  },
+  title: {
+    color: TEXT_PRIMARY,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 24,
+    textAlign: 'center',
   },
   link: {
     marginTop: 15,
     paddingVertical: 15,
+    color: FIRE_ACCENT,
+    fontWeight: '700',
+    fontSize: 16,
   },
 });
