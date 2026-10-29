@@ -543,50 +543,20 @@ func (s *Server) getSessionPreviewNext(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listRestaurants(w http.ResponseWriter, r *http.Request) {
 	category := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("category")))
-	where := ""
-	if category == "dessert" {
-		where = `
-			where exists (
-				select 1
-				from unnest(r.cuisines) cuisine
-				where lower(cuisine) in ('dessert', 'cafe', 'bakery', 'breakfast', 'brunch')
-				   or lower(cuisine) like '%dessert%'
-				   or lower(cuisine) like '%cafe%'
-				   or lower(cuisine) like '%bakery%'
-			)
-		`
-	}
-	rows, err := s.store.Pool.Query(r.Context(), fmt.Sprintf(`
-		select id, name, cuisines, primary_image_url
-		from restaurant r
-		%s
-		order by lower(name) asc
-	`, where))
+	restaurants, err := s.store.ListRestaurants(r.Context(), category == "dessert")
 	if err != nil {
 		serverError(w, r, "listRestaurants", err)
 		return
 	}
-	defer rows.Close()
 
-	out := []map[string]any{}
-	for rows.Next() {
-		var id, name string
-		var cuisines []string
-		var primaryImageURL *string
-		if err := rows.Scan(&id, &name, &cuisines, &primaryImageURL); err != nil {
-			serverError(w, r, "listRestaurants", err)
-			return
-		}
+	out := make([]map[string]any, 0, len(restaurants))
+	for _, rest := range restaurants {
 		out = append(out, map[string]any{
-			"id":              id,
-			"name":            name,
-			"cuisines":        cuisines,
-			"primaryImageUrl": primaryImageURL,
+			"id":              rest.ID,
+			"name":            rest.Name,
+			"cuisines":        rest.Cuisines,
+			"primaryImageUrl": rest.PrimaryImageURL,
 		})
-	}
-	if err := rows.Err(); err != nil {
-		serverError(w, r, "listRestaurants", err)
-		return
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }
@@ -885,74 +855,12 @@ func placeIDFromPhotoName(photoName string) string {
 // -------------------- helpers --------------------
 
 func (s *Server) fetchCandidates(ctx context.Context, sessionID string, domain types.Domain, excludeID string, capN int) []types.ChoiceItem {
-	var rows pgx.Rows
-	var err error
-	switch domain {
-	case types.DomainRestaurants:
-		rows, err = s.store.Pool.Query(ctx, `
-		  select cr.*
-		  from choice_restaurant cr
-		  where cr.item_id <> $1
-		    and not exists (
-		      select 1 from session_seen_option sso
-		      where sso.session_id=$2 and sso.domain='restaurants' and sso.item_id=cr.item_id
-		    )
-		  order by random() limit $3
-		`, excludeID, sessionID, capN)
-	case types.DomainMovies:
-		rows, err = s.store.Pool.Query(ctx, `
-		  select cm.*
-		  from choice_movie cm
-		  where cm.item_id <> $1
-		    and not exists (
-		      select 1 from session_seen_option sso
-		      where sso.session_id=$2 and sso.domain='movies' and sso.item_id=cm.item_id
-		    )
-		  order by random() limit $3
-		`, excludeID, sessionID, capN)
-	default:
-		return nil
-	}
+	cands, err := s.store.UnseenChoices(ctx, sessionID, domain, excludeID, capN)
 	if err != nil {
 		logf("fetchCandidates query: %v", err)
 		return nil
 	}
-	defer rows.Close()
-
-	cands := make([]types.ChoiceItem, 0, 64)
-	for rows.Next() {
-		it, err := scanChoiceFromRows(rows)
-		if err == nil {
-			cands = append(cands, *it)
-		}
-	}
 	return cands
-}
-
-func scanChoiceFromRows(rows pgx.Rows) (*types.ChoiceItem, error) {
-	var c types.ChoiceItem
-	var attrs []byte
-	var mp, mt *string
-	if err := rows.Scan(&c.Domain, &c.ItemID, &c.Title, &attrs, &mp, &mt); err != nil {
-		return nil, err
-	}
-	_ = json.Unmarshal(attrs, &c.Attributes)
-	c.MediaPrimary = mp
-	c.MediaTrailer = mt
-	return &c, nil
-}
-
-func scanChoiceFromRow(row pgx.Row) (*types.ChoiceItem, error) {
-	var c types.ChoiceItem
-	var attrs []byte
-	var mp, mt *string
-	if err := row.Scan(&c.Domain, &c.ItemID, &c.Title, &attrs, &mp, &mt); err != nil {
-		return nil, err
-	}
-	_ = json.Unmarshal(attrs, &c.Attributes)
-	c.MediaPrimary = mp
-	c.MediaTrailer = mt
-	return &c, nil
 }
 
 func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (types.ChoiceItem, types.ChoiceItem, error) {
@@ -960,7 +868,7 @@ func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (typ
 		return s.store.PickTwoStarters(ctx, req.Domain)
 	}
 
-	category := strings.ToLower(strings.TrimSpace(req.RestaurantCategory))
+	dessertOnly := strings.ToLower(strings.TrimSpace(req.RestaurantCategory)) == "dessert"
 	starterID := strings.TrimSpace(req.StarterRestaurantID)
 
 	var first *types.ChoiceItem
@@ -969,62 +877,13 @@ func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (typ
 	if starterID != "" {
 		first, err = s.store.GetChoice(ctx, types.DomainRestaurants, starterID)
 	} else {
-		first, err = scanChoiceFromRow(s.store.Pool.QueryRow(ctx, `
-			select cr.*
-			from choice_restaurant cr
-			join restaurant r on r.id = cr.item_id
-			where (
-				$1 <> 'dessert'
-				or exists (
-					select 1
-					from unnest(r.cuisines) cuisine
-					where lower(cuisine) in ('dessert', 'cafe', 'bakery', 'breakfast', 'brunch')
-					   or lower(cuisine) like '%dessert%'
-					   or lower(cuisine) like '%cafe%'
-					   or lower(cuisine) like '%bakery%'
-				)
-			)
-			order by random()
-			limit 1
-		`, category))
+		first, err = s.store.RandomRestaurant(ctx, dessertOnly)
 	}
 	if err != nil {
 		return types.ChoiceItem{}, types.ChoiceItem{}, err
 	}
 
-	second, err := scanChoiceFromRow(s.store.Pool.QueryRow(ctx, `
-		with inc as (select * from restaurant where id = $1)
-		select cr.*
-		from choice_restaurant cr
-		join restaurant r on r.id = cr.item_id
-		where r.id <> $1
-		  and (
-		    $2 <> 'dessert'
-		    or exists (
-				select 1
-				from unnest(r.cuisines) cuisine
-				where lower(cuisine) in ('dessert', 'cafe', 'bakery', 'breakfast', 'brunch')
-				   or lower(cuisine) like '%dessert%'
-				   or lower(cuisine) like '%cafe%'
-				   or lower(cuisine) like '%bakery%'
-		    )
-		  )
-		order by
-		  case
-		    when $3 then
-		      case when r.cuisines && (select cuisines from inc) then 0 else 1 end
-		    else
-		      case when r.cuisines && (select cuisines from inc) then 1 else 0 end
-		  end asc,
-		  abs(
-		     (case (select price from inc)
-		        when '$' then 1 when '$$' then 2 when '$$$' then 3 when '$$$$' then 4 end)
-		     -
-		     (case r.price when '$' then 1 when '$$' then 2 when '$$$' then 3 when '$$$$' then 4 end)
-		  ) asc nulls last,
-		  random()
-		limit 1
-		`, first.ItemID, category, preferSimilar))
+	second, err := s.store.RestaurantOpponent(ctx, first.ItemID, dessertOnly, preferSimilar)
 	if err != nil {
 		return *first, types.ChoiceItem{}, err
 	}
@@ -1035,67 +894,35 @@ func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID strin
 	// maxBattles is passed through so the diversity windows can scale with the
 	// session length instead of using fixed battle counts.
 	div := logic.RestaurantDiversity{RecentBuckets: map[string]int{}, Battles: battles, MaxBattles: maxBattles}
-	rows, err := s.store.Pool.Query(ctx, `
-		with recent as (
-			select left_item_id, right_item_id
-			from battle_vote
-			where session_id = $1 and domain = 'restaurants'
-			order by decided_at desc
-			limit 4
-		),
-		shown as (
-			select left_item_id as item_id from recent
-			union all
-			select right_item_id as item_id from recent
-		)
-		select cuisines
-		from shown
-		join restaurant r on r.id = shown.item_id
-	`, sessionID)
+	recent, err := s.store.RecentRestaurantCuisines(ctx, sessionID, 4)
 	if err != nil {
 		return div
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cuisines []string
-		if err := rows.Scan(&cuisines); err != nil {
-			continue
-		}
-		attrs := map[string]any{"cuisines": make([]any, 0, len(cuisines))}
-		for _, cuisine := range cuisines {
-			attrs["cuisines"] = append(attrs["cuisines"].([]any), cuisine)
-		}
-		div.RecentBuckets[logic.CuisineBucket(types.ChoiceItem{Attributes: attrs})]++
+	for _, cuisines := range recent {
+		div.RecentBuckets[cuisineBucket(cuisines)]++
 	}
 	return div
 }
 
 func (s *Server) restaurantBucketCounts(ctx context.Context, sessionID string) map[string]int {
 	counts := map[string]int{}
-	rows, err := s.store.Pool.Query(ctx, `
-		select r.cuisines
-		from session_seen_option sso
-		join restaurant r on r.id = sso.item_id
-		where sso.session_id = $1 and sso.domain = 'restaurants'
-	`, sessionID)
+	seen, err := s.store.SeenRestaurantCuisines(ctx, sessionID)
 	if err != nil {
 		return counts
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cuisines []string
-		if err := rows.Scan(&cuisines); err != nil {
-			continue
-		}
-		attrs := map[string]any{"cuisines": make([]any, 0, len(cuisines))}
-		for _, cuisine := range cuisines {
-			attrs["cuisines"] = append(attrs["cuisines"].([]any), cuisine)
-		}
-		counts[logic.CuisineBucket(types.ChoiceItem{Attributes: attrs})]++
+	for _, cuisines := range seen {
+		counts[cuisineBucket(cuisines)]++
 	}
 	return counts
+}
+
+// cuisineBucket is logic.CuisineBucket for a bare cuisine list.
+func cuisineBucket(cuisines []string) string {
+	list := make([]any, 0, len(cuisines))
+	for _, cuisine := range cuisines {
+		list = append(list, cuisine)
+	}
+	return logic.CuisineBucket(types.ChoiceItem{Attributes: map[string]any{"cuisines": list}})
 }
 
 func (s *Server) selectExplorationRestaurant(ctx context.Context, sessionID string, incumbent types.ChoiceItem) (types.ChoiceItem, bool) {
