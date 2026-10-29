@@ -30,6 +30,11 @@ type Config struct {
 	MaxResults   int     // 1-20, default 20
 	RadiusMeters float64 // default 12000
 	DefaultCity  string  // default "Manama"
+	// SearchCenters and TextQueries replace the built-in Bahrain sweep when
+	// set. Nearby Search uses only the first center unless the run is
+	// exhaustive or limited.
+	SearchCenters []SearchCenter
+	TextQueries   []string
 }
 
 // Result is the final import summary.
@@ -87,7 +92,8 @@ type photo struct {
 	HeightPx int    `json:"heightPx"`
 }
 
-type searchCenter struct {
+// SearchCenter is a point Nearby Search sweeps around.
+type SearchCenter struct {
 	Name      string
 	Latitude  float64
 	Longitude float64
@@ -120,7 +126,10 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	nearbyEndpoint := "https://places.googleapis.com/v1/places:searchNearby"
 	textEndpoint := "https://places.googleapis.com/v1/places:searchText"
 
-	searchCenters := defaultBahrainSearchCenters()
+	searchCenters := cfg.SearchCenters
+	if len(searchCenters) == 0 {
+		searchCenters = defaultBahrainSearchCenters()
+	}
 	useExpandedSearch := cfg.Exhaustive || cfg.Limit > 0
 	if !useExpandedSearch && len(searchCenters) > 1 {
 		searchCenters = searchCenters[:1]
@@ -285,7 +294,10 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	}
 
 	if useExpandedSearch {
-		textQueries := defaultBahrainTextSearchQueries()
+		textQueries := cfg.TextQueries
+		if len(textQueries) == 0 {
+			textQueries = defaultBahrainTextSearchQueries()
+		}
 		progress(fmt.Sprintf("Running Text Search coverage with %d queries.", len(textQueries)))
 		for _, query := range textQueries {
 			if reachedLimit() || cancelled() {
@@ -345,7 +357,7 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	return r, nil
 }
 
-func fetchNearbyRestaurants(ctx context.Context, client *http.Client, apiKey, endpoint string, maxResults int, radiusMeters float64, center searchCenter) (searchNearbyResponse, error) {
+func fetchNearbyRestaurants(ctx context.Context, client *http.Client, apiKey, endpoint string, maxResults int, radiusMeters float64, center SearchCenter) (searchNearbyResponse, error) {
 	body := []byte(fmt.Sprintf(`{
 		"includedTypes": ["restaurant"],
 		"maxResultCount": %d,
@@ -942,8 +954,8 @@ func upsertRestaurantWithImages(
 	return restaurantID, saved, tx.Commit(ctx)
 }
 
-func defaultBahrainSearchCenters() []searchCenter {
-	return []searchCenter{
+func defaultBahrainSearchCenters() []SearchCenter {
+	return []SearchCenter{
 		{Name: "Manama", Latitude: 26.2235, Longitude: 50.5876},
 		{Name: "Muharraq", Latitude: 26.2572, Longitude: 50.6119},
 		{Name: "Seef", Latitude: 26.2386, Longitude: 50.5364},
