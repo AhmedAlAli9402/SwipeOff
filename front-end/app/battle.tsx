@@ -2406,6 +2406,8 @@ function resolveMediaUrl(value?: string | null): string | null {
   return `${API_BASE_URL}/${value}`;
 }
 
+const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
 function toYouTubeEmbed(url: string): { uri: string; provider: 'youtube'; videoId: string } | null {
   try {
     const parsed = new URL(url);
@@ -2430,7 +2432,10 @@ function toYouTubeEmbed(url: string): { uri: string; provider: 'youtube'; videoI
       }
     }
 
-    if (!videoId) {
+    // The ID is written into the player page's script, so anything but a real
+    // YouTube ID (11 URL-safe base64 characters) is refused: a trailer URL like
+    // youtu.be/');alert(1)// ran its own code inside the WebView.
+    if (!videoId || !YOUTUBE_VIDEO_ID.test(videoId)) {
       return null;
     }
 
@@ -2529,7 +2534,7 @@ function buildYouTubePlayerHtml(videoId: string): string {
       var player;
       function onYouTubeIframeAPIReady() {
         player = new YT.Player('player', {
-          videoId: '${videoId}',
+          videoId: ${JSON.stringify(videoId)},
           height: '100%',
           width: '100%',
           playerVars: {
