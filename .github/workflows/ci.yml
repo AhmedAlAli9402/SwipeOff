@@ -152,6 +152,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Test
+        run: npm test -- --ci
+
       # Warnings are reported but do not fail the build; errors do.
       - name: Lint
         run: npm run lint:ci
