@@ -33,7 +33,7 @@ import {
   getRestaurantImages,
   previewNextBattles,
 } from '@/lib/api';
-import { recallMembership } from '@/lib/membership';
+import { recallInitialBattle, recallMembership } from '@/lib/session-handoff';
 import { InlineTrailerVideo, type InlineTrailerHandle } from '@/components/InlineTrailerVideo';
 
 // Multiplayer socket reconnects: the delay doubles from the base up to the cap.
@@ -133,7 +133,6 @@ type BattleParams = {
   sessionId?: string | string[];
   domain?: string | string[];
   timer?: string | string[];
-  initialBattle?: string | string[];
   questionCount?: string | string[];
   isGroup?: string | string[];
 };
@@ -186,7 +185,6 @@ export default function BattleScreen() {
   const isMovieDomain = domain === 'movies';
   const maxTime = clampTimerValue(toSingle(params.timer));
   const initialQuestionTarget = clampQuestionValue(toSingle(params.questionCount));
-  const initialBattleParam = toSingle(params.initialBattle);
   const membership = useMemo(() => (sessionId ? recallMembership(sessionId) : null), [sessionId]);
   const memberId = membership?.memberId;
   const isGroupParam = toSingle(params.isGroup);
@@ -194,15 +192,7 @@ export default function BattleScreen() {
   const isHostMember = membership?.isHost ?? false;
   const resultCardHeight = Math.min(390, Math.max(280, screenHeight * 0.42));
 
-  const initialBattle = useMemo<BattleCandidates | null>(() => {
-    if (!initialBattleParam) return null;
-    try {
-      return JSON.parse(initialBattleParam) as BattleCandidates;
-    } catch (error) {
-      console.warn('Unable to parse initial battle payload', error);
-      return null;
-    }
-  }, [initialBattleParam]);
+  const initialBattle = useMemo(() => (sessionId ? recallInitialBattle(sessionId) : null), [sessionId]);
 
   const [currentBattle, setCurrentBattle] = useState<BattleCandidates | null>(initialBattle);
   const [finalChoice, setFinalChoice] = useState<ChoiceItem | null>(null);

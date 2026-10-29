@@ -26,7 +26,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { rememberMembership } from '@/lib/membership';
+import { rememberInitialBattle, rememberMembership } from '@/lib/session-handoff';
 import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember, listRestaurants, RestaurantListItem } from '@/lib/api';
 
 type MaterialCommunityIconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -1083,13 +1083,13 @@ export default function HomeScreen() {
         setShowInviteModal(true);
         return;
       }
+      rememberInitialBattle(session.sessionId, session.nextBattle);
       router.push({
         pathname: '/battle',
         params: {
           sessionId: session.sessionId,
           domain,
           timer: String(numericTimer),
-          initialBattle: JSON.stringify(session.nextBattle),
           questionCount: String(questionCount),
           restaurantCategory,
           starterRestaurantId: domain === 'restaurants' && restaurantStartMode === 'pick' ? starterRestaurantId ?? undefined : undefined,
@@ -1122,6 +1122,7 @@ export default function HomeScreen() {
       setJoinError(null);
       const joined = await joinSession(trimmedCode, trimmedName);
       rememberMembership(joined.sessionId, { memberId: joined.memberId, isHost: false });
+      rememberInitialBattle(joined.sessionId, joined.currentBattle);
       setShowJoinModal(false);
       setJoinCode('');
       setJoinDisplayName('');
@@ -1131,7 +1132,6 @@ export default function HomeScreen() {
           sessionId: joined.sessionId,
           domain: joined.domain,
           timer: String(joined.timerSeconds ?? DEFAULT_TIMER),
-          initialBattle: joined.currentBattle ? JSON.stringify(joined.currentBattle) : undefined,
           isGroup: 'true',
           questionCount: joined.maxBattles ? String(joined.maxBattles) : undefined,
         },
@@ -1869,6 +1869,7 @@ export default function HomeScreen() {
             setJoiningRoom(true);
             const joined = await joinSession(inviteDetails.inviteCode, name);
             rememberMembership(joined.sessionId, { memberId: joined.memberId, isHost: true });
+            rememberInitialBattle(joined.sessionId, joined.currentBattle ?? inviteDetails.nextBattle);
             setShowInviteModal(false);
             router.push({
               pathname: '/battle',
@@ -1877,7 +1878,6 @@ export default function HomeScreen() {
                 domain,
                 timer: String(clampTimer(timer)),
                 questionCount: joined.maxBattles ? String(joined.maxBattles) : String(questionCount),
-                initialBattle: joined.currentBattle ? JSON.stringify(joined.currentBattle) : JSON.stringify(inviteDetails.nextBattle),
                 isGroup: 'true',
               },
             });

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 
 import { ApiError, joinSession } from '@/lib/api';
-import { rememberMembership } from '@/lib/membership';
+import { rememberInitialBattle, rememberMembership } from '@/lib/session-handoff';
 
 const ICE_ACCENT = '#A8F6FF';
 const FIRE_ACCENT = '#EF5544';
@@ -42,13 +42,13 @@ export default function JoinByCodeScreen() {
       setError(null);
       const response = await joinSession(inviteCode, trimmedName);
       rememberMembership(response.sessionId, { memberId: response.memberId, isHost: Boolean(response.isHost) });
+      rememberInitialBattle(response.sessionId, response.currentBattle);
       router.replace({
         pathname: '/battle',
         params: {
           sessionId: response.sessionId,
           domain: response.domain,
           timer: String(response.timerSeconds ?? 10),
-          initialBattle: response.currentBattle ? JSON.stringify(response.currentBattle) : undefined,
           isGroup: 'true',
           questionCount: response.maxBattles ? String(response.maxBattles) : undefined,
         },
