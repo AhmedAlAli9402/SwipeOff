@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 export type Domain = 'restaurants' | 'movies';
 
 export interface ChoiceItem {
@@ -82,9 +84,23 @@ export interface RestaurantListItem {
   primaryImageUrl?: string | null;
 }
 
-const DEFAULT_BASE_URL = 'http://10.247.246.210:8081';
+// EXPO_PUBLIC_API_URL is inlined at build time. The fallback used to be one
+// developer's LAN address, so a build without it pointed every user at a
+// machine they could not reach. Without it we now assume the API runs on the
+// same host as the dev server (Metro on native, the page itself on web), on the
+// backend's default port, and say so.
+const DEFAULT_API_PORT = 8081;
 
-export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
+function fallbackBaseUrl(): string {
+  const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  const webHost = typeof window !== 'undefined' ? window.location?.hostname : undefined;
+  const host = devHost || webHost || 'localhost';
+  const url = `http://${host}:${DEFAULT_API_PORT}`;
+  console.warn(`EXPO_PUBLIC_API_URL is not set; using ${url}`);
+  return url;
+}
+
+export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || fallbackBaseUrl()).replace(/\/$/, '');
 
 class ApiError extends Error {
   response?: Response;
