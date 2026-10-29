@@ -34,6 +34,7 @@ import {
   getRestaurantImages,
   previewNextBattles,
 } from '@/lib/api';
+import { recallMembership } from '@/lib/membership';
 
 // Multiplayer socket reconnects: the delay doubles from the base up to the cap.
 const WS_RECONNECT_BASE_MS = 500;
@@ -134,9 +135,7 @@ type BattleParams = {
   timer?: string | string[];
   initialBattle?: string | string[];
   questionCount?: string | string[];
-  memberId?: string | string[];
   isGroup?: string | string[];
-  isHost?: string | string[];
 };
 
 function toSingle(value: string | string[] | undefined): string | undefined {
@@ -188,11 +187,11 @@ export default function BattleScreen() {
   const maxTime = clampTimerValue(toSingle(params.timer));
   const initialQuestionTarget = clampQuestionValue(toSingle(params.questionCount));
   const initialBattleParam = toSingle(params.initialBattle);
-  const memberId = toSingle(params.memberId);
+  const membership = useMemo(() => (sessionId ? recallMembership(sessionId) : null), [sessionId]);
+  const memberId = membership?.memberId;
   const isGroupParam = toSingle(params.isGroup);
   const isGroupMode = Boolean(memberId || (isGroupParam && isGroupParam !== 'false'));
-  const isHostParam = toSingle(params.isHost);
-  const isHostMember = isHostParam === 'true';
+  const isHostMember = membership?.isHost ?? false;
   const resultCardHeight = Math.min(390, Math.max(280, screenHeight * 0.42));
 
   const initialBattle = useMemo<BattleCandidates | null>(() => {
@@ -1160,6 +1159,19 @@ export default function BattleScreen() {
     return (
       <View style={styles.centeredContainer}>
         <Text style={styles.fallbackText}>Battle session is missing required parameters.</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/') }>
+          <Text style={styles.backButtonText}>Back to start</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // A group battle opened without joining on this device, e.g. a link copied
+  // from another tab or person: there is no member to vote as.
+  if (isGroupMode && !memberId) {
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.fallbackText}>You haven&apos;t joined this room on this device. Use the invite link to join.</Text>
         <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/') }>
           <Text style={styles.backButtonText}>Back to start</Text>
         </TouchableOpacity>

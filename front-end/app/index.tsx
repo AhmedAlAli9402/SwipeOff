@@ -26,6 +26,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { rememberMembership } from '@/lib/membership';
 import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember, listRestaurants, RestaurantListItem } from '@/lib/api';
 
 type MaterialCommunityIconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -1120,6 +1121,7 @@ export default function HomeScreen() {
       setIsJoiningExisting(true);
       setJoinError(null);
       const joined = await joinSession(trimmedCode, trimmedName);
+      rememberMembership(joined.sessionId, { memberId: joined.memberId, isHost: false });
       setShowJoinModal(false);
       setJoinCode('');
       setJoinDisplayName('');
@@ -1127,12 +1129,10 @@ export default function HomeScreen() {
         pathname: '/battle',
         params: {
           sessionId: joined.sessionId,
-          memberId: joined.memberId,
           domain: joined.domain,
           timer: String(joined.timerSeconds ?? DEFAULT_TIMER),
           initialBattle: joined.currentBattle ? JSON.stringify(joined.currentBattle) : undefined,
           isGroup: 'true',
-          isHost: 'false',
           questionCount: joined.maxBattles ? String(joined.maxBattles) : undefined,
         },
       });
@@ -1868,18 +1868,17 @@ export default function HomeScreen() {
           try {
             setJoiningRoom(true);
             const joined = await joinSession(inviteDetails.inviteCode, name);
+            rememberMembership(joined.sessionId, { memberId: joined.memberId, isHost: true });
             setShowInviteModal(false);
             router.push({
               pathname: '/battle',
               params: {
                 sessionId: joined.sessionId,
-                memberId: joined.memberId,
                 domain,
                 timer: String(clampTimer(timer)),
                 questionCount: joined.maxBattles ? String(joined.maxBattles) : String(questionCount),
                 initialBattle: joined.currentBattle ? JSON.stringify(joined.currentBattle) : JSON.stringify(inviteDetails.nextBattle),
                 isGroup: 'true',
-                isHost: 'true',
               },
             });
           } catch (err) {
