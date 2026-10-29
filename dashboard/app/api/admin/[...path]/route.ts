@@ -1,5 +1,7 @@
 import type { NextRequest } from 'next/server'
 
+import { basicAuthFailure } from '@/lib/basic-auth'
+
 // Forwards dashboard calls to the API's /admin routes, adding ADMIN_TOKEN on the
 // server. The token used to be pasted into the sidebar and kept in localStorage,
 // where it never expired and any script on the page could read it. Now it never
@@ -10,6 +12,10 @@ const API_URL = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http:
 // Typed by hand rather than with the generated RouteContext helper, so the plain
 // `tsc --noEmit` in CI does not depend on `next typegen` having run first.
 async function forward(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  // Checked here as well as in proxy.ts: this route attaches the admin token.
+  const denied = basicAuthFailure(request.headers.get('authorization'))
+  if (denied) return denied
+
   const token = process.env.ADMIN_TOKEN?.trim()
   if (!token) {
     return Response.json({ error: 'ADMIN_TOKEN is not set on the dashboard server.' }, { status: 500 })
