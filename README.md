@@ -11,7 +11,7 @@ Decision app where users compare two options at a time until one winner remains.
 ## Prerequisites
 
 - Node.js 18+
-- Go 1.24+
+- Go 1.26+ (go.mod pins the 1.26.10 toolchain; with GOTOOLCHAIN=auto, the default, Go downloads it)
 - Docker
 
 ## Project Structure
