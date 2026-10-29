@@ -140,11 +140,5 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # Reporting only, for now. There are four known react-hooks/set-state-in-effect
-      # errors from the fetch-in-useEffect pattern in layout.tsx, movies/page.tsx and
-      # restaurants/page.tsx. Gating on them today would make CI red on arrival, and a
-      # red build that everyone learns to ignore is worse than no build. Once those
-      # pages are reworked, delete continue-on-error so this blocks like the rest.
-      - name: Lint (non-blocking)
-        continue-on-error: true
+      - name: Lint
         run: npm run lint

@@ -21,6 +21,16 @@ async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response>
   return res
 }
 
+// Stored image URLs are paths on the API's photo proxy. Images load straight
+// from the API, not through /api, so they need its public address. Two pages
+// read the variable inline and asked for "undefined/google-places/..." when it
+// was unset.
+const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081').replace(/\/$/, '')
+
+export function imageUrl(url: string): string {
+  return url.startsWith('/') ? `${PUBLIC_API_URL}${url}` : url
+}
+
 // ---- Types ----
 
 export interface Restaurant {
@@ -93,9 +103,9 @@ export async function getStats(): Promise<Stats> {
 
 // ---- Restaurants ----
 
-export async function listRestaurants(page = 1, limit = 20, search = ''): Promise<PaginatedResponse<Restaurant>> {
+export async function listRestaurants(page = 1, limit = 20, search = '', signal?: AbortSignal): Promise<PaginatedResponse<Restaurant>> {
   const params = new URLSearchParams({ page: String(page), limit: String(limit), search })
-  const res = await apiFetch(`/admin/restaurants?${params}`)
+  const res = await apiFetch(`/admin/restaurants?${params}`, { signal })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
@@ -125,8 +135,8 @@ export async function deleteRestaurant(id: string): Promise<void> {
 
 // ---- Restaurant Images ----
 
-export async function listRestaurantImages(restaurantId: string): Promise<RestaurantImage[]> {
-  const res = await apiFetch(`/admin/restaurants/${restaurantId}/images`)
+export async function listRestaurantImages(restaurantId: string, signal?: AbortSignal): Promise<RestaurantImage[]> {
+  const res = await apiFetch(`/admin/restaurants/${restaurantId}/images`, { signal })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
@@ -155,9 +165,9 @@ export async function fetchRestaurantImages(restaurantId: string): Promise<{ add
 
 // ---- Movies ----
 
-export async function listMovies(page = 1, limit = 20, search = ''): Promise<PaginatedResponse<Movie>> {
+export async function listMovies(page = 1, limit = 20, search = '', signal?: AbortSignal): Promise<PaginatedResponse<Movie>> {
   const params = new URLSearchParams({ page: String(page), limit: String(limit), search })
-  const res = await apiFetch(`/admin/movies?${params}`)
+  const res = await apiFetch(`/admin/movies?${params}`, { signal })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }

@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { listMovies, createMovie, deleteMovie, Movie } from '@/lib/api'
+import { useFetch } from '@/lib/use-fetch'
+import { listMovies, createMovie, deleteMovie } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -12,34 +13,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Pencil, Trash2, Plus, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 
 export default function MoviesPage() {
-  const [items, setItems] = useState<Movie[]>([])
-  const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [addForm, setAddForm] = useState({ title: '', year: '', genres: '', rating: '', runtimeMin: '' })
   const [adding, setAdding] = useState(false)
 
   const limit = 20
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await listMovies(page, limit, search)
-      setItems(data.items)
-      setTotal(data.total)
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [page, search])
-
-  useEffect(() => { load() }, [load])
+  const { data, error, loading, reload: load } = useFetch(
+    JSON.stringify([page, search]),
+    (signal) => listMovies(page, limit, search, signal),
+  )
+  const items = data?.items ?? []
+  const total = data?.total ?? 0
 
   const handleSearch = () => {
     setPage(1)

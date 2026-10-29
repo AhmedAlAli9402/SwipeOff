@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
-import { listRestaurants, createRestaurant, deleteRestaurant, listRestaurantImages, Restaurant, RestaurantImage } from '@/lib/api'
+import { useFetch } from '@/lib/use-fetch'
+import { listRestaurants, createRestaurant, deleteRestaurant, listRestaurantImages, RestaurantImage, imageUrl } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -12,25 +13,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pencil, Trash2, Plus, ChevronLeft, ChevronRight, Search, Images } from 'lucide-react'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081'
-
-function imageUrl(url: string) {
-  return url.startsWith('/') ? `${API_URL}${url}` : url
-}
-
 function ImagesDropdown({ restaurantId }: { restaurantId: string }) {
   const [open, setOpen] = useState(false)
-  const [images, setImages] = useState<RestaurantImage[]>([])
-  const [loading, setLoading] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    setLoading(true)
-    listRestaurantImages(restaurantId)
-      .then(setImages)
-      .finally(() => setLoading(false))
-  }, [open, restaurantId])
+  // Fetched each time the dropdown opens. A failure used to be an unhandled
+  // rejection that left "No images" on screen.
+  const { data, error, loading } = useFetch(open ? restaurantId : null, (signal) =>
+    listRestaurantImages(restaurantId, signal),
+  )
+  const images: RestaurantImage[] = data ?? []
 
   useEffect(() => {
     if (!open) return
@@ -49,10 +40,11 @@ function ImagesDropdown({ restaurantId }: { restaurantId: string }) {
       {open && (
         <div className="absolute right-0 top-full mt-1 z-50 w-[480px] rounded-md border border-zinc-700 bg-zinc-900 shadow-xl p-3">
           {loading && <p className="text-xs text-zinc-400 py-2 text-center">Loading…</p>}
-          {!loading && images.length === 0 && (
+          {!loading && error && <p className="text-xs text-red-400 py-2 text-center">{error}</p>}
+          {!loading && !error && images.length === 0 && (
             <p className="text-xs text-zinc-500 py-2 text-center">No images</p>
           )}
-          {!loading && images.length > 0 && (
+          {!loading && !error && images.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
               {images.map(img => (
                 <div key={img.id} className="relative group">
@@ -83,34 +75,21 @@ function ImagesDropdown({ restaurantId }: { restaurantId: string }) {
 const PRICE_OPTIONS = ['$', '$$', '$$$', '$$$$']
 
 export default function RestaurantsPage() {
-  const [items, setItems] = useState<Restaurant[]>([])
-  const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [addForm, setAddForm] = useState({ name: '', price: '', cuisines: '', city: '' })
   const [adding, setAdding] = useState(false)
 
   const limit = 20
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await listRestaurants(page, limit, search)
-      setItems(data.items)
-      setTotal(data.total)
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [page, search])
-
-  useEffect(() => { load() }, [load])
+  const { data, error, loading, reload: load } = useFetch(
+    JSON.stringify([page, search]),
+    (signal) => listRestaurants(page, limit, search, signal),
+  )
+  const items = data?.items ?? []
+  const total = data?.total ?? 0
 
   const handleSearch = () => {
     setPage(1)
@@ -201,7 +180,7 @@ export default function RestaurantsPage() {
                     {r.primaryImageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={r.primaryImageUrl.startsWith('/') ? `${process.env.NEXT_PUBLIC_API_URL}${r.primaryImageUrl}` : r.primaryImageUrl}
+                        src={imageUrl(r.primaryImageUrl)}
                         alt={r.name}
                         className="w-full h-full object-cover"
                         onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}

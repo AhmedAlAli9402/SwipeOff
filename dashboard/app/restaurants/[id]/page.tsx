@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import {
   getRestaurant, updateRestaurant,
   listRestaurantImages, addRestaurantImage, updateRestaurantImage, deleteRestaurantImage, fetchRestaurantImages,
-  Restaurant, RestaurantImage,
+  Restaurant, RestaurantImage, imageUrl,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -236,7 +236,7 @@ export default function RestaurantDetailPage() {
       <div className="relative aspect-[4/3] bg-zinc-800">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={img.url.startsWith('/') ? `${process.env.NEXT_PUBLIC_API_URL}${img.url}` : img.url}
+          src={imageUrl(img.url)}
           alt=""
           className="h-full w-full object-cover"
           onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
