@@ -27,6 +27,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { rememberInitialBattle, rememberMembership } from '@/lib/session-handoff';
+import { PickButton } from '@/components/PickButton';
+import { useArrowKeyPick } from '@/hooks/useArrowKeyPick';
 import { createSession, Domain, ApiError, joinSession, SessionResponse, getSessionMembers, SessionMember, listRestaurants, RestaurantListItem } from '@/lib/api';
 
 type MaterialCommunityIconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -1176,6 +1178,23 @@ export default function HomeScreen() {
     cueSwipeOff('restaurantStart', target, target === 'top' ? restaurantStartTopTranslate : restaurantStartBottomTranslate);
   }, [cueSwipeOff, restaurantStartBottomTranslate, restaurantStartPanEnabled, restaurantStartTopTranslate]);
 
+  // Up and down arrow keys swipe the top or bottom card of whichever step is
+  // showing a pair, like the swipe does.
+  const arrowKeyStack: [() => void, () => void] | null = entryPanEnabled
+    ? [() => animateEntryDismiss('create', -1), () => animateEntryDismiss('join', 1)]
+    : setupPanEnabled
+      ? [() => animateSetupDismiss('default', -1), () => animateSetupDismiss('custom', 1)]
+      : domainPanEnabled
+        ? [() => animateDismiss('restaurants', -1), () => animateDismiss('movies', 1)]
+        : restaurantCategoryPanEnabled
+          ? [() => animateRestaurantCategoryDismiss('all', -1), () => animateRestaurantCategoryDismiss('dessert', 1)]
+          : restaurantStartPanEnabled
+            ? [() => animateRestaurantStartDismiss('random', -1), () => animateRestaurantStartDismiss('pick', 1)]
+            : modePanEnabled
+              ? [() => animateModeDismiss('group', -1), () => animateModeDismiss('solo', 1)]
+              : null;
+  useArrowKeyPick(arrowKeyStack !== null, () => arrowKeyStack?.[0](), () => arrowKeyStack?.[1]());
+
   const handleModeCardPress = useCallback((choice: 'group' | 'solo') => {
     if (!modePanEnabled) return;
     const target = choice === 'group' ? 'bottom' : 'top';
@@ -1217,6 +1236,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === ENTRY_CHOICES[0].key ? null : ENTRY_CHOICES[0].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {entryPanEnabled && (
+            <PickButton title={ENTRY_CHOICES[0].title} onPick={() => animateEntryDismiss(ENTRY_CHOICES[1].key, 1)} />
+          )}
         </Animated.View>
         <Animated.View
           style={[
@@ -1248,6 +1270,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === ENTRY_CHOICES[1].key ? null : ENTRY_CHOICES[1].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {entryPanEnabled && (
+            <PickButton title={ENTRY_CHOICES[1].title} onPick={() => animateEntryDismiss(ENTRY_CHOICES[0].key, -1)} />
+          )}
         </Animated.View>
         {swipeCue?.step === 'entry' ? (
           <SwipeCueOverlay
@@ -1294,6 +1319,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === SETUP_CHOICES[0].key ? null : SETUP_CHOICES[0].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {setupPanEnabled && (
+            <PickButton title={SETUP_CHOICES[0].title} onPick={() => animateSetupDismiss(SETUP_CHOICES[1].key, 1)} />
+          )}
         </Animated.View>
         <Animated.View
           style={[
@@ -1325,6 +1353,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === SETUP_CHOICES[1].key ? null : SETUP_CHOICES[1].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {setupPanEnabled && (
+            <PickButton title={SETUP_CHOICES[1].title} onPick={() => animateSetupDismiss(SETUP_CHOICES[0].key, -1)} />
+          )}
         </Animated.View>
         {swipeCue?.step === 'setup' ? (
           <SwipeCueOverlay
@@ -1371,6 +1402,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === DOMAIN_CHOICES[0].key ? null : DOMAIN_CHOICES[0].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {domainPanEnabled && (
+            <PickButton title={DOMAIN_CHOICES[0].title} onPick={() => animateDismiss(DOMAIN_CHOICES[1].key, 1)} />
+          )}
         </Animated.View>
         <Animated.View
           style={[
@@ -1402,6 +1436,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === DOMAIN_CHOICES[1].key ? null : DOMAIN_CHOICES[1].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {domainPanEnabled && (
+            <PickButton title={DOMAIN_CHOICES[1].title} onPick={() => animateDismiss(DOMAIN_CHOICES[0].key, -1)} />
+          )}
         </Animated.View>
         {swipeCue?.step === 'domain' ? (
           <SwipeCueOverlay
@@ -1452,6 +1489,9 @@ export default function HomeScreen() {
               onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_CATEGORY_CHOICES[0].key ? null : RESTAURANT_CATEGORY_CHOICES[0].key))}
               onDismissInfo={() => setActiveInfoCard(null)}
             />
+            {restaurantCategoryPanEnabled && (
+              <PickButton title={RESTAURANT_CATEGORY_CHOICES[0].title} onPick={() => animateRestaurantCategoryDismiss(RESTAURANT_CATEGORY_CHOICES[1].key, 1)} />
+            )}
           </Animated.View>
           <Animated.View
             style={[
@@ -1482,6 +1522,9 @@ export default function HomeScreen() {
               onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_CATEGORY_CHOICES[1].key ? null : RESTAURANT_CATEGORY_CHOICES[1].key))}
               onDismissInfo={() => setActiveInfoCard(null)}
             />
+            {restaurantCategoryPanEnabled && (
+              <PickButton title={RESTAURANT_CATEGORY_CHOICES[1].title} onPick={() => animateRestaurantCategoryDismiss(RESTAURANT_CATEGORY_CHOICES[0].key, -1)} />
+            )}
           </Animated.View>
           {swipeCue?.step === 'restaurantCategory' ? (
             <SwipeCueOverlay
@@ -1533,6 +1576,9 @@ export default function HomeScreen() {
               onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_START_CHOICES[0].key ? null : RESTAURANT_START_CHOICES[0].key))}
               onDismissInfo={() => setActiveInfoCard(null)}
             />
+            {restaurantStartPanEnabled && (
+              <PickButton title={RESTAURANT_START_CHOICES[0].title} onPick={() => animateRestaurantStartDismiss(RESTAURANT_START_CHOICES[1].key, 1)} />
+            )}
           </Animated.View>
           <Animated.View
             style={[
@@ -1563,6 +1609,9 @@ export default function HomeScreen() {
               onToggleInfo={() => setActiveInfoCard((current) => (current === RESTAURANT_START_CHOICES[1].key ? null : RESTAURANT_START_CHOICES[1].key))}
               onDismissInfo={() => setActiveInfoCard(null)}
             />
+            {restaurantStartPanEnabled && (
+              <PickButton title={RESTAURANT_START_CHOICES[1].title} onPick={() => animateRestaurantStartDismiss(RESTAURANT_START_CHOICES[0].key, -1)} />
+            )}
           </Animated.View>
           {swipeCue?.step === 'restaurantStart' ? (
             <SwipeCueOverlay
@@ -1664,6 +1713,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === MODE_CHOICES[0].key ? null : MODE_CHOICES[0].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {modePanEnabled && (
+            <PickButton title={MODE_CHOICES[0].title} onPick={() => animateModeDismiss(MODE_CHOICES[1].key, 1)} />
+          )}
         </Animated.View>
         <Animated.View
           style={[
@@ -1695,6 +1747,9 @@ export default function HomeScreen() {
             onToggleInfo={() => setActiveInfoCard((current) => (current === MODE_CHOICES[1].key ? null : MODE_CHOICES[1].key))}
             onDismissInfo={() => setActiveInfoCard(null)}
           />
+          {modePanEnabled && (
+            <PickButton title={MODE_CHOICES[1].title} onPick={() => animateModeDismiss(MODE_CHOICES[0].key, -1)} />
+          )}
         </Animated.View>
         {swipeCue?.step === 'mode' ? (
           <SwipeCueOverlay
@@ -2782,6 +2837,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: 'rgba(18, 18, 18, 0.76)',
     position: 'relative',
+    // A mouse drag on web selected text instead of moving the card.
+    userSelect: 'none',
   },
   domainCardWrapper: {
     flex: 1,

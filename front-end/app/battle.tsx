@@ -35,6 +35,8 @@ import {
 } from '@/lib/api';
 import { recallInitialBattle, recallMembership } from '@/lib/session-handoff';
 import { InlineTrailerVideo, type InlineTrailerHandle } from '@/components/InlineTrailerVideo';
+import { PickButton } from '@/components/PickButton';
+import { useArrowKeyPick } from '@/hooks/useArrowKeyPick';
 
 // Multiplayer socket reconnects: the delay doubles from the base up to the cap.
 const WS_RECONNECT_BASE_MS = 500;
@@ -738,6 +740,10 @@ export default function BattleScreen() {
   }, [currentBattle, isLoading, isGroupMode, hasVoted, removeCardAndSubmit, resetCardTransforms, topCardTranslate, bottomCardTranslate, topCardRotate, bottomCardRotate]);
 
   const panHandlers = panResponder ? panResponder.panHandlers : undefined;
+  // Swiping was the only way to choose, so mouse, keyboard and screen-reader
+  // users could not play. Everything below offers the same choice another way.
+  const canPick = panResponder !== null && dismissedCard === null;
+  useArrowKeyPick(canPick, () => removeCardAndSubmit('top', false), () => removeCardAndSubmit('bottom', false));
   const cardEntranceDistance = splitHeight > 0 ? splitHeight * 0.55 : 420;
   const topEntranceStart = -cardEntranceDistance;
   const bottomEntranceStart = cardEntranceDistance;
@@ -1417,6 +1423,9 @@ export default function BattleScreen() {
               />
             </Animated.View>
           )}
+          {canPick && (
+            <PickButton title={currentBattle.left.title} onPick={() => removeCardAndSubmit('bottom', false)} hint="Picks this one and moves on to the next battle" />
+          )}
         </Animated.View>
 
         <Animated.View
@@ -1492,6 +1501,9 @@ export default function BattleScreen() {
                 layout="battleBottom"
               />
             </Animated.View>
+          )}
+          {canPick && (
+            <PickButton title={currentBattle.right.title} onPick={() => removeCardAndSubmit('top', false)} hint="Picks this one and moves on to the next battle" />
           )}
         </Animated.View>
       </View>
@@ -3061,6 +3073,8 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'column',
     zIndex: 2,
+    // A mouse drag on web selected text instead of moving the card.
+    userSelect: 'none',
   },
   choiceWrapper: {
     width: '100%',
