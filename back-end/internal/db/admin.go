@@ -731,6 +731,39 @@ func photoNameFromProxyURL(imageURL string) string {
 	return parsed.Query().Get("name")
 }
 
+// VisibleImages reports how many of a restaurant's images are on show and
+// whether it currently has a primary.
+func (s *Store) VisibleImages(ctx context.Context, restaurantID string) (visible int, hasPrimary bool, err error) {
+	err = s.Pool.QueryRow(ctx, `
+		select
+			(select count(*) from restaurant_image where restaurant_id = $1 and is_selected),
+			coalesce((select primary_image_url is not null from restaurant where id = $1), false)
+	`, restaurantID).Scan(&visible, &hasPrimary)
+	return visible, hasPrimary, err
+}
+
+// ClearPrimaryImage leaves a restaurant with no primary, for when it has no
+// visible image left to promote. Pointing at a hidden one would bring back a
+// photo Google stopped serving.
+func (s *Store) ClearPrimaryImage(ctx context.Context, restaurantID string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx,
+		`update restaurant_image set is_primary = false where restaurant_id = $1 and is_primary`,
+		restaurantID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`update restaurant set primary_image_url = null where id = $1`, restaurantID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // SetPrimaryImage points a restaurant at one of its images, atomically.
 //
 // This was three separate statements with the first two errors discarded, so an

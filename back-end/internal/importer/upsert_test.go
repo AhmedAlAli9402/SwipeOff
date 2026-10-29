@@ -203,8 +203,8 @@ func TestAppendImagesRefillsWhenEverythingIsHidden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if added != minVisibleImages {
-		t.Fatalf("added %d, want %d visible replacements", added, minVisibleImages)
+	if added != MinVisibleImages {
+		t.Fatalf("added %d, want %d visible replacements", added, MinVisibleImages)
 	}
 	imgs := images(t, pool, id)
 	if imgs["a"].selected {
@@ -216,8 +216,8 @@ func TestAppendImagesRefillsWhenEverythingIsHidden(t *testing.T) {
 			visible++
 		}
 	}
-	if visible != minVisibleImages {
-		t.Fatalf("%d visible, want %d", visible, minVisibleImages)
+	if visible != MinVisibleImages {
+		t.Fatalf("%d visible, want %d", visible, MinVisibleImages)
 	}
 	var refreshed bool
 	_ = pool.QueryRow(ctx, `select photos_refreshed_at is not null from restaurant where id = $1`, id).Scan(&refreshed)

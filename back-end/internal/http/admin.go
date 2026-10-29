@@ -534,10 +534,11 @@ func thresholdsFromAudit(pc map[string]any) brandThresholds {
 	return thr
 }
 
-// existingImageURLs returns the set of URLs still stored for a restaurant, so
-// candidate filtering costs one query rather than one per candidate.
+// existingImageURLs returns the set of URLs still on show for a restaurant, so
+// candidate filtering costs one query rather than one per candidate. Hidden
+// images are left out: a hidden image may be one Google stopped serving.
 func existingImageURLs(ctx context.Context, pool *pgxpool.Pool, restaurantID string) (map[string]struct{}, error) {
-	rows, err := pool.Query(ctx, `select url from restaurant_image where restaurant_id=$1`, restaurantID)
+	rows, err := pool.Query(ctx, `select url from restaurant_image where restaurant_id=$1 and is_selected`, restaurantID)
 	if err != nil {
 		return nil, err
 	}
@@ -630,6 +631,12 @@ func selectBrandURL(candidates []any, thr brandThresholds, existing map[string]s
 	return bestExteriorURL
 }
 
+// promoteNewPrimary picks a restaurant's primary from its visible images, or
+// clears it when there are none.
+//
+// The fallback used to take the first image by sort_order whether hidden or
+// not. When a dead primary had just been hidden, that was usually the dead
+// photo itself, and SetPrimaryImage then put it back on show.
 func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, preferLogo bool) error {
 	var bestURL string
 	if preferLogo {
@@ -644,11 +651,11 @@ func (s *Server) promoteNewPrimary(ctx context.Context, restaurantID string, pre
 	}
 	if bestURL == "" {
 		_ = s.store.Pool.QueryRow(ctx, `
-			select url from restaurant_image where restaurant_id=$1 order by sort_order asc limit 1
+			select url from restaurant_image where restaurant_id=$1 and is_selected order by sort_order asc limit 1
 		`, restaurantID).Scan(&bestURL)
 	}
 	if bestURL == "" {
-		return nil
+		return s.store.ClearPrimaryImage(ctx, restaurantID)
 	}
 	return s.store.SetPrimaryImage(ctx, restaurantID, bestURL)
 }
@@ -746,6 +753,28 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 	// rather than looking like a clean pass.
 	inconclusive := map[int]int{}
 
+	// topUp refills any restaurant short of visible images, not only those a
+	// dead photo was just found in: it used to decide from the images checked
+	// in this run alone, which missed ones hidden earlier or verified recently.
+	// AppendFreshImages counts for itself and only calls Google when short.
+	topUp := func(id, name, placeID string, primaryWasBad bool) {
+		if placeID != "" {
+			added, err := importer.AppendFreshImages(ctx, s.store.Pool, apiKey, id, placeID, importer.MinVisibleImages)
+			if err != nil {
+				sendEvent(fmt.Sprintf("[%s] Refresh failed: %v", name, err))
+			} else if added > 0 {
+				result.AddedImages += added
+				result.RefreshedRestaurants++
+				sendEvent(fmt.Sprintf("[%s] Added %d images", name, added))
+			}
+		}
+		visible, hasPrimary, err := s.store.VisibleImages(ctx, id)
+		if primaryWasBad || (err == nil && !hasPrimary && visible > 0) {
+			_ = s.promoteNewPrimary(ctx, id, true)
+			sendEvent(fmt.Sprintf("[%s] Primary image updated", name))
+		}
+	}
+
 	skipped := 0
 	for _, rest := range restaurants {
 		// Only images not verified recently, and never ones a human curated.
@@ -756,6 +785,7 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(images) == 0 {
 			skipped++
+			topUp(rest.id, rest.name, rest.placeID, false)
 			continue
 		}
 
@@ -810,33 +840,14 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 			logf("fix-images: stamping restaurant %s: %v", rest.id, err)
 		}
 
-		if len(badIDs) == 0 {
-			continue
-		}
-
-		sendEvent(fmt.Sprintf("[%s] Removing %d expired images", rest.name, len(badIDs)))
-		for _, imgID := range badIDs {
-			_ = s.store.AdminDeleteRestaurantImage(ctx, imgID)
-			result.RemovedImages++
-		}
-
-		remaining := len(images) - len(badIDs)
-		if remaining < 5 && rest.placeID != "" {
-			sendEvent(fmt.Sprintf("[%s] Fetching fresh images (%d remaining)", rest.name, remaining))
-			added, err := importer.AppendFreshImages(ctx, s.store.Pool, apiKey, rest.id, rest.placeID, 5)
-			if err != nil {
-				sendEvent(fmt.Sprintf("[%s] Refresh failed: %v", rest.name, err))
-			} else if added > 0 {
-				result.AddedImages += added
-				result.RefreshedRestaurants++
-				sendEvent(fmt.Sprintf("[%s] Added %d images", rest.name, added))
+		if len(badIDs) > 0 {
+			sendEvent(fmt.Sprintf("[%s] Removing %d expired images", rest.name, len(badIDs)))
+			for _, imgID := range badIDs {
+				_ = s.store.AdminDeleteRestaurantImage(ctx, imgID)
+				result.RemovedImages++
 			}
 		}
-
-		if primaryWasBad {
-			_ = s.promoteNewPrimary(ctx, rest.id, true)
-			sendEvent(fmt.Sprintf("[%s] Primary image updated", rest.name))
-		}
+		topUp(rest.id, rest.name, rest.placeID, primaryWasBad)
 	}
 
 	if skipped > 0 {

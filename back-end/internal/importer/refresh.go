@@ -32,16 +32,16 @@ func FetchPhotosForPlace(ctx context.Context, apiKey, googlePlaceID string, limi
 	return urls, nil
 }
 
-// minVisibleImages is the fewest images a restaurant should have on show. It
+// MinVisibleImages is the fewest images a restaurant should have on show. It
 // matches the fix-images threshold for fetching more.
-const minVisibleImages = 5
+const MinVisibleImages = 5
 
 // maxAutoSelected caps how many images a refresh turns on; further additions
 // are kept hidden as spares for curation.
 const maxAutoSelected = 7
 
 // AppendFreshImages adds new photos to a restaurant until it has at least
-// targetCount images in total and at least minVisibleImages on show. URLs
+// targetCount images in total and at least MinVisibleImages on show. URLs
 // already present are skipped. Returns the number of images added.
 //
 // The target used to count only total rows. Photos Google has stopped serving
@@ -71,7 +71,7 @@ func appendImages(ctx context.Context, pool *pgxpool.Pool, restaurantID string, 
 			from restaurant_image where restaurant_id = $1`, restaurantID).Scan(&total, &selected); err != nil {
 			return 0, 0, err
 		}
-		return max(targetCount-total, minVisibleImages-selected), selected, nil
+		return max(targetCount-total, MinVisibleImages-selected), selected, nil
 	}
 
 	want, _, err := needed(pool)

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"leftOrRight/internal/db"
+	"leftOrRight/internal/importer"
 	"leftOrRight/internal/logic"
 	"leftOrRight/internal/photocache"
 	"leftOrRight/internal/realtime"
@@ -46,6 +47,11 @@ type Server struct {
 	// proxy refuses anything else rather than spend quota on it. Nil skips the
 	// check, which only the store-less unit tests rely on.
 	knownPhoto func(ctx context.Context, photoName string) (bool, error)
+	// refillPhotos tops a restaurant back up with photos from Google after one
+	// of its photos died. Nil (no store or no API key) disables it.
+	refillPhotos func(ctx context.Context, restaurantID, placeID string) (int, error)
+	// photoRefills limits refillPhotos to one call per restaurant per window.
+	photoRefills *recentSet
 }
 
 // wsUpgrader is built per-server so it can consult the configured origins.
@@ -65,6 +71,10 @@ const (
 	// missingPhotoMemory is how long a 404 from Google is trusted before the
 	// photo is asked about again.
 	missingPhotoMemory = time.Hour
+	// photoRefillMemory is how often one restaurant may be refilled after its
+	// photos die. A place with too few photos on Google can never be filled,
+	// and must not cost a Place Details call on every death.
+	photoRefillMemory = 24 * time.Hour
 )
 
 // photoSizeBuckets are the only renditions the proxy fetches. Each distinct
@@ -85,10 +95,16 @@ func New(store *db.Store) *Server {
 		store:         store,
 		deadPhotos:    newRecentSet(deadPhotoMemory),
 		missingPhotos: newRecentSet(missingPhotoMemory),
+		photoRefills:  newRecentSet(photoRefillMemory),
 		upgrader:      newWSUpgrader(origins),
 	}
 	if store != nil {
 		srv.knownPhoto = store.IsKnownPhoto
+		if apiKey := strings.TrimSpace(os.Getenv("GOOGLE_PLACES_API_KEY")); apiKey != "" {
+			srv.refillPhotos = func(ctx context.Context, restaurantID, placeID string) (int, error) {
+				return importer.AppendFreshImages(ctx, store.Pool, apiKey, restaurantID, placeID, importer.MinVisibleImages)
+			}
+		}
 	}
 	srv.hub = realtime.NewHub(store, srv.resolveBattle)
 
@@ -773,24 +789,76 @@ func (s *Server) reportDeadPhoto(photoName string) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-
-		restaurantID, wasPrimary, err := s.store.MarkPhotoUnavailable(ctx, photoName)
-		if err != nil {
-			log.Printf("reportDeadPhoto %s: %v", photoName, err)
-			return
-		}
-		if restaurantID == "" {
-			return // not one of ours; nothing to repair
-		}
-		log.Printf("photo gone, hid it: restaurant=%s primary=%t", restaurantID, wasPrimary)
-		if wasPrimary {
-			if err := s.promoteNewPrimary(ctx, restaurantID, true); err != nil {
-				log.Printf("reportDeadPhoto promote %s: %v", restaurantID, err)
-			}
-		}
+		s.handleDeadPhoto(ctx, photoName)
 	}()
+}
+
+// handleDeadPhoto hides the photo, replaces the primary if it was one, and
+// tops the restaurant back up if it is now short of photos.
+func (s *Server) handleDeadPhoto(ctx context.Context, photoName string) {
+	restaurantID, wasPrimary, err := s.store.MarkPhotoUnavailable(ctx, photoName)
+	if err != nil {
+		log.Printf("reportDeadPhoto %s: %v", photoName, err)
+		return
+	}
+	if restaurantID == "" {
+		return // not one of ours; nothing to repair
+	}
+	log.Printf("photo gone, hid it: restaurant=%s primary=%t", restaurantID, wasPrimary)
+	// Promote from what is left first: that is a database write, while the
+	// refill below waits on Google.
+	if wasPrimary {
+		if err := s.promoteNewPrimary(ctx, restaurantID, true); err != nil {
+			log.Printf("reportDeadPhoto promote %s: %v", restaurantID, err)
+		}
+	}
+	s.refillThinRestaurant(ctx, restaurantID, placeIDFromPhotoName(photoName))
+}
+
+// refillThinRestaurant fetches new photos for a restaurant left with fewer than
+// importer.MinVisibleImages on show. Without it, a restaurant only got new
+// photos when someone ran fix-images, and one whose photos had all died stayed
+// blank until then.
+//
+// Each refill is a billed Place Details call, so it runs at most once per
+// restaurant per photoRefillMemory, and the slot is only spent when the
+// restaurant is actually short.
+func (s *Server) refillThinRestaurant(ctx context.Context, restaurantID, placeID string) {
+	if s.refillPhotos == nil || placeID == "" {
+		return
+	}
+	visible, _, err := s.store.VisibleImages(ctx, restaurantID)
+	if err != nil {
+		log.Printf("refill %s: %v", restaurantID, err)
+		return
+	}
+	if visible >= importer.MinVisibleImages || !s.photoRefills.Add(restaurantID) {
+		return
+	}
+	added, err := s.refillPhotos(ctx, restaurantID, placeID)
+	if err != nil {
+		log.Printf("refill %s: %v", restaurantID, err)
+		return
+	}
+	log.Printf("refilled restaurant=%s added=%d", restaurantID, added)
+	// A restaurant whose photos had all died has no primary to show yet.
+	if _, hasPrimary, err := s.store.VisibleImages(ctx, restaurantID); err == nil && !hasPrimary && added > 0 {
+		if err := s.promoteNewPrimary(ctx, restaurantID, true); err != nil {
+			log.Printf("refill promote %s: %v", restaurantID, err)
+		}
+	}
+}
+
+// placeIDFromPhotoName returns the place a photo name belongs to: names have
+// the form places/{placeID}/photos/{photoID}.
+func placeIDFromPhotoName(photoName string) string {
+	parts := strings.Split(photoName, "/")
+	if len(parts) != 4 || parts[0] != "places" || parts[2] != "photos" {
+		return ""
+	}
+	return parts[1]
 }
 
 // -------------------- helpers --------------------
