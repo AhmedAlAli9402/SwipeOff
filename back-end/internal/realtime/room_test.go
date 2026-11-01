@@ -271,3 +271,43 @@ func TestSweepEvictsOnlyIdleRooms(t *testing.T) {
 		t.Fatal("an evicted room's deadline timer must be stopped")
 	}
 }
+
+// Shutting down tells every connected player the server is restarting (so the
+// app reconnects to the next instance) and stops the rooms' round timers.
+func TestHubCloseTellsPlayersAndStopsRooms(t *testing.T) {
+	room := newVotingRoom()
+	room.mu.Lock()
+	room.armDeadlineLocked(time.Hour)
+	room.mu.Unlock()
+	peer := attach(t, room, "member-1")
+	defer peer.Close()
+
+	h := &Hub{rooms: map[string]*Room{"s": room}, stop: make(chan struct{})}
+	h.Close()
+	h.Close() // a second call is a no-op
+
+	_ = peer.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for {
+		_, _, err := peer.ReadMessage()
+		if err == nil {
+			continue // room.state and the like, sent before the close
+		}
+		if !websocket.IsCloseError(err, wsCloseServiceRestart) {
+			t.Fatalf("read error %v; want close code %d", err, wsCloseServiceRestart)
+		}
+		break
+	}
+	if _, ok := h.SessionRoom("s"); ok {
+		t.Fatal("the hub must drop its rooms")
+	}
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	if room.deadlineTimer != nil || len(room.clients) != 0 {
+		t.Fatal("the room's timer and clients must be gone")
+	}
+	select {
+	case <-h.stop:
+	default:
+		t.Fatal("the janitor must be told to stop")
+	}
+}

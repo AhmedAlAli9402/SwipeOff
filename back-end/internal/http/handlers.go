@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"leftOrRight/internal/cachedir"
 	"leftOrRight/internal/db"
 	"leftOrRight/internal/importer"
 	"leftOrRight/internal/logic"
@@ -129,7 +129,7 @@ func photoCacheDir() string {
 	if dir != "" {
 		return dir
 	}
-	return filepath.Join(os.TempDir(), "leftorright-photos")
+	return cachedir.Default("photos")
 }
 
 func photoCacheTTL() time.Duration {
@@ -166,6 +166,11 @@ const (
 // that used to write untimestamped, unlevelled text to stdout can be migrated
 // onto it.
 var logf = log.Printf
+
+// Close ends the realtime rooms, telling connected players the server is
+// restarting. Call it after the HTTP server has drained and before the store
+// is closed.
+func (s *Server) Close() { s.hub.Close() }
 
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()

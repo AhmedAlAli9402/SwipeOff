@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"leftOrRight/internal/cachedir"
 	"leftOrRight/internal/db"
 	httpapi "leftOrRight/internal/http"
 
@@ -100,10 +100,11 @@ func main() {
 			log.Fatal("AUTOCERT_DOMAINS provided but no domains could be parsed")
 		}
 
-		cacheDir := os.Getenv("AUTOCERT_CACHE_DIR")
+		cacheDir := strings.TrimSpace(os.Getenv("AUTOCERT_CACHE_DIR"))
 		if cacheDir == "" {
-			cacheDir = filepath.Join(os.TempDir(), "leftorright-autocert")
+			cacheDir = cachedir.Default("autocert")
 		}
+		log.Printf("autocert: certificates cached in %s", cacheDir)
 
 		manager := &autocert.Manager{
 			Prompt:     autocert.AcceptTOS,
@@ -142,7 +143,7 @@ func main() {
 		}
 
 		log.Printf("listening with HTTPS (autocert) on %s", addr)
-		serve(server, func() error { return server.ListenAndServeTLS("", "") }, store)
+		serve(server, func() error { return server.ListenAndServeTLS("", "") }, api, store)
 		return
 	}
 
@@ -156,7 +157,7 @@ func main() {
 			Handler:           api.Router(),
 		}
 		log.Printf("listening with HTTP on %s", addr)
-		serve(server, server.ListenAndServe, store)
+		serve(server, server.ListenAndServe, api, store)
 		return
 	}
 
@@ -181,7 +182,7 @@ func main() {
 	}
 
 	log.Printf("listening with HTTPS on %s", addr)
-	serve(server, func() error { return server.ListenAndServeTLS("", "") }, store)
+	serve(server, func() error { return server.ListenAndServeTLS("", "") }, api, store)
 }
 
 // serve runs the server until a signal arrives, then drains in-flight requests
@@ -191,7 +192,7 @@ func main() {
 // process died the instant it returned: deferred cleanup never ran, so the
 // database pool was never closed, an import could be cut mid-transaction, and
 // every websocket room vanished without telling its clients.
-func serve(server *http.Server, start func() error, store *db.Store) {
+func serve(server *http.Server, start func() error, api *httpapi.Server, store *db.Store) {
 	drained := make(chan struct{})
 
 	go func() {
@@ -219,6 +220,9 @@ func serve(server *http.Server, start func() error, store *db.Store) {
 	}
 
 	<-drained
+	// Websockets are hijacked, so Shutdown left them open: close the rooms
+	// (and their round timers) before the database they resolve against.
+	api.Close()
 	store.Close()
 	log.Println("stopped")
 }

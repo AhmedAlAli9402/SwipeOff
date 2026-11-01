@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"math/rand"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,9 @@ type Hub struct {
 	resolver BattleResolver
 	mu       sync.Mutex
 	rooms    map[string]*Room
+	// stop ends the janitor; closed once by Close.
+	stop      chan struct{}
+	closeOnce sync.Once
 }
 
 func NewHub(store *db.Store, resolver BattleResolver) *Hub {
@@ -53,6 +57,7 @@ func NewHub(store *db.Store, resolver BattleResolver) *Hub {
 		store:    store,
 		resolver: resolver,
 		rooms:    make(map[string]*Room),
+		stop:     make(chan struct{}),
 	}
 	go h.janitor()
 	return h
@@ -64,9 +69,42 @@ func NewHub(store *db.Store, resolver BattleResolver) *Hub {
 func (h *Hub) janitor() {
 	ticker := time.NewTicker(janitorPeriod)
 	defer ticker.Stop()
-	for range ticker.C {
-		h.sweep()
+	for {
+		select {
+		case <-ticker.C:
+			h.sweep()
+		case <-h.stop:
+			return
+		}
 	}
+}
+
+// wsCloseServiceRestart is the standard close code for "the server is
+// restarting; try again". The app reconnects on anything but its own
+// room-gone code, so players land on the new instance.
+const wsCloseServiceRestart = 1012
+
+// Close shuts every room down for a server restart: round timers stop, each
+// player is told the server is restarting, and the janitor exits.
+//
+// http.Server.Shutdown does not touch hijacked connections, and websockets
+// are hijacked, so without this the rooms kept running their deadlines (and
+// resolving rounds against a database pool being closed) until the process
+// exited, and players saw a dropped connection with no reason.
+func (h *Hub) Close() {
+	h.closeOnce.Do(func() {
+		close(h.stop)
+		h.mu.Lock()
+		rooms := make([]*Room, 0, len(h.rooms))
+		for id, room := range h.rooms {
+			rooms = append(rooms, room)
+			delete(h.rooms, id)
+		}
+		h.mu.Unlock()
+		for _, room := range rooms {
+			room.closeWith(wsCloseServiceRestart, "server restarting")
+		}
+	})
 }
 
 func (h *Hub) sweep() {
@@ -173,7 +211,11 @@ func (r *Room) touch() {
 
 // close releases the room's timer and drops any remaining clients. Only called
 // by the hub once the room is no longer reachable from h.rooms.
-func (r *Room) close() {
+func (r *Room) close() { r.closeWith(0, "") }
+
+// closeWith closes the room; a non-zero code is first sent to every client as
+// a websocket close frame.
+func (r *Room) closeWith(code int, reason string) {
 	r.mu.Lock()
 	if r.deadlineTimer != nil {
 		r.deadlineTimer.Stop()
@@ -187,6 +229,11 @@ func (r *Room) close() {
 	r.mu.Unlock()
 
 	for _, c := range clients {
+		if code != 0 {
+			// WriteControl is safe alongside writePump's writes.
+			_ = c.conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
+		}
 		c.cleanup()
 	}
 }
@@ -466,7 +513,9 @@ func (c *Client) Listen() {
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
-			if !websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+			// net.ErrClosed is our own side closing the socket: a room shut
+			// down, or a newer connection for the same member replacing it.
+			if !websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) && !errors.Is(err, net.ErrClosed) {
 				log.Printf("realtime: read error for member %s: %v", c.memberID, err)
 			}
 			return
