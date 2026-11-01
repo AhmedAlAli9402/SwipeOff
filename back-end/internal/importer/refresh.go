@@ -3,11 +3,12 @@ package importer
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"leftOrRight/internal/googlebudget"
 )
 
 // FetchPhotosForPlace returns fresh photo proxy URLs for a Google Place ID.
@@ -16,7 +17,7 @@ func FetchPhotosForPlace(ctx context.Context, apiKey, googlePlaceID string, limi
 	if limit <= 0 {
 		limit = 5
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := googlebudget.Client(15 * time.Second)
 	detail, err := fetchPlaceDetails(ctx, client, apiKey, googlePlaceID)
 	if err != nil {
 		return nil, fmt.Errorf("fetchPlaceDetails %s: %w", googlePlaceID, err)

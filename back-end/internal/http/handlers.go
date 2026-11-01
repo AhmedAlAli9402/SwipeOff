@@ -24,6 +24,7 @@ import (
 
 	"leftOrRight/internal/cachedir"
 	"leftOrRight/internal/db"
+	"leftOrRight/internal/googlebudget"
 	"leftOrRight/internal/importer"
 	"leftOrRight/internal/logic"
 	"leftOrRight/internal/photocache"
@@ -709,8 +710,14 @@ func (s *Server) getGooglePlacesPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Header.Set("X-Goog-Api-Key", apiKey)
 
-	client := &http.Client{Timeout: 20 * time.Second}
+	client := googlebudget.Client(20 * time.Second)
 	resp, err := client.Do(req)
+	if errors.Is(err, googlebudget.ErrExhausted) {
+		// Cached photos keep being served; new ones wait for tomorrow.
+		w.Header().Set("Retry-After", "3600")
+		http.Error(w, "image temporarily unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		http.Error(w, "failed to fetch image", http.StatusBadGateway)
 		return

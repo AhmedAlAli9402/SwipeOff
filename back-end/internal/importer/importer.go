@@ -17,6 +17,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"leftOrRight/internal/googlebudget"
 )
 
 // Config holds the import configuration.
@@ -122,7 +124,7 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	}
 	progress(fmt.Sprintf("Loaded %d previously seen restaurant names from %s", len(seenNameKeys), seenPath))
 
-	client := &http.Client{Timeout: 20 * time.Second}
+	client := googlebudget.Client(20 * time.Second)
 	nearbyEndpoint := "https://places.googleapis.com/v1/places:searchNearby"
 	textEndpoint := "https://places.googleapis.com/v1/places:searchText"
 
@@ -175,8 +177,11 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	reachedLimit := func() bool {
 		return cfg.Limit > 0 && importedRestaurants >= cfg.Limit
 	}
+	// Set when Google refuses for the day's request budget: every further
+	// call would fail too, so the run stops as if cancelled.
+	budgetSpent := false
 	cancelled := func() bool {
-		return ctx.Err() != nil
+		return ctx.Err() != nil || budgetSpent
 	}
 
 	processPlace := func(p place, importSource string) {
@@ -242,6 +247,10 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 		detail, detailErr := fetchPlaceDetails(ctx, client, cfg.APIKey, p.ID)
 		if detailErr != nil {
 			if ctx.Err() != nil {
+				return
+			}
+			if errors.Is(detailErr, googlebudget.ErrExhausted) {
+				budgetSpent = true
 				return
 			}
 			progress("  Place Details failed; using Nearby Search data only: " + detailErr.Error())
@@ -350,6 +359,10 @@ func Run(ctx context.Context, cfg Config, progress func(string)) (Result, error)
 	if err := ctx.Err(); err != nil {
 		progress("Import stopped by user.")
 		return result(), err
+	}
+	if budgetSpent {
+		progress("Import stopped: the daily Google request budget is spent (GOOGLE_DAILY_REQUEST_LIMIT).")
+		return result(), googlebudget.ErrExhausted
 	}
 
 	r := result()

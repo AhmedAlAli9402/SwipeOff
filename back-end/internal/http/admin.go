@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"leftOrRight/internal/googlebudget"
 	"leftOrRight/internal/importer"
 )
 
@@ -745,7 +746,7 @@ func (s *Server) adminFixImages(w http.ResponseWriter, r *http.Request) {
 
 	sendEvent(fmt.Sprintf("Checking %d restaurants...", len(restaurants)))
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := googlebudget.Client(10 * time.Second)
 	result := fixImagesResult{Checked: len(restaurants)}
 
 	// Statuses that told us nothing definitive. These images are kept; the tally
