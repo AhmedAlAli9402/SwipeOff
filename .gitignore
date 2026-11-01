@@ -66,3 +66,6 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Research and business documents: kept locally, not in the repository.
+/research-pdf's/
