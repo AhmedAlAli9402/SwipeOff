@@ -157,6 +157,16 @@ export default function HomeScreen() {
     setCurrentStep((prev) => Math.min(prev + 1, TOTAL_STEPS - 1));
   }, []);
 
+  const resetSetupState = useCallback((options?: { keepSetupRoute?: boolean }) => {
+    setDismissedSetup(null);
+    setupTopTranslate.setValue(0);
+    setupBottomTranslate.setValue(0);
+    setSetupLocked(false);
+    if (!options?.keepSetupRoute) {
+      setSetupRoute(null);
+    }
+  }, [setupBottomTranslate, setupTopTranslate]);
+
   const goBack = useCallback(() => {
     if (currentStep === TOTAL_STEPS - 1) {
       if (setupRoute === 'default') {
@@ -193,7 +203,7 @@ export default function HomeScreen() {
       }
       return next;
     });
-  }, [currentStep, domain, modeBottomTranslate, modeTopTranslate, restaurantStartMode, setDismissedMode, setFlowRoute, setModeLocked, setupRoute, stepFadeAnim]);
+  }, [currentStep, domain, modeBottomTranslate, modeTopTranslate, resetSetupState, restaurantStartMode, setDismissedMode, setFlowRoute, setModeLocked, setupRoute, stepFadeAnim]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
@@ -465,16 +475,6 @@ export default function HomeScreen() {
   }, [animateEntryDismiss, entryBottomTranslate, entryPanEnabled, entryTopTranslate, VERTICAL_SWIPE_THRESHOLD]);
 
   const setupPanEnabled = currentStep === 1 && !setupLocked;
-
-  const resetSetupState = useCallback((options?: { keepSetupRoute?: boolean }) => {
-    setDismissedSetup(null);
-    setupTopTranslate.setValue(0);
-    setupBottomTranslate.setValue(0);
-    setSetupLocked(false);
-    if (!options?.keepSetupRoute) {
-      setSetupRoute(null);
-    }
-  }, [setupBottomTranslate, setupTopTranslate]);
 
   const completeSetupSelection = useCallback((selection: 'default' | 'custom') => {
     setSetupRoute(selection);
