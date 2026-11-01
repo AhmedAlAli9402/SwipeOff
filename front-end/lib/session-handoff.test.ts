@@ -12,7 +12,7 @@ const battle = {
 function load(): Handoff {
   let mod: Handoff | undefined;
   jest.isolateModules(() => {
-    mod = require('@/lib/session-handoff');
+    mod = jest.requireActual<Handoff>('@/lib/session-handoff');
   });
   return mod!;
 }
