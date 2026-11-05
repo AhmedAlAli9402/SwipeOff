@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 export type Domain = 'restaurants' | 'movies';
 
 export interface ChoiceItem {
@@ -49,6 +51,11 @@ export interface BattleResponse {
   nextBattle?: BattleCandidates;
 }
 
+export interface PreviewNextResponse {
+  ifLeftWins?: BattleCandidates;
+  ifRightWins?: BattleCandidates;
+}
+
 export interface FinishBattlePayload {
   sessionId: string;
   domain: Domain;
@@ -64,12 +71,36 @@ export interface RestaurantImage {
   id: string;
   url: string;
   isPrimary: boolean;
+  isSelected?: boolean;
   order: number;
+  sortOrder?: number;
+  restaurantId?: string;
 }
 
-const DEFAULT_BASE_URL = 'http://10.124.213.210:8081';
+export interface RestaurantListItem {
+  id: string;
+  name: string;
+  cuisines: string[];
+  primaryImageUrl?: string | null;
+}
 
-export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL).replace(/\/$/, '');
+// EXPO_PUBLIC_API_URL is inlined at build time. The fallback used to be one
+// developer's LAN address, so a build without it pointed every user at a
+// machine they could not reach. Without it we now assume the API runs on the
+// same host as the dev server (Metro on native, the page itself on web), on the
+// backend's default port, and say so.
+const DEFAULT_API_PORT = 8081;
+
+function fallbackBaseUrl(): string {
+  const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  const webHost = typeof window !== 'undefined' ? window.location?.hostname : undefined;
+  const host = devHost || webHost || 'localhost';
+  const url = `http://${host}:${DEFAULT_API_PORT}`;
+  console.warn(`EXPO_PUBLIC_API_URL is not set; using ${url}`);
+  return url;
+}
+
+export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || fallbackBaseUrl()).replace(/\/$/, '');
 
 class ApiError extends Error {
   response?: Response;
@@ -115,6 +146,8 @@ type CreateSessionOptions = {
   timerSeconds?: number;
   groupMode?: boolean;
   questionCount?: number;
+  restaurantCategory?: 'all' | 'dessert';
+  starterRestaurantId?: string | null;
 };
 
 export async function createSession(domain: Domain, options: CreateSessionOptions = {}): Promise<SessionResponse> {
@@ -130,6 +163,12 @@ export async function createSession(domain: Domain, options: CreateSessionOption
   }
   if (typeof options.questionCount === 'number') {
     payload.questionCount = options.questionCount;
+  }
+  if (options.restaurantCategory) {
+    payload.restaurantCategory = options.restaurantCategory;
+  }
+  if (options.starterRestaurantId) {
+    payload.starterRestaurantId = options.starterRestaurantId;
   }
   return request<SessionResponse>('/sessions', {
     method: 'POST',
@@ -151,8 +190,29 @@ export async function finishBattle(payload: FinishBattlePayload): Promise<Battle
   });
 }
 
+export async function previewNextBattles(sessionId: string, leftId: string, rightId: string): Promise<PreviewNextResponse> {
+  const params = new URLSearchParams({ leftId, rightId });
+  return request<PreviewNextResponse>(`/sessions/${sessionId}/preview-next?${params}`);
+}
+
+export async function listRestaurants(category: 'all' | 'dessert' = 'all'): Promise<RestaurantListItem[]> {
+  const query = category === 'dessert' ? '?category=dessert' : '';
+  return request<RestaurantListItem[]>(`/restaurants${query}`);
+}
+
 export async function getRestaurantImages(restaurantId: string): Promise<RestaurantImage[]> {
   return request<RestaurantImage[]>(`/restaurants/${restaurantId}/images`);
+}
+
+export async function getSessionMembers(sessionId: string): Promise<SessionMember[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/sessions/${sessionId}/members`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.members) ? data.members : [];
+  } catch {
+    return [];
+  }
 }
 
 export { ApiError };

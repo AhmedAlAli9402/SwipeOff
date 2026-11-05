@@ -1,0 +1,26 @@
+# Without this, `COPY . .` in the Dockerfile ships secrets and build artefacts
+# into the build stage, where they remain recoverable from intermediate layers
+# and the build cache even though the final distroless image does not run them.
+
+# Secrets
+.env
+.env.*
+!.env.example
+certs/
+
+# Build artefacts and prebuilt helper binaries
+foursquare_restaurant_search
+google_places_restaurant_search
+*.test
+*.out
+
+# Python
+__pycache__/
+*.pyc
+
+# Local data the image does not need
+seeds/
+.git/
+
+# NOTE: internal/db/migrations is deliberately NOT excluded — the migration SQL
+# is go:embed-ed into the binary and must be present at build time.

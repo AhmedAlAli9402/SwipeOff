@@ -1,11 +1,23 @@
 import { Stack } from 'expo-router';
 import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one';
-import { View, ActivityIndicator } from 'react-native';
+import { useEffect } from 'react';
+import { View, ActivityIndicator, Platform } from 'react-native';
 
 export default function Layout() {
   const [fontsLoaded] = useFonts({
     FredokaOne_400Regular,
   });
+
+  // The app's choices are swipes. On web, a mouse drag over a card image or a
+  // text selection started the browser's native drag instead, which cancels
+  // the pointer events the swipe needs. Nothing in the app uses HTML drag and
+  // drop, so it is turned off everywhere.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const preventDrag = (event: Event) => event.preventDefault();
+    document.addEventListener('dragstart', preventDrag);
+    return () => document.removeEventListener('dragstart', preventDrag);
+  }, []);
 
   if (!fontsLoaded) {
     return (

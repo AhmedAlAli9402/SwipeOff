@@ -12,6 +12,14 @@ import {
 } from 'react-native';
 
 import { ApiError, joinSession } from '@/lib/api';
+import { rememberInitialBattle, rememberMembership } from '@/lib/session-handoff';
+
+const ICE_ACCENT = '#A8F6FF';
+const FIRE_ACCENT = '#EF5544';
+const SCREEN_BACKGROUND = '#0A0A0A';
+const PANEL_BASE = '#121212';
+const TEXT_PRIMARY = '#FFFFFF';
+const TEXT_MUTED = 'rgba(255, 255, 255, 0.72)';
 
 export default function JoinByCodeScreen() {
   const router = useRouter();
@@ -33,16 +41,16 @@ export default function JoinByCodeScreen() {
       setIsJoining(true);
       setError(null);
       const response = await joinSession(inviteCode, trimmedName);
+      rememberMembership(response.sessionId, { memberId: response.memberId, isHost: Boolean(response.isHost) });
+      rememberInitialBattle(response.sessionId, response.currentBattle);
       router.replace({
         pathname: '/battle',
         params: {
           sessionId: response.sessionId,
-          memberId: response.memberId,
           domain: response.domain,
           timer: String(response.timerSeconds ?? 10),
-          initialBattle: undefined,
           isGroup: 'true',
-          isHost: 'false',
+          questionCount: response.maxBattles ? String(response.maxBattles) : undefined,
         },
       });
     } catch (err) {
@@ -77,7 +85,7 @@ export default function JoinByCodeScreen() {
 
         <TouchableOpacity style={styles.joinButton} onPress={handleJoin} disabled={isJoining}>
           {isJoining ? (
-            <ActivityIndicator color="#FFF" />
+            <ActivityIndicator color={SCREEN_BACKGROUND} />
           ) : (
             <Text style={styles.joinButtonText}>Join Battle</Text>
           )}
@@ -90,61 +98,63 @@ export default function JoinByCodeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FCEEE9',
+    backgroundColor: SCREEN_BACKGROUND,
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: '#FFF',
+    backgroundColor: PANEL_BASE,
     borderRadius: 20,
     padding: 24,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(168, 246, 255, 0.24)',
+    shadowColor: ICE_ACCENT,
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
   title: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 26,
-    color: '#333',
+    color: ICE_ACCENT,
     textAlign: 'center',
     marginBottom: 20,
   },
   inviteLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: '#666',
+    color: TEXT_MUTED,
     textAlign: 'center',
   },
   inviteCode: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 24,
-    color: '#8B0000',
+    color: FIRE_ACCENT,
     textAlign: 'center',
     marginBottom: 24,
   },
   input: {
-    backgroundColor: '#FDFDFD',
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
-    borderColor: '#DDD',
+    borderColor: 'rgba(168, 246, 255, 0.24)',
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 18,
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 16,
-    color: '#333',
+    color: TEXT_PRIMARY,
     marginBottom: 16,
   },
   errorText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: '#B00020',
+    color: FIRE_ACCENT,
     textAlign: 'center',
     marginBottom: 12,
   },
   joinButton: {
-    backgroundColor: '#8B0000',
+    backgroundColor: FIRE_ACCENT,
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
@@ -152,6 +162,6 @@ const styles = StyleSheet.create({
   joinButtonText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 18,
-    color: '#FFF',
+    color: SCREEN_BACKGROUND,
   },
 });

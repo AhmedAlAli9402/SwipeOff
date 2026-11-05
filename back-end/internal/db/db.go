@@ -7,9 +7,11 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"leftOrRight/internal/types"
@@ -21,6 +23,12 @@ func New(ctx context.Context, url string) (*Store, error) {
 	p, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return nil, err
+	}
+	// pgxpool connects lazily, so without this the process starts happily
+	// against a database that is unreachable and only fails on first request.
+	if err := p.Ping(ctx); err != nil {
+		p.Close()
+		return nil, fmt.Errorf("connect to database: %w", err)
 	}
 	return &Store{Pool: p}, nil
 }
@@ -54,19 +62,7 @@ func (s *Store) CreateSession(ctx context.Context, userID string, domain types.D
 		if err == nil {
 			break
 		}
-		if isMissingTimerColumnErr(err) {
-			if alterErr := s.ensureTimerSecondsColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if isMissingMaxBattlesColumnErr(err) {
-			if alterErr := s.ensureMaxBattlesColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if strings.Contains(err.Error(), "invite_code") {
+		if isInviteCodeCollision(err) {
 			code = generateInviteCode()
 			continue
 		}
@@ -91,28 +87,20 @@ func generateInviteCode() string {
 	return strings.ToLower(strings.TrimRight(base32.StdEncoding.EncodeToString(b[:]), "="))
 }
 
-func isMissingTimerColumnErr(err error) bool {
-	if err == nil {
+// isInviteCodeCollision reports a unique-violation on decision_session's invite
+// code, which CreateSession retries with a freshly generated code.
+//
+// Matches on the SQLSTATE rather than the message text: the previous check was a
+// substring test for "invite_code", which would also have matched an unrelated
+// error that happened to mention the column, and would break entirely if the
+// constraint were ever renamed.
+func isInviteCodeCollision(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
 		return false
 	}
-	return strings.Contains(err.Error(), `column "timer_seconds"`)
-}
-
-func (s *Store) ensureTimerSecondsColumn(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `alter table decision_session add column if not exists timer_seconds int not null default 30`)
-	return err
-}
-
-func isMissingMaxBattlesColumnErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	return strings.Contains(err.Error(), `column "max_battles"`)
-}
-
-func (s *Store) ensureMaxBattlesColumn(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `alter table decision_session add column if not exists max_battles int not null default 0`)
-	return err
+	const uniqueViolation = "23505"
+	return pgErr.Code == uniqueViolation && strings.Contains(pgErr.ConstraintName, "invite_code")
 }
 
 func (s *Store) InsertPrefIfMissing(ctx context.Context, sessionID string) error {
@@ -123,65 +111,33 @@ func (s *Store) InsertPrefIfMissing(ctx context.Context, sessionID string) error
 func (s *Store) GetSessionByInviteCode(ctx context.Context, code string) (types.Session, error) {
 	var ses types.Session
 	var userID sql.NullString
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		err = s.Pool.QueryRow(ctx, `
+	err := s.Pool.QueryRow(ctx, `
 	  select id, user_id, invite_code, domain, status, battles_count, max_battles, timer_seconds, created_at
 	  from decision_session where invite_code=$1
 	`, code).Scan(&ses.ID, &userID, &ses.InviteCode, &ses.Domain, &ses.Status, &ses.BattlesCount, &ses.MaxBattles, &ses.TimerSeconds, &ses.CreatedAt)
-		if err == nil {
-			if userID.Valid {
-				ses.UserID = userID.String
-			}
-			return ses, nil
-		}
-		if isMissingTimerColumnErr(err) {
-			if alterErr := s.ensureTimerSecondsColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if isMissingMaxBattlesColumnErr(err) {
-			if alterErr := s.ensureMaxBattlesColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
+	if err != nil {
 		return ses, err
 	}
-	return ses, err
+	if userID.Valid {
+		ses.UserID = userID.String
+	}
+	return ses, nil
 }
 
 func (s *Store) GetSession(ctx context.Context, id string) (types.Session, error) {
 	var ses types.Session
 	var userID sql.NullString
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		err = s.Pool.QueryRow(ctx, `
+	err := s.Pool.QueryRow(ctx, `
 	  select id, user_id, invite_code, domain, status, battles_count, max_battles, timer_seconds, created_at
 	  from decision_session where id=$1
 	`, id).Scan(&ses.ID, &userID, &ses.InviteCode, &ses.Domain, &ses.Status, &ses.BattlesCount, &ses.MaxBattles, &ses.TimerSeconds, &ses.CreatedAt)
-		if err == nil {
-			if userID.Valid {
-				ses.UserID = userID.String
-			}
-			return ses, nil
-		}
-		if isMissingTimerColumnErr(err) {
-			if alterErr := s.ensureTimerSecondsColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
-		if isMissingMaxBattlesColumnErr(err) {
-			if alterErr := s.ensureMaxBattlesColumn(ctx); alterErr != nil {
-				return ses, alterErr
-			}
-			continue
-		}
+	if err != nil {
 		return ses, err
 	}
-	return ses, err
+	if userID.Valid {
+		ses.UserID = userID.String
+	}
+	return ses, nil
 }
 
 func (s *Store) CreateMember(ctx context.Context, sessionID, displayName string) (types.SessionMember, error) {
@@ -319,22 +275,47 @@ func (s *Store) MarkSeen(ctx context.Context, sessionID string, domain types.Dom
 	return err
 }
 
+// RecordBattle logs a decided battle and advances the session's counter.
+//
+// Both statements run in one transaction. They were separate, so a failure
+// between them left the vote log and battles_count permanently disagreeing —
+// and that counter is not cosmetic: it drives RampTarget, which sets how similar
+// the next pair should be, and UseExplorationPhase, which decides whether the
+// session is still exploring. A session that lost a count would stay in the
+// wrong phase for the rest of its life.
 func (s *Store) RecordBattle(ctx context.Context, v types.BattleVote) error {
-	_, err := s.Pool.Exec(ctx, `
-	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
-	  values ($1,$2,$3,$4,$5,$6,$7)
-	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout)
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = s.Pool.Exec(ctx, `update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID)
-	return err
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
+	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
+	  values ($1,$2,$3,$4,$5,$6,$7)
+	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) GetPref(ctx context.Context, sessionID string) (*types.SessionPref, error) {
+	return getPref(ctx, s.Pool, sessionID)
+}
+
+// rowQuerier is satisfied by both the pool and a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func getPref(ctx context.Context, q rowQuerier, sessionID string) (*types.SessionPref, error) {
 	var sp types.SessionPref
 	var wj, nj []byte
-	err := s.Pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 	  select session_id, attr_weights, num_targets
 	  from session_pref where session_id=$1
 	`, sessionID).Scan(&sp.SessionID, &wj, &nj)
@@ -360,4 +341,86 @@ func (s *Store) UpsertPref(ctx context.Context, sp types.SessionPref) error {
 	    num_targets  = excluded.num_targets
 	`, sp.SessionID, wj, nj)
 	return err
+}
+
+// CommitBattle records one decided battle: the vote log, the session counter,
+// the updated preference profile, and the winner marked as seen — all in a
+// single transaction.
+//
+// These were four separate statements on the pool, so a failure part-way
+// through left the session inconsistent in ways that persist for its whole life:
+// a battle logged whose preference was never learned, or a winner that stays
+// unseen and can be offered again. battles_count in particular drives which
+// phase the selector thinks it is in, so losing an update changes every
+// subsequent pairing.
+//
+// InsertPrefIfMissing is gone from this path: UpsertPref is already an
+// `on conflict do update`, so the extra insert was a wasted round-trip on every
+// battle.
+func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, learn func(*types.SessionPref) *types.SessionPref, seenItemID string) (*types.SessionPref, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the session first. The preference is read, adjusted and written back
+	// here, inside the transaction, so concurrent battles on one session queue
+	// behind each other. It used to be read before the transaction began, and
+	// two battles in flight each started from the same profile and the second
+	// write erased what the first had learned.
+	if _, err := tx.Exec(ctx, `select 1 from decision_session where id = $1 for update`, v.SessionID); err != nil {
+		return nil, err
+	}
+	pref, err := getPref(ctx, tx, v.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if pref == nil {
+		pref = &types.SessionPref{}
+	}
+	pref.SessionID = v.SessionID
+	pref = learn(pref)
+
+	if _, err := tx.Exec(ctx, `
+	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
+	  values ($1,$2,$3,$4,$5,$6,$7)
+	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
+		return nil, err
+	}
+
+	wj, err := json.Marshal(pref.AttrWeights)
+	if err != nil {
+		return nil, err
+	}
+	nj, err := json.Marshal(pref.NumTargets)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `
+	  insert into session_pref(session_id, attr_weights, num_targets)
+	  values ($1,$2,$3)
+	  on conflict (session_id) do update set
+	    attr_weights = excluded.attr_weights,
+	    num_targets  = excluded.num_targets
+	`, v.SessionID, wj, nj); err != nil {
+		return nil, err
+	}
+
+	if seenItemID != "" {
+		if _, err := tx.Exec(ctx, `
+		  insert into session_seen_option(session_id, domain, item_id)
+		  values ($1,$2,$3) on conflict do nothing
+		`, v.SessionID, v.Domain, seenItemID); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return pref, nil
 }

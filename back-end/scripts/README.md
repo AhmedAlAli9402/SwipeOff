@@ -20,6 +20,8 @@ Make sure `back-end/.env` contains:
 
 File: `google_places_restaurant_search.go`
 
+A command-line front end for `internal/importer`, the same import the dashboard's Import button runs.
+
 Brief description:
 - Calls Google Places Text Search first when `-limit` or `-exhaustive` is set
 - Calls Google Places Nearby Search as a fallback/coverage sweep
@@ -28,8 +30,8 @@ Brief description:
 - Stores up to 20 Google photo candidates per place for OpenCLIP classification
 - Skips bars, nightlife places, business centers, shopping malls, hotels, and lodging candidates
 - Skips names listed in `scripts/google_places_seen_restaurants.txt`
-- Upserts restaurants into `restaurant`
-- Replaces related rows in `restaurant_image`
+- Upserts restaurants into `restaurant`, merging into existing `attributes`
+- Adds new rows to `restaurant_image`; existing images keep their selection and hidden state
 - Stores proxy image URLs (`/google-places/photo?...`) so API keys are not exposed to clients
 
 Run:

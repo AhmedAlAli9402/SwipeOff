@@ -1,16 +1,14 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"flag"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
-	"github.com/joho/godotenv"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func loadEnv() error {
@@ -22,7 +20,7 @@ func loadEnv() error {
 }
 func main() {
 	var sqlFile string
-	flag.StringVar(&sqlFile, "file", "", "Path to the seed SQL file (defaults to ../initdb/001_seed.sql)")
+	flag.StringVar(&sqlFile, "file", "", "Path to the seed SQL file (defaults to seeds/restaurants.sql)")
 	flag.Parse()
 
 	if sqlFile == "" {
@@ -31,8 +29,8 @@ func main() {
 			log.Fatalf("resolve working directory: %v", err)
 		}
 		candidates := []string{
-			filepath.Join(cwd, "initdb", "001_seed.sql"),
-			filepath.Join(cwd, "../initdb", "001_seed.sql"),
+			filepath.Join(cwd, "seeds", "restaurants.sql"),
+			filepath.Join(cwd, "../seeds", "restaurants.sql"),
 		}
 		for _, cand := range candidates {
 			if info, err := os.Stat(cand); err == nil && !info.IsDir() {
@@ -41,11 +39,9 @@ func main() {
 			}
 		}
 		if sqlFile == "" {
-			log.Fatal("could not locate 001_seed.sql automatically; pass -file to specify the path")
+			log.Fatal("could not locate seeds/restaurants.sql automatically; pass -file to specify the path")
 		}
 	}
-	dbUser := os.Getenv("POSTGRES_USER")
-	fmt.Printf("Using DB User: %s\n", dbUser)
 	sqlFile = filepath.Clean(sqlFile)
 
 	if _, err := os.Stat(sqlFile); err != nil {
@@ -54,6 +50,8 @@ func main() {
 	if err := loadEnv(); err != nil {
 		log.Println("Warning: .env file not loaded:", err)
 	}
+	// Read after loadEnv, or a value that only lives in .env prints as empty.
+	fmt.Printf("Using DB User: %s\n", os.Getenv("POSTGRES_USER"))
 	pgURL := os.Getenv("DATABASE_URL")
 	if pgURL == "" {
 		log.Fatal("DATABASE_URL is required (e.g., postgres://user:pass@localhost:5432/leftorright?sslmode=disable)")
@@ -66,57 +64,28 @@ func main() {
 	}
 	defer pool.Close()
 
-	statements, err := readStatements(sqlFile)
+	script, err := os.ReadFile(sqlFile)
 	if err != nil {
-		log.Fatalf("read statements: %v", err)
+		log.Fatalf("read %s: %v", sqlFile, err)
 	}
 
-	for i, stmt := range statements {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			log.Fatalf("exec statement %d: %v\nSQL: %s", i+1, err, stmt)
-		}
-		fmt.Printf("Executed statement %d\n", i+1)
-	}
-
-	fmt.Printf("Seeding complete (%d statements).\n", len(statements))
-}
-
-func readStatements(path string) ([]string, error) {
-	f, err := os.Open(path)
+	// The whole file goes to Postgres as one simple-protocol query inside one
+	// transaction. It used to be split client-side on lines ending in ";",
+	// which broke on any string or function body containing one, hit
+	// bufio.Scanner's 64 KB line limit (restaurants.sql has 26 KB lines), and
+	// ran each statement on its own, so a failure part-way left a half-seeded
+	// database behind the file's own TRUNCATE.
+	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return nil, err
+		log.Fatalf("begin: %v", err)
 	}
-	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	var builder strings.Builder
-	var statements []string
-
-	for scanner.Scan() {
-		line := scanner.Text()
-		trimmed := strings.TrimSpace(line)
-
-		if trimmed == "" || strings.HasPrefix(trimmed, "--") {
-			continue
-		}
-
-		builder.WriteString(line)
-		if !strings.HasSuffix(line, "\n") {
-			builder.WriteString("\n")
-		}
-
-		if strings.HasSuffix(trimmed, ";") {
-			stmt := strings.TrimSpace(builder.String())
-			if stmt != "" {
-				statements = append(statements, stmt)
-			}
-			builder.Reset()
-		}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, string(script)); err != nil {
+		log.Fatalf("seed %s: %v (nothing was written)", sqlFile, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		log.Fatalf("commit: %v", err)
 	}
 
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-
-	return statements, nil
+	fmt.Printf("Seeded %s.\n", sqlFile)
 }

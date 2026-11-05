@@ -1,0 +1,248 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A new push to the same branch supersedes the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Third-party actions are pinned to full commit SHAs: a tag can be moved to
+# different code after the fact, a commit cannot. The comment names the
+# release; update both together.
+
+jobs:
+  backend:
+    name: Go
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back-end
+
+    # The migration tests are integration tests by necessity: their whole claim
+    # is that the SQL applies correctly to a real server. Without this service
+    # they skip, and the schema would be the one part of the system CI does not
+    # actually exercise.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # Tracks the toolchain in go.mod rather than pinning a second copy here.
+          go-version-file: back-end/go.mod
+          cache-dependency-path: back-end/go.sum
+
+      # setup-go reads go.mod's `toolchain` line (and the go command would
+      # switch up to it anyway). This fails if neither happens, since the
+      # toolchain pin is a security fix.
+      - name: Go toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          want=$(sed -n 's/^toolchain //p' go.mod)
+          got=$(go env GOVERSION)
+          echo "go.mod toolchain: ${want:-none}, in use: $got"
+          if [ -n "$want" ] && [ "$(printf '%s\n%s\n' "$want" "$got" | sort -V | head -1)" != "$want" ]; then
+            echo "::error::Building with $got, older than the $want go.mod pins"
+            exit 1
+          fi
+
+      - name: gofmt
+        shell: bash
+        run: |
+          # set -e matters: gofmt exits non-zero on a file it cannot parse, and
+          # writes the reason to stderr while printing nothing to stdout. Without
+          # it this step would pass on a syntax error.
+          set -euo pipefail
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files need gofmt -w:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go build
+        run: go build ./...
+
+      # -race matters more than usual here: the realtime hub is the most
+      # concurrent code in the repo and its tests exist to catch regressions in
+      # exactly the leaks and data races that a plain `go test` would miss.
+      - name: go test (race)
+        run: go test -race -count=1 ./...
+
+      # Fails only on vulnerabilities the code can actually reach, in modules
+      # or in the standard library of the toolchain above.
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Builds the deployable image without pushing it, so a Dockerfile that
+      # no longer builds is caught here rather than at deploy time.
+      - name: Build
+        run: docker build --tag leftorright-api:ci back-end
+
+  classifier:
+    name: Photo classifier
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back-end
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Deliberately no pip install: the tests stub torch/open_clip/psycopg so
+      # the pure helpers can be checked without the multi-gigabyte ML stack.
+      - name: Classifier helper tests
+        run: python3 scripts/test_classify_restaurant_photos.py
+
+  frontend:
+    name: Expo app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front-end
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test -- --ci
+
+      # Warnings are reported but do not fail the build; errors do.
+      - name: Lint
+        run: npm run lint:ci
+
+      # Critical only for now: the remaining high findings (ws, image-size,
+      # postcss) come through Metro and the Expo dev server, not the shipped
+      # app, and only a newer Expo SDK fixes them. Raise this to high then.
+      - name: npm audit
+        run: npm audit --audit-level=critical
+
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: dashboard/.nvmrc
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      # Serves the build above against e2e/fake-api.mjs, a stand-in for the
+      # Go API, so this needs neither the backend nor a database.
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npm run test:e2e
+
+      - name: npm audit
+        run: npm audit --audit-level=high
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: back-end/go.mod
+          cache: false
+
+      - name: Install gitleaks
+        run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+
+      # Every file in the checkout, whatever history it came from.
+      - name: Scan files
+        run: '"$(go env GOPATH)/bin/gitleaks" dir . --no-banner --redact'
+
+      # Only the commits this push or pull request adds. Older history still
+      # holds a leaked .env (commit 9719373) until it is rewritten; scanning
+      # all of it would fail every run without saying anything new.
+      - name: Scan new commits
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            range="$BEFORE..$AFTER"
+          else
+            # A new branch: its tip; the file scan above covers the rest.
+            range="$AFTER^!"
+          fi
+          echo "Scanning $range"
+          "$(go env GOPATH)/bin/gitleaks" git . --no-banner --redact --log-opts="$range"
