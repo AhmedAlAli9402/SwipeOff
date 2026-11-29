@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"leftOrRight/internal/types"
@@ -55,43 +54,6 @@ func (s *Store) ListRestaurants(ctx context.Context, dessertOnly bool) ([]Restau
 	return out, rows.Err()
 }
 
-// UnseenChoices returns up to limit random choices the session has not been
-// shown yet, leaving out excludeID.
-func (s *Store) UnseenChoices(ctx context.Context, sessionID string, domain types.Domain, excludeID string, limit int) ([]types.ChoiceItem, error) {
-	var view string
-	switch domain {
-	case types.DomainRestaurants:
-		view = "choice_restaurant"
-	case types.DomainMovies:
-		view = "choice_movie"
-	default:
-		return nil, errors.New("unknown domain")
-	}
-	rows, err := s.Pool.Query(ctx, fmt.Sprintf(`
-	  select c.*
-	  from %s c
-	  where c.item_id <> $1
-	    and not exists (
-	      select 1 from session_seen_option sso
-	      where sso.session_id=$2 and sso.domain=$4 and sso.item_id=c.item_id
-	    )
-	  order by random() limit $3
-	`, view), excludeID, sessionID, limit, string(domain))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	out := make([]types.ChoiceItem, 0, 64)
-	for rows.Next() {
-		// A row that does not scan is left out rather than failing the pick.
-		if it, err := scanChoiceRow(rows); err == nil {
-			out = append(out, *it)
-		}
-	}
-	return out, rows.Err()
-}
-
 // RandomRestaurant returns any restaurant, or any dessert place.
 func (s *Store) RandomRestaurant(ctx context.Context, dessertOnly bool) (*types.ChoiceItem, error) {
 	return scanChoiceRow(s.Pool.QueryRow(ctx, `
@@ -131,55 +93,4 @@ func (s *Store) RestaurantOpponent(ctx context.Context, firstID string, dessertO
 		  random()
 		limit 1
 	`, firstID, dessertOnly, preferSimilar))
-}
-
-// RecentRestaurantCuisines returns the cuisines of both restaurants in each of
-// the session's last `battles` battles.
-func (s *Store) RecentRestaurantCuisines(ctx context.Context, sessionID string, battles int) ([][]string, error) {
-	return s.queryCuisines(ctx, `
-		with recent as (
-			select left_item_id, right_item_id
-			from battle_vote
-			where session_id = $1 and domain = 'restaurants'
-			order by decided_at desc
-			limit $2
-		),
-		shown as (
-			select left_item_id as item_id from recent
-			union all
-			select right_item_id as item_id from recent
-		)
-		select cuisines
-		from shown
-		join restaurant r on r.id = shown.item_id
-	`, sessionID, battles)
-}
-
-// SeenRestaurantCuisines returns the cuisines of every restaurant the session
-// has been shown.
-func (s *Store) SeenRestaurantCuisines(ctx context.Context, sessionID string) ([][]string, error) {
-	return s.queryCuisines(ctx, `
-		select r.cuisines
-		from session_seen_option sso
-		join restaurant r on r.id = sso.item_id
-		where sso.session_id = $1 and sso.domain = 'restaurants'
-	`, sessionID)
-}
-
-func (s *Store) queryCuisines(ctx context.Context, sql string, args ...any) ([][]string, error) {
-	rows, err := s.Pool.Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out [][]string
-	for rows.Next() {
-		var cuisines []string
-		if err := rows.Scan(&cuisines); err != nil {
-			continue
-		}
-		out = append(out, cuisines)
-	}
-	return out, rows.Err()
 }
