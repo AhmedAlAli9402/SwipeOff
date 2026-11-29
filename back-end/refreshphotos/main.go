@@ -11,6 +11,10 @@
 //	go run ./refreshphotos -limit 30            # dry run, no Google requests
 //	go run ./refreshphotos -limit 30 -apply
 //
+// Each restaurant is its own transaction, so a run stopped part-way (Ctrl-C)
+// leaves finished restaurants refreshed and the rest untouched; running again
+// picks up the ones not yet done.
+//
 // Requests count against GOOGLE_DAILY_REQUEST_LIMIT like the server's.
 package main
 
@@ -23,6 +27,8 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/joho/godotenv"
 
@@ -39,6 +45,7 @@ type target struct {
 func main() {
 	limit := flag.Int("limit", 0, "how many restaurants to refresh (required)")
 	apply := flag.Bool("apply", false, "call Google and write the changes; without this the run only lists")
+	workers := flag.Int("workers", 6, "restaurants refreshed at once")
 	flag.Parse()
 	if *limit <= 0 {
 		log.Fatal("-limit is required: how many restaurants to refresh")
@@ -100,30 +107,51 @@ func main() {
 		return
 	}
 
-	var done, failed, added, hidden int
+	var (
+		mu                          sync.Mutex
+		done, failed, added, hidden int
+		budgetSpent                 atomic.Bool
+		wg                          sync.WaitGroup
+	)
+	queue := make(chan target)
+	for w := 0; w < max(*workers, 1); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for t := range queue {
+				res, err := importer.RefreshGooglePhotos(ctx, store.Pool, apiKey, t.id, t.placeID)
+				mu.Lock()
+				switch {
+				case errors.Is(err, googlebudget.ErrExhausted):
+					budgetSpent.Store(true)
+				case err != nil:
+					failed++
+					fmt.Printf("FAIL %s  %-40s %v\n", t.id, t.name, err)
+				default:
+					done++
+					added += res.Added
+					hidden += res.Hidden
+					primary := "kept"
+					if res.NewPrimary != "" {
+						primary = "replaced"
+					}
+					fmt.Printf("ok   %s  %-40s fresh %2d, added %2d, hidden %2d, primary %s\n",
+						t.id, t.name, res.Fresh, res.Added, res.Hidden, primary)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
 	for _, t := range targets {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || budgetSpent.Load() {
 			break
 		}
-		res, err := importer.RefreshGooglePhotos(ctx, store.Pool, apiKey, t.id, t.placeID)
-		if errors.Is(err, googlebudget.ErrExhausted) {
-			fmt.Println("daily Google request budget spent; stopping")
-			break
-		}
-		if err != nil {
-			failed++
-			fmt.Printf("FAIL %s  %-40s %v\n", t.id, t.name, err)
-			continue
-		}
-		done++
-		added += res.Added
-		hidden += res.Hidden
-		primary := "kept"
-		if res.NewPrimary != "" {
-			primary = "replaced"
-		}
-		fmt.Printf("ok   %s  %-40s fresh %2d, added %2d, hidden %2d, primary %s\n",
-			t.id, t.name, res.Fresh, res.Added, res.Hidden, primary)
+		queue <- t
+	}
+	close(queue)
+	wg.Wait()
+	if budgetSpent.Load() {
+		fmt.Println("daily Google request budget spent; stopped early")
 	}
 	fmt.Printf("\nrefreshed %d, failed %d; %d photos added, %d hidden; %d Google requests used today\n",
 		done, failed, added, hidden, googlebudget.Shared().Used())

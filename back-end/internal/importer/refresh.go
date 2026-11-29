@@ -2,7 +2,6 @@ package importer
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -191,44 +190,61 @@ func reconcileGooglePhotos(ctx context.Context, pool *pgxpool.Pool, restaurantID
 		isFresh[u] = true
 	}
 
+	// Four round trips: begin, read, one batch of writes, commit. The writes
+	// were one statement per photo, about 35 per restaurant, which took eight
+	// seconds a restaurant against a database across the world.
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return res, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var primary *string
-	if err := tx.QueryRow(ctx, `select primary_image_url from restaurant where id = $1 for update`,
-		restaurantID).Scan(&primary); err != nil {
-		return res, err
-	}
-
 	type imageRow struct {
 		selected, curated bool
 	}
 	rows, err := tx.Query(ctx, `
-		select url, is_selected, is_manually_curated
-		from restaurant_image where restaurant_id = $1 order by sort_order`, restaurantID)
+		select r.primary_image_url, i.url, i.is_selected, i.is_manually_curated, i.sort_order
+		from restaurant r
+		left join restaurant_image i on i.restaurant_id = r.id
+		where r.id = $1
+		order by i.sort_order
+		for update of r`, restaurantID)
 	if err != nil {
 		return res, err
 	}
+	var primary *string
 	existing := map[string]imageRow{}
 	var order []string
+	nextOrder := 0 // one past the highest sort_order
+	found := false
 	for rows.Next() {
-		var u string
-		var r imageRow
-		if err := rows.Scan(&u, &r.selected, &r.curated); err != nil {
+		var u *string
+		var sel, cur *bool
+		var so *int
+		if err := rows.Scan(&primary, &u, &sel, &cur, &so); err != nil {
 			rows.Close()
 			return res, err
 		}
-		existing[u] = r
-		order = append(order, u)
+		found = true
+		if u != nil {
+			existing[*u] = imageRow{selected: *sel, curated: *cur}
+			order = append(order, *u)
+			if *so >= nextOrder {
+				nextOrder = *so + 1
+			}
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return res, err
 	}
+	if !found {
+		return res, pgx.ErrNoRows
+	}
 
+	// Decide everything first.
+	var hide []string
+	hidden := map[string]bool{}
 	selected := 0
 	for _, u := range order {
 		r := existing[u]
@@ -236,23 +252,15 @@ func reconcileGooglePhotos(ctx context.Context, pool *pgxpool.Pool, restaurantID
 			continue
 		}
 		if isGooglePhotoURL(u) && !r.curated {
-			if _, err := tx.Exec(ctx, `
-				update restaurant_image set is_selected = false, is_primary = false
-				where restaurant_id = $1 and url = $2`, restaurantID, u); err != nil {
-				return res, err
-			}
-			res.Hidden++
+			hide = append(hide, u)
+			hidden[u] = true
 			continue
 		}
 		selected++ // kept on show: counts towards the cap before any fresh photo
 	}
-
-	var nextOrder int
-	if err := tx.QueryRow(ctx,
-		`select coalesce(max(sort_order) + 1, 0) from restaurant_image where restaurant_id = $1`,
-		restaurantID).Scan(&nextOrder); err != nil {
-		return res, err
-	}
+	var reselect, insURLs []string
+	var insShow []bool
+	var insOrder []int32
 	firstShown := ""
 	for _, u := range fresh {
 		show := selected < maxAutoSelected
@@ -261,20 +269,13 @@ func reconcileGooglePhotos(ctx context.Context, pool *pgxpool.Pool, restaurantID
 			// only while there is room.
 			show = show || r.selected
 			if show && !r.selected {
-				if _, err := tx.Exec(ctx, `
-					update restaurant_image set is_selected = true
-					where restaurant_id = $1 and url = $2`, restaurantID, u); err != nil {
-					return res, err
-				}
+				reselect = append(reselect, u)
 			}
 		} else {
-			if _, err := tx.Exec(ctx, `
-				insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
-				values ($1, $2, false, $3, $4)`, restaurantID, u, show, nextOrder); err != nil {
-				return res, err
-			}
+			insURLs = append(insURLs, u)
+			insShow = append(insShow, show)
+			insOrder = append(insOrder, int32(nextOrder))
 			nextOrder++
-			res.Added++
 		}
 		if show {
 			selected++
@@ -283,45 +284,58 @@ func reconcileGooglePhotos(ctx context.Context, pool *pgxpool.Pool, restaurantID
 			}
 		}
 	}
-	// Fresh photos came straight from Google, so they are verified as of now.
-	if _, err := tx.Exec(ctx, `
-		update restaurant_image set last_checked_at = now()
-		where restaurant_id = $1 and url = any($2)`, restaurantID, fresh); err != nil {
-		return res, err
-	}
-
 	keepPrimary := primary != nil && *primary != "" &&
 		(!isGooglePhotoURL(*primary) || isFresh[*primary] || existing[*primary].curated)
+	next := ""
 	if !keepPrimary {
-		next := firstShown
+		next = firstShown
 		if next == "" {
-			// Every slot on show went to kept photos: promote one of those.
-			if err := tx.QueryRow(ctx, `
-				select url from restaurant_image
-				where restaurant_id = $1 and is_selected order by sort_order limit 1`,
-				restaurantID).Scan(&next); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return res, err
+			// Every slot on show went to kept photos: promote the first of those.
+			for _, u := range order {
+				if existing[u].selected && !hidden[u] {
+					next = u
+					break
+				}
 			}
 		}
-		if _, err := tx.Exec(ctx, `
-			update restaurant_image set is_primary = (url = $2)
-			where restaurant_id = $1`, restaurantID, next); err != nil {
-			return res, err
-		}
+	}
+
+	b := &pgx.Batch{}
+	if len(hide) > 0 {
+		b.Queue(`update restaurant_image set is_selected = false, is_primary = false
+			where restaurant_id = $1 and url = any($2)`, restaurantID, hide)
+	}
+	if len(reselect) > 0 {
+		b.Queue(`update restaurant_image set is_selected = true
+			where restaurant_id = $1 and url = any($2)`, restaurantID, reselect)
+	}
+	if len(insURLs) > 0 {
+		b.Queue(`insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
+			select $1, u, false, s, o from unnest($2::text[], $3::bool[], $4::int[]) as t(u, s, o)`,
+			restaurantID, insURLs, insShow, insOrder)
+	}
+	// Fresh photos came straight from Google, so they are verified as of now.
+	b.Queue(`update restaurant_image set last_checked_at = now()
+		where restaurant_id = $1 and url = any($2)`, restaurantID, fresh)
+	if keepPrimary {
+		b.Queue(`update restaurant set photos_refreshed_at = now() where id = $1`, restaurantID)
+	} else {
 		var primaryURL any // nothing on show: clear it rather than name a hidden image
 		if next != "" {
 			primaryURL = next
 		}
-		if _, err := tx.Exec(ctx,
-			`update restaurant set primary_image_url = $2 where id = $1`, restaurantID, primaryURL); err != nil {
-			return res, err
-		}
+		b.Queue(`update restaurant_image set is_primary = (url = $2) where restaurant_id = $1`, restaurantID, next)
+		b.Queue(`update restaurant set primary_image_url = $2, photos_refreshed_at = now() where id = $1`,
+			restaurantID, primaryURL)
 		res.NewPrimary = next
 	}
-
-	if _, err := tx.Exec(ctx,
-		`update restaurant set photos_refreshed_at = now() where id = $1`, restaurantID); err != nil {
+	if err := tx.SendBatch(ctx, b).Close(); err != nil {
 		return res, err
 	}
-	return res, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return res, err
+	}
+	res.Added = len(insURLs)
+	res.Hidden = len(hide)
+	return res, nil
 }
