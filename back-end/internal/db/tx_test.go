@@ -96,7 +96,7 @@ func TestCommitBattleIsAtomic(t *testing.T) {
 		return p
 	}
 
-	if _, err := store.CommitBattle(ctx, vote, learn, winner); err != nil {
+	if _, err := store.CommitBattle(ctx, vote, learn, winner, nil); err != nil {
 		t.Fatalf("CommitBattle: %v", err)
 	}
 
@@ -137,7 +137,7 @@ func TestCommitBattleIsRepeatable(t *testing.T) {
 	keep := func(p *types.SessionPref) *types.SessionPref { return p }
 
 	for i := 1; i <= 2; i++ {
-		if _, err := store.CommitBattle(ctx, vote, keep, winner); err != nil {
+		if _, err := store.CommitBattle(ctx, vote, keep, winner, nil); err != nil {
 			t.Fatalf("CommitBattle %d: %v", i, err)
 		}
 		if got := battlesCount(t, store, ses.ID); got != i {
@@ -218,7 +218,7 @@ func TestCommitBattleSerialisesPreferenceUpdates(t *testing.T) {
 				}
 				p.AttrWeights["count"]["n"]++
 				return p
-			}, winner)
+			}, winner, nil)
 			errs <- err
 		}()
 	}

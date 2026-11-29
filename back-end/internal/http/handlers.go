@@ -520,28 +520,34 @@ func (s *Server) getSessionPreviewNext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.store.InsertPrefIfMissing(ctx, sessionID)
+	// A missing preference profile is the empty one; nothing needs writing.
 	pref, _ := s.store.GetPref(ctx, sessionID)
 	if pref == nil {
 		pref = &types.SessionPref{SessionID: sessionID}
 	}
 
-	left, err := s.store.GetChoice(ctx, ses.Domain, leftID)
+	left, right, err := s.store.GetChoicePair(ctx, ses.Domain, leftID, rightID)
 	if err != nil {
-		http.Error(w, "left choice not found", http.StatusNotFound)
-		return
-	}
-	right, err := s.store.GetChoice(ctx, ses.Domain, rightID)
-	if err != nil {
-		http.Error(w, "right choice not found", http.StatusNotFound)
+		http.Error(w, "choice not found", http.StatusNotFound)
 		return
 	}
 
+	// One sample serves both outcomes. The pair on screen is already marked
+	// seen; leaving both out keeps it so even if it was not.
+	data, err := s.store.LoadPickData(ctx, sessionID, ses.Domain, leftID, rightID)
+	if err != nil {
+		serverError(w, r, "previewNext LoadPickData", err)
+		return
+	}
+	// The real pick happens after this battle is counted.
+	next := ses
+	next.BattlesCount++
+
 	out := map[string]any{}
-	if challenger, ok := s.selectNextChallenger(ctx, ses, *left, pref, false); ok {
+	if challenger, ok := selectNextChallenger(next, *left, pref, data); ok {
 		out["ifLeftWins"] = types.BattleCandidates{Left: *left, Right: challenger}
 	}
-	if challenger, ok := s.selectNextChallenger(ctx, ses, *right, pref, false); ok {
+	if challenger, ok := selectNextChallenger(next, *right, pref, data); ok {
 		out["ifRightWins"] = types.BattleCandidates{Left: *right, Right: challenger}
 	}
 	_ = json.NewEncoder(w).Encode(out)
@@ -866,15 +872,6 @@ func placeIDFromPhotoName(photoName string) string {
 
 // -------------------- helpers --------------------
 
-func (s *Server) fetchCandidates(ctx context.Context, sessionID string, domain types.Domain, excludeID string, capN int) []types.ChoiceItem {
-	cands, err := s.store.UnseenChoices(ctx, sessionID, domain, excludeID, capN)
-	if err != nil {
-		logf("fetchCandidates query: %v", err)
-		return nil
-	}
-	return cands
-}
-
 func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (types.ChoiceItem, types.ChoiceItem, error) {
 	if req.Domain != types.DomainRestaurants {
 		return s.store.PickTwoStarters(ctx, req.Domain)
@@ -902,27 +899,21 @@ func (s *Server) pickTwoStarters(ctx context.Context, req createSessionReq) (typ
 	return *first, *second, nil
 }
 
-func (s *Server) restaurantDiversityContext(ctx context.Context, sessionID string, battles, maxBattles int) logic.RestaurantDiversity {
-	// maxBattles is passed through so the diversity windows can scale with the
-	// session length instead of using fixed battle counts.
-	div := logic.RestaurantDiversity{RecentBuckets: map[string]int{}, Battles: battles, MaxBattles: maxBattles}
-	recent, err := s.store.RecentRestaurantCuisines(ctx, sessionID, 4)
-	if err != nil {
-		return div
-	}
-	for _, cuisines := range recent {
+// restaurantDiversity counts the cuisine buckets of the session's recent
+// battles. The session length is passed through so the diversity windows scale
+// with it instead of using fixed battle counts.
+func restaurantDiversity(ses types.Session, data db.PickData) logic.RestaurantDiversity {
+	div := logic.RestaurantDiversity{RecentBuckets: map[string]int{}, Battles: ses.BattlesCount, MaxBattles: ses.MaxBattles}
+	for _, cuisines := range data.RecentCuisines {
 		div.RecentBuckets[cuisineBucket(cuisines)]++
 	}
 	return div
 }
 
-func (s *Server) restaurantBucketCounts(ctx context.Context, sessionID string) map[string]int {
+// seenBucketCounts counts the cuisine buckets of every restaurant shown so far.
+func seenBucketCounts(data db.PickData) map[string]int {
 	counts := map[string]int{}
-	seen, err := s.store.SeenRestaurantCuisines(ctx, sessionID)
-	if err != nil {
-		return counts
-	}
-	for _, cuisines := range seen {
+	for _, cuisines := range data.SeenCuisines {
 		counts[cuisineBucket(cuisines)]++
 	}
 	return counts
@@ -937,78 +928,62 @@ func cuisineBucket(cuisines []string) string {
 	return logic.CuisineBucket(types.ChoiceItem{Attributes: map[string]any{"cuisines": list}})
 }
 
-func (s *Server) selectExplorationRestaurant(ctx context.Context, sessionID string, incumbent types.ChoiceItem) (types.ChoiceItem, bool) {
-	cands := s.fetchCandidates(ctx, sessionID, types.DomainRestaurants, incumbent.ItemID, 120)
-	if len(cands) == 0 {
+func selectExplorationRestaurant(data db.PickData, incumbent types.ChoiceItem) (types.ChoiceItem, bool) {
+	if len(data.Candidates) == 0 {
 		return types.ChoiceItem{}, false
 	}
-	balanced := logic.BalanceByBucket(cands, s.restaurantBucketCounts(ctx, sessionID), incumbent)
+	balanced := logic.BalanceByBucket(data.Candidates, seenBucketCounts(data), incumbent)
 	if len(balanced) == 0 {
 		return types.ChoiceItem{}, false
 	}
 	return balanced[rand.Intn(len(balanced))], true
 }
 
-func (s *Server) selectNextChallenger(ctx context.Context, ses types.Session, winner types.ChoiceItem, pref *types.SessionPref, markSeen bool) (types.ChoiceItem, bool) {
+// selectNextChallenger picks who faces winner next. It reads nothing itself:
+// the candidates and history come in data, loaded in the same round trip as
+// the battle's writes, and the caller marks the pick seen.
+func selectNextChallenger(ses types.Session, winner types.ChoiceItem, pref *types.SessionPref, data db.PickData) (types.ChoiceItem, bool) {
 	target := logic.RampTarget(ses.BattlesCount)
 	band := 0.06
 	low, _ := logic.Clamp(target-band, 0, 1)
 	_, high := logic.Clamp(target+band, 0, 1)
 	var restaurantDiv *logic.RestaurantDiversity
 	if ses.Domain == types.DomainRestaurants {
-		div := s.restaurantDiversityContext(ctx, ses.ID, ses.BattlesCount, ses.MaxBattles)
+		div := restaurantDiversity(ses, data)
 		restaurantDiv = &div
 	}
 
 	if logic.UseExplorationPhase(ses) {
-		if challenger, ok := s.selectExplorationRestaurant(ctx, ses.ID, winner); ok {
-			if markSeen {
-				_ = s.store.MarkSeen(ctx, ses.ID, ses.Domain, challenger.ItemID)
-			}
+		if challenger, ok := selectExplorationRestaurant(data, winner); ok {
 			return challenger, true
 		}
 	}
 
+	// Widen the band over the same sample. Each width used to query a fresh
+	// one, a round trip per try.
 	wWidth := band
 	for tries := 0; tries < 3; tries++ {
-		cands := s.fetchCandidates(ctx, ses.ID, ses.Domain, winner.ItemID, 120)
-		filtered := logic.FilterByBand(cands, winner, ses.Domain, low, high)
+		filtered := logic.FilterByBand(data.Candidates, winner, ses.Domain, low, high)
 		if restaurantDiv != nil {
 			filtered = logic.DiversifyRestaurantCandidates(filtered, winner, *restaurantDiv, ses.Domain)
 		}
 		if len(filtered) > 0 {
-			challenger := logic.RankBest(filtered, winner, pref, target, ses.Domain, restaurantDiv)
-			if markSeen {
-				_ = s.store.MarkSeen(ctx, ses.ID, ses.Domain, challenger.ItemID)
-			}
-			return challenger, true
+			return logic.RankBest(filtered, winner, pref, target, ses.Domain, restaurantDiv), true
 		}
 		wWidth *= 1.8
 		low, _ = logic.Clamp(target-wWidth, 0, 1)
 		_, high = logic.Clamp(target+wWidth, 0, 1)
 	}
 
-	if nearest, ok := s.selectNearestUnseen(ctx, ses.ID, ses.Domain, winner); ok {
-		if markSeen {
-			_ = s.store.MarkSeen(ctx, ses.ID, ses.Domain, nearest.ItemID)
-		}
-		return nearest, true
-	}
-
-	return types.ChoiceItem{}, false
+	return selectNearestUnseen(winner, data.Candidates, restaurantDiv, ses.Domain)
 }
 
-func (s *Server) selectNearestUnseen(ctx context.Context, sessionID string, domain types.Domain, incumbent types.ChoiceItem) (types.ChoiceItem, bool) {
-	cands := s.fetchCandidates(ctx, sessionID, domain, incumbent.ItemID, 200)
+func selectNearestUnseen(incumbent types.ChoiceItem, cands []types.ChoiceItem, div *logic.RestaurantDiversity, domain types.Domain) (types.ChoiceItem, bool) {
+	if div != nil {
+		cands = logic.DiversifyRestaurantCandidates(cands, incumbent, *div, domain)
+	}
 	if len(cands) == 0 {
 		return types.ChoiceItem{}, false
-	}
-	if domain == types.DomainRestaurants {
-		ses, err := s.store.GetSession(ctx, sessionID)
-		if err == nil {
-			div := s.restaurantDiversityContext(ctx, sessionID, ses.BattlesCount, ses.MaxBattles)
-			cands = logic.DiversifyRestaurantCandidates(cands, incumbent, div, domain)
-		}
 	}
 	best := cands[0]
 	bestDist := logic.AttrDistance(incumbent, best, domain)
@@ -1060,28 +1035,21 @@ func (s *Server) checkSoloSession(ctx context.Context, req types.BattleFinishInp
 	if strings.TrimSpace(req.SessionID) == "" {
 		return 0, "" // validateBattleInput reports it
 	}
-	ses, err := s.store.GetSession(ctx, req.SessionID)
+	// One query for the session and its membership; they were two trips.
+	ses, hasMembers, err := s.store.SessionForBattle(ctx, req.SessionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return http.StatusNotFound, "session not found"
 	}
 	if err != nil {
-		logf("postBattleFinish GetSession: %v", err)
+		logf("postBattleFinish SessionForBattle: %v", err)
 		return http.StatusInternalServerError, "could not load session"
 	}
 	if ses.Domain != req.Domain {
 		return http.StatusBadRequest, "domain does not match the session"
 	}
-	if _, ok := s.hub.SessionRoom(ses.ID); ok {
-		return http.StatusConflict, "group sessions are decided by the room's vote"
-	}
-	members, err := s.store.ListMembers(ctx, ses.ID)
-	if err != nil {
-		logf("postBattleFinish ListMembers: %v", err)
-		return http.StatusInternalServerError, "could not load session"
-	}
-	if len(members) > 0 {
-		// The room may have been evicted while idle; membership still says
-		// this is a group session.
+	if _, ok := s.hub.SessionRoom(ses.ID); ok || hasMembers {
+		// Membership catches a room evicted while idle: it is still a group
+		// session.
 		return http.StatusConflict, "group sessions are decided by the room's vote"
 	}
 	return 0, ""
@@ -1094,15 +1062,11 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 
 	// Read before writing. RecordBattle used to run first, so a failure looking
 	// up either option left a battle logged for a pairing we could not resolve.
-	winner, err := s.store.GetChoice(ctx, req.Domain, req.WinnerID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	loserID := req.LeftID
 	if loserID == req.WinnerID {
 		loserID = req.RightID
 	}
-	loser, err := s.store.GetChoice(ctx, req.Domain, loserID)
+	winner, loser, err := s.store.GetChoicePair(ctx, req.Domain, req.WinnerID, loserID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -1126,29 +1090,27 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 		return &types.BattleResponse{Done: true, Winner: winner}, winner, loser, nil
 	}
 
-	// One transaction for the vote, the session counter, the learned preference
-	// and the winner being marked seen. These were four statements on the pool,
-	// and a failure between them left the session permanently inconsistent. The
-	// preference is updated inside it, under the session's row lock.
-	pref, err := s.store.CommitBattle(ctx, vote, func(p *types.SessionPref) *types.SessionPref {
-		return logic.UpdatePreferences(p, req.Domain, *winner, *loser)
-	}, req.WinnerID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
-	ses, err := s.store.GetSession(ctx, req.SessionID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
+	// One transaction for the vote, the session counter, the learned
+	// preference, the winner marked seen and the next challenger picked and
+	// marked seen, in three round trips. The preference is updated under the
+	// session's row lock.
 	resp := &types.BattleResponse{Done: true, Winner: winner}
-	if challenger, ok := s.selectNextChallenger(ctx, ses, *winner, pref, true); ok {
+	_, err = s.store.CommitBattle(ctx, vote, func(p *types.SessionPref) *types.SessionPref {
+		return logic.UpdatePreferences(p, req.Domain, *winner, *loser)
+	}, req.WinnerID, func(ses types.Session, pref *types.SessionPref, data db.PickData) string {
+		challenger, ok := selectNextChallenger(ses, *winner, pref, data)
+		if !ok {
+			return ""
+		}
 		resp = &types.BattleResponse{
 			Done:       false,
 			Winner:     winner,
 			NextBattle: &types.BattleCandidates{Left: *winner, Right: challenger},
 		}
+		return challenger.ItemID
+	})
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	return resp, winner, loser, nil
 }

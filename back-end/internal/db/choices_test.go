@@ -2,8 +2,11 @@ package db
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"leftOrRight/internal/types"
 )
@@ -52,7 +55,7 @@ func TestListRestaurantsDessertFilter(t *testing.T) {
 	}
 }
 
-func TestUnseenChoicesSkipsSeenAndExcluded(t *testing.T) {
+func TestLoadPickDataSkipsSeenAndExcluded(t *testing.T) {
 	store := migratedStore(t)
 	ctx := context.Background()
 	a := seedCuisineRestaurant(t, store, "a", "$", "Burgers")
@@ -64,24 +67,70 @@ func TestUnseenChoicesSkipsSeenAndExcluded(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := store.UnseenChoices(ctx, session, types.DomainRestaurants, a, 10)
+	got, err := store.LoadPickData(ctx, session, types.DomainRestaurants, a)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{c, d}
 	sort.Strings(want)
-	if ids := choiceIDs(got); len(ids) != 2 || ids[0] != want[0] || ids[1] != want[1] {
+	if ids := choiceIDs(got.Candidates); len(ids) != 2 || ids[0] != want[0] || ids[1] != want[1] {
 		t.Fatalf("got %v, want %v", ids, want)
 	}
+	if len(got.SeenCuisines) != 1 || got.SeenCuisines[0][0] != "Pizza" {
+		t.Fatalf("seen cuisines = %v, want just Pizza", got.SeenCuisines)
+	}
 
-	if limited, err := store.UnseenChoices(ctx, session, types.DomainRestaurants, a, 1); err != nil || len(limited) != 1 {
-		t.Fatalf("limit 1: got %d items, err %v", len(limited), err)
+	if none, err := store.LoadPickData(ctx, session, types.DomainRestaurants); err != nil || len(none.Candidates) != 3 {
+		t.Fatalf("no exclusions: got %d candidates, err %v; want the three unseen", len(none.Candidates), err)
 	}
-	if movies, err := store.UnseenChoices(ctx, session, types.DomainMovies, a, 10); err != nil || len(movies) != 0 {
-		t.Fatalf("movies: got %d items, err %v", len(movies), err)
+	if movies, err := store.LoadPickData(ctx, session, types.DomainMovies, a); err != nil ||
+		len(movies.Candidates) != 0 || movies.SeenCuisines != nil || movies.RecentCuisines != nil {
+		t.Fatalf("movies: got %+v, err %v; want nothing, and no restaurant history", movies, err)
 	}
-	if _, err := store.UnseenChoices(ctx, session, types.Domain("books"), a, 10); err == nil {
+	if _, err := store.LoadPickData(ctx, session, types.Domain("books"), a); err == nil {
 		t.Fatal("unknown domain: want an error")
+	}
+}
+
+func TestGetChoicePair(t *testing.T) {
+	store := migratedStore(t)
+	ctx := context.Background()
+	a := seedCuisineRestaurant(t, store, "a", "$", "Burgers")
+	b := seedCuisineRestaurant(t, store, "b", "$$", "Pizza")
+
+	left, right, err := store.GetChoicePair(ctx, types.DomainRestaurants, b, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left.ItemID != b || left.Title != "b" || right.ItemID != a || right.Title != "a" {
+		t.Fatalf("got %s/%s, want b then a", left.Title, right.Title)
+	}
+	missing := newUUID(t, store)
+	if _, err := store.Pool.Exec(ctx, `delete from restaurant where id = $1`, missing); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.GetChoicePair(ctx, types.DomainRestaurants, a, missing); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("one missing: err = %v, want pgx.ErrNoRows", err)
+	}
+}
+
+func TestSessionForBattleReportsMembership(t *testing.T) {
+	store := migratedStore(t)
+	ctx := context.Background()
+	ses := seedSession(t, store)
+
+	got, hasMembers, err := store.SessionForBattle(ctx, ses.ID)
+	if err != nil || got.ID != ses.ID || got.Domain != types.DomainRestaurants || got.MaxBattles != 10 || hasMembers {
+		t.Fatalf("solo session: got %+v members=%t err=%v", got, hasMembers, err)
+	}
+	if _, err := store.CreateMember(ctx, ses.ID, "Guest"); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasMembers, err := store.SessionForBattle(ctx, ses.ID); err != nil || !hasMembers {
+		t.Fatalf("after a join: members=%t err=%v, want true", hasMembers, err)
+	}
+	if _, _, err := store.SessionForBattle(ctx, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("unknown session: err = %v, want pgx.ErrNoRows", err)
 	}
 }
 
@@ -132,44 +181,44 @@ func TestRestaurantOpponentOrdering(t *testing.T) {
 	}
 }
 
-func TestRestaurantCuisineHistory(t *testing.T) {
+// The recent window is the last four battles; older ones count only as seen.
+func TestPickDataCuisineHistory(t *testing.T) {
 	store := migratedStore(t)
 	ctx := context.Background()
+	indian := seedCuisineRestaurant(t, store, "indian", "$", "Indian")
 	burger := seedCuisineRestaurant(t, store, "burger", "$", "Burgers")
-	sushi := seedCuisineRestaurant(t, store, "sushi", "$", "Sushi")
 	pizza := seedCuisineRestaurant(t, store, "pizza", "$", "Pizza")
 	session := seedSession(t, store).ID
 
+	// One old battle with the Indian place, then four burger-vs-pizza ones.
 	if _, err := store.Pool.Exec(ctx, `
 		insert into battle_vote (session_id, domain, left_item_id, right_item_id, winner_item_id, decided_at)
-		values ($1, 'restaurants', $2, $3, $2, now() - interval '1 minute'),
-		       ($1, 'restaurants', $2, $4, $4, now())
-	`, session, burger, sushi, pizza); err != nil {
+		select $1::uuid, 'restaurants'::decision_domain, $2::uuid, $3::uuid, $2::uuid, now() - interval '1 hour'
+		union all
+		select $1::uuid, 'restaurants'::decision_domain, $3::uuid, $4::uuid, $4::uuid, now() - make_interval(mins => g)
+		from generate_series(1, 4) g
+	`, session, indian, burger, pizza); err != nil {
 		t.Fatal(err)
 	}
-	recent, err := store.RecentRestaurantCuisines(ctx, session, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(recent) != 2 {
-		t.Fatalf("last battle: got %v, want burger and pizza", recent)
-	}
-	for _, cuisines := range recent {
-		if len(cuisines) != 1 || (cuisines[0] != "Burgers" && cuisines[0] != "Pizza") {
-			t.Fatalf("last battle: got %v, want burger and pizza", recent)
-		}
-	}
-
-	for _, id := range []string{burger, sushi} {
+	for _, id := range []string{indian, burger} {
 		if err := store.MarkSeen(ctx, session, types.DomainRestaurants, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	seen, err := store.SeenRestaurantCuisines(ctx, session)
+
+	data, err := store.LoadPickData(ctx, session, types.DomainRestaurants)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(seen) != 2 {
-		t.Fatalf("seen: got %v, want two restaurants", seen)
+	if len(data.RecentCuisines) != 8 {
+		t.Fatalf("recent: got %d entries, want both sides of the last four battles", len(data.RecentCuisines))
+	}
+	for _, cuisines := range data.RecentCuisines {
+		if cuisines[0] == "Indian" {
+			t.Fatal("the fifth battle back must be outside the recent window")
+		}
+	}
+	if len(data.SeenCuisines) != 2 {
+		t.Fatalf("seen: got %v, want two restaurants", data.SeenCuisines)
 	}
 }

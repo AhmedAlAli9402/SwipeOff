@@ -103,11 +103,6 @@ func isInviteCodeCollision(err error) bool {
 	return pgErr.Code == uniqueViolation && strings.Contains(pgErr.ConstraintName, "invite_code")
 }
 
-func (s *Store) InsertPrefIfMissing(ctx context.Context, sessionID string) error {
-	_, err := s.Pool.Exec(ctx, `insert into session_pref(session_id) values ($1) on conflict do nothing`, sessionID)
-	return err
-}
-
 func (s *Store) GetSessionByInviteCode(ctx context.Context, code string) (types.Session, error) {
 	var ses types.Session
 	var userID sql.NullString
@@ -282,25 +277,24 @@ func (s *Store) MarkSeen(ctx context.Context, sessionID string, domain types.Dom
 // and that counter is not cosmetic: it drives RampTarget, which sets how similar
 // the next pair should be, and UseExplorationPhase, which decides whether the
 // session is still exploring. A session that lost a count would stay in the
-// wrong phase for the rest of its life.
+// wrong phase for the rest of its life. The transaction goes out as one batch,
+// a single round trip.
 func (s *Store) RecordBattle(ctx context.Context, v types.BattleVote) error {
-	tx, err := s.Pool.Begin(ctx)
+	tx, err := s.acquirePipelined(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer tx.end()
 
-	if _, err := tx.Exec(ctx, `
+	b := &pgx.Batch{}
+	b.Queue(`begin`)
+	b.Queue(`
 	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
 	  values ($1,$2,$3,$4,$5,$6,$7)
-	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx,
-		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout)
+	b.Queue(`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID)
+	b.Queue(`commit`)
+	return tx.send(ctx, b)
 }
 
 func (s *Store) GetPref(ctx context.Context, sessionID string) (*types.SessionPref, error) {
@@ -341,86 +335,4 @@ func (s *Store) UpsertPref(ctx context.Context, sp types.SessionPref) error {
 	    num_targets  = excluded.num_targets
 	`, sp.SessionID, wj, nj)
 	return err
-}
-
-// CommitBattle records one decided battle: the vote log, the session counter,
-// the updated preference profile, and the winner marked as seen — all in a
-// single transaction.
-//
-// These were four separate statements on the pool, so a failure part-way
-// through left the session inconsistent in ways that persist for its whole life:
-// a battle logged whose preference was never learned, or a winner that stays
-// unseen and can be offered again. battles_count in particular drives which
-// phase the selector thinks it is in, so losing an update changes every
-// subsequent pairing.
-//
-// InsertPrefIfMissing is gone from this path: UpsertPref is already an
-// `on conflict do update`, so the extra insert was a wasted round-trip on every
-// battle.
-func (s *Store) CommitBattle(ctx context.Context, v types.BattleVote, learn func(*types.SessionPref) *types.SessionPref, seenItemID string) (*types.SessionPref, error) {
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	// Lock the session first. The preference is read, adjusted and written back
-	// here, inside the transaction, so concurrent battles on one session queue
-	// behind each other. It used to be read before the transaction began, and
-	// two battles in flight each started from the same profile and the second
-	// write erased what the first had learned.
-	if _, err := tx.Exec(ctx, `select 1 from decision_session where id = $1 for update`, v.SessionID); err != nil {
-		return nil, err
-	}
-	pref, err := getPref(ctx, tx, v.SessionID)
-	if err != nil {
-		return nil, err
-	}
-	if pref == nil {
-		pref = &types.SessionPref{}
-	}
-	pref.SessionID = v.SessionID
-	pref = learn(pref)
-
-	if _, err := tx.Exec(ctx, `
-	  insert into battle_vote(session_id, domain, left_item_id, right_item_id, winner_item_id, time_ms, auto_timeout)
-	  values ($1,$2,$3,$4,$5,$6,$7)
-	`, v.SessionID, v.Domain, v.LeftID, v.RightID, v.WinnerID, v.TimeMs, v.AutoTimeout); err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx,
-		`update decision_session set battles_count=battles_count+1 where id=$1`, v.SessionID); err != nil {
-		return nil, err
-	}
-
-	wj, err := json.Marshal(pref.AttrWeights)
-	if err != nil {
-		return nil, err
-	}
-	nj, err := json.Marshal(pref.NumTargets)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `
-	  insert into session_pref(session_id, attr_weights, num_targets)
-	  values ($1,$2,$3)
-	  on conflict (session_id) do update set
-	    attr_weights = excluded.attr_weights,
-	    num_targets  = excluded.num_targets
-	`, v.SessionID, wj, nj); err != nil {
-		return nil, err
-	}
-
-	if seenItemID != "" {
-		if _, err := tx.Exec(ctx, `
-		  insert into session_seen_option(session_id, domain, item_id)
-		  values ($1,$2,$3) on conflict do nothing
-		`, v.SessionID, v.Domain, seenItemID); err != nil {
-			return nil, err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	return pref, nil
 }
