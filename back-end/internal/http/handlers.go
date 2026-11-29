@@ -734,9 +734,13 @@ func (s *Server) getGooglePlacesPhoto(w http.ResponseWriter, r *http.Request) {
 		// Google told us this photo is gone. That is the cheapest, most current
 		// signal we get — it arrives on real traffic, for the images users
 		// actually look at — so use it to repair instead of discarding it.
-		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+		if importer.PhotoGone(resp.StatusCode, errBody) {
 			s.missingPhotos.Add(photoName)
 			s.reportDeadPhoto(photoName)
+			// An expired name comes back as 400; to the app it is simply gone.
+			http.Error(w, "image unavailable", http.StatusNotFound)
+			return
 		}
 		// Do not relay Google's error body; it leaks upstream API detail to an
 		// unauthenticated caller.

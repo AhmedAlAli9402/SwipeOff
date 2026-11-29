@@ -439,9 +439,8 @@ func (p photoProbe) conclusive() bool {
 		// Transport error: we learned nothing about the photo.
 		return false
 	}
-	return (p.status >= 200 && p.status < 300) ||
-		p.status == http.StatusNotFound ||
-		p.status == http.StatusGone
+	// exists is false only for a definitive "gone" (see checkGooglePhoto).
+	return (p.status >= 200 && p.status < 300) || !p.exists
 }
 
 // checkGooglePhoto probes whether a google-places proxy URL still resolves.
@@ -477,19 +476,18 @@ func checkGooglePhoto(ctx context.Context, client *http.Client, apiKey, proxyURL
 		return photoProbe{exists: true}
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
 
-	switch {
-	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return photoProbe{exists: true, status: resp.StatusCode}
-	case resp.StatusCode == http.StatusNotFound, resp.StatusCode == http.StatusGone:
-		return photoProbe{exists: false, status: resp.StatusCode}
-	default:
-		// 400, 403, 429, 5xx: not evidence the photo is gone. Keep it, and let
-		// the caller report the status so the rule can be widened once we know
-		// what Google actually returns for an expired photo name.
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		_, _ = io.Copy(io.Discard, resp.Body)
 		return photoProbe{exists: true, status: resp.StatusCode}
 	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+	if importer.PhotoGone(resp.StatusCode, body) {
+		// 404, 410, or the 400 Google sends for an expired photo name.
+		return photoProbe{exists: false, status: resp.StatusCode}
+	}
+	// 403, 429, 5xx, any other 400: not evidence the photo is gone. Keep it.
+	return photoProbe{exists: true, status: resp.StatusCode}
 }
 
 // Fallback cut-offs for choosing a brand image, used only when a restaurant's
