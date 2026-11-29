@@ -10,6 +10,7 @@ import (
 
 type stubTransport struct {
 	status  int
+	body    string
 	err     error
 	lastURL string
 }
@@ -21,7 +22,7 @@ func (s *stubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	return &http.Response{
 		StatusCode: s.status,
-		Body:       io.NopCloser(strings.NewReader("")),
+		Body:       io.NopCloser(strings.NewReader(s.body)),
 		Header:     make(http.Header),
 		Request:    req,
 	}, nil
@@ -72,6 +73,25 @@ func TestCheckGooglePhotoOnlyDeletesOnDefinitiveGone(t *testing.T) {
 		if probe.status != status {
 			t.Fatalf("status %d not surfaced, got %d", status, probe.status)
 		}
+	}
+}
+
+// Google answers an expired photo name with this 400, not 404 or 410. Any
+// other 400 still keeps the image.
+func TestCheckGooglePhotoTreatsAnExpiredNameAsGone(t *testing.T) {
+	expired := &stubTransport{status: http.StatusBadRequest, body: `{"error":{"code":400,` +
+		`"message":"The photo resource in the request is invalid. Please retrieve it from Places API endpoints.",` +
+		`"status":"INVALID_ARGUMENT"}}`}
+	probe := checkGooglePhoto(context.Background(), &http.Client{Transport: expired}, "test-key", proxyURL)
+	if probe.exists || !probe.conclusive() {
+		t.Fatalf("expired name: got %+v, want a conclusive gone", probe)
+	}
+
+	other := &stubTransport{status: http.StatusBadRequest, body: `{"error":{"code":400,` +
+		`"message":"Invalid value for maxHeightPx.","status":"INVALID_ARGUMENT"}}`}
+	probe = checkGooglePhoto(context.Background(), &http.Client{Transport: other}, "test-key", proxyURL)
+	if !probe.exists || probe.conclusive() {
+		t.Fatalf("a different 400: got %+v, want the image kept", probe)
 	}
 }
 
