@@ -132,7 +132,7 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     height: 44,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: t.line,
+    borderColor: t.controlBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -149,11 +149,13 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  // Upcoming dots are ink at 30%, done ones 60%, the current one full ink.
   dot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: t.line,
+    backgroundColor: t.ink,
+    opacity: 0.3,
   },
   dotDone: {
     backgroundColor: t.ink,

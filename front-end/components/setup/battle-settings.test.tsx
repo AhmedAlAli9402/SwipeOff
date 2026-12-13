@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import { BattleSettings } from '@/components/setup/BattleSettings';
 
 import {
   canStart,
@@ -17,6 +19,11 @@ jest.mock('@expo/vector-icons', () => {
   MaterialCommunityIcons.glyphMap = {};
   return { MaterialCommunityIcons };
 });
+
+jest.mock('@/lib/api', () => ({
+  ...jest.requireActual('@/lib/api'),
+  listRestaurants: jest.fn(() => Promise.resolve([])),
+}));
 
 const TREN: RestaurantListItem = { id: 'r1', name: 'Tren Tren', cuisines: [] } as unknown as RestaurantListItem;
 
@@ -117,5 +124,56 @@ describe('InfoTip', () => {
     expect(tipLeft(200, 390)).toBe(200 - TIP_WIDTH / 2);
     expect(tipLeft(20, 390)).toBe(TIP_EDGE);
     expect(tipLeft(380, 390)).toBe(390 - TIP_EDGE - TIP_WIDTH);
+  });
+});
+
+describe('BattleSettings', () => {
+  const base = {
+    groupMode: false,
+    onChange: jest.fn(),
+    onBack: jest.fn(),
+    starting: false,
+    error: null,
+  };
+
+  it('disables Start, with a hint, until a restaurant is chosen in Choose one mode', async () => {
+    const onStart = jest.fn();
+    render(
+      <BattleSettings
+        {...base}
+        domain="restaurants"
+        settings={{ ...DEFAULT_BATTLE_SETTINGS, startMode: 'pick' }}
+        onStart={onStart}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('Choose a restaurant to start')).toBeTruthy());
+    expect(screen.getByTestId('start-button').props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(screen.getByTestId('start-button'));
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it('starts once a restaurant is chosen', async () => {
+    const onStart = jest.fn();
+    render(
+      <BattleSettings
+        {...base}
+        domain="restaurants"
+        settings={{ ...DEFAULT_BATTLE_SETTINGS, startMode: 'pick', starterRestaurant: TREN }}
+        onStart={onStart}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('Tren Tren')).toBeTruthy());
+    expect(screen.queryByText('Choose a restaurant to start')).toBeNull();
+    fireEvent.press(screen.getByTestId('start-button'));
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows only the pace for Movies', () => {
+    render(<BattleSettings {...base} domain="movies" settings={DEFAULT_BATTLE_SETTINGS} onStart={jest.fn()} />);
+    expect(screen.queryByText('Food type')).toBeNull();
+    expect(screen.queryByText('First restaurant')).toBeNull();
+    expect(screen.getByText('Pace')).toBeTruthy();
+    expect(screen.getByText('At most 1 min 40 s in total')).toBeTruthy();
+    expect(screen.getByTestId('start-button').props.accessibilityState.disabled).toBe(false);
   });
 });

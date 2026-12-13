@@ -42,14 +42,16 @@ type Shown = {
 type HostApi = {
   show: (anchor: RefObject<View | null>, text: string, sticky: boolean, onDismiss: () => void) => void;
   hide: () => void;
+  /** Moves an open bubble back over its icon, e.g. after content scrolled. */
+  reposition: () => void;
 };
 
 const HostContext = createContext<HostApi | null>(null);
 
-/** Closes any open bubble, e.g. when content scrolls (a bubble does not follow its icon). */
-export function useHideInfoTips(): () => void {
+/** Keeps an open bubble over its icon; call it when the content scrolls. */
+export function useRepositionInfoTips(): () => void {
   const host = useContext(HostContext);
-  return host?.hide ?? noop;
+  return host?.reposition ?? noop;
 }
 
 function noop() {}
@@ -63,15 +65,22 @@ export function InfoTipHost({ children }: { children: ReactNode }) {
   const hostRef = useRef<View>(null);
   const size = useRef({ width: 0, height: 0 });
   const [shown, setShown] = useState<Shown | null>(null);
+  const last = useRef<Parameters<HostApi['show']> | null>(null);
 
-  const hide = useCallback(() => setShown(null), []);
+  const hide = useCallback(() => {
+    last.current = null;
+    setShown(null);
+  }, []);
 
   const show = useCallback<HostApi['show']>((anchor, text, sticky, onDismiss) => {
+    last.current = [anchor, text, sticky, onDismiss];
     const host = hostRef.current;
     const icon = anchor.current;
     if (!host || !icon) return;
     host.measureInWindow((hx, hy) => {
       icon.measureInWindow((ix, iy, iw) => {
+        // Closed while measuring.
+        if (!last.current) return;
         setShown({
           text,
           sticky,
@@ -83,7 +92,11 @@ export function InfoTipHost({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const api = useMemo(() => ({ show, hide }), [hide, show]);
+  const reposition = useCallback(() => {
+    if (last.current) show(...last.current);
+  }, [show]);
+
+  const api = useMemo(() => ({ show, hide, reposition }), [hide, reposition, show]);
 
   return (
     <HostContext.Provider value={api}>

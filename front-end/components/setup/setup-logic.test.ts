@@ -1,4 +1,4 @@
-import { canStart, DEFAULT_FINE_TUNE } from '@/components/setup/FineTune';
+import { canStart, DEFAULT_BATTLE_SETTINGS } from '@/components/setup/battleSettings';
 import { filterRestaurants } from '@/components/setup/RestaurantSearchSheet';
 import { clampSliderValue } from '@/components/setup/ValueSlider';
 import type { RestaurantListItem } from '@/lib/api';
@@ -23,12 +23,12 @@ describe('clampSliderValue', () => {
 describe('canStart', () => {
   const place: RestaurantListItem = { id: 'r1', name: 'Tren', cuisines: [] };
   it('needs a restaurant when the user chose to pick one', () => {
-    expect(canStart('restaurants', { ...DEFAULT_FINE_TUNE, startMode: 'pick' })).toBe(false);
-    expect(canStart('restaurants', { ...DEFAULT_FINE_TUNE, startMode: 'pick', starterRestaurant: place })).toBe(true);
+    expect(canStart('restaurants', { ...DEFAULT_BATTLE_SETTINGS, startMode: 'pick' })).toBe(false);
+    expect(canStart('restaurants', { ...DEFAULT_BATTLE_SETTINGS, startMode: 'pick', starterRestaurant: place })).toBe(true);
   });
   it('is always allowed for a random start and for movies', () => {
-    expect(canStart('restaurants', DEFAULT_FINE_TUNE)).toBe(true);
-    expect(canStart('movies', { ...DEFAULT_FINE_TUNE, startMode: 'pick' })).toBe(true);
+    expect(canStart('restaurants', DEFAULT_BATTLE_SETTINGS)).toBe(true);
+    expect(canStart('movies', { ...DEFAULT_BATTLE_SETTINGS, startMode: 'pick' })).toBe(true);
   });
 });
 

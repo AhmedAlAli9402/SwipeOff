@@ -12,12 +12,13 @@ import { StepHeader } from '@/components/setup/StepHeader';
 import { ThemeMenu } from '@/components/setup/ThemeMenu';
 import { SwipeChoice, SwipeChoiceOption } from '@/components/setup/SwipeChoice';
 import {
+  BattleSettingsValue,
   canStart,
-  DEFAULT_FINE_TUNE,
-  FineTune,
-  FineTuneSettings,
+  DEFAULT_BATTLE_SETTINGS,
+  sessionOptions,
   TIMER_RANGE,
-} from '@/components/setup/FineTune';
+} from '@/components/setup/battleSettings';
+import { BattleSettings } from '@/components/setup/BattleSettings';
 import { clampSliderValue } from '@/components/setup/ValueSlider';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -64,7 +65,7 @@ export default function HomeScreen() {
   const [step, setStep] = useState<Step>(1);
   const [domain, setDomain] = useState<Domain>('restaurants');
   const [groupMode, setGroupMode] = useState(false);
-  const [settings, setSettings] = useState<FineTuneSettings>(DEFAULT_FINE_TUNE);
+  const [settings, setSettings] = useState<BattleSettingsValue>(DEFAULT_BATTLE_SETTINGS);
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,21 +110,14 @@ export default function HomeScreen() {
 
   const handleStart = useCallback(async () => {
     if (isStarting || !canStart(domain, settings)) return;
-    const timerSeconds = clampSliderValue(settings.timerSeconds, TIMER_RANGE.min, TIMER_RANGE.max);
-    const { questionCount, restaurantCategory } = settings;
-    const starterRestaurantId = domain === 'restaurants' && settings.startMode === 'pick'
-      ? settings.starterRestaurant?.id ?? null
-      : null;
+    const options = sessionOptions(domain, groupMode, settings);
+    const { restaurantCategory, starterRestaurantId } = options;
+    const timerSeconds = options.timerSeconds ?? TIMER_RANGE.default;
+    const questionCount = options.questionCount ?? settings.questionCount;
     setError(null);
     try {
       setIsStarting(true);
-      const session = await createSession(domain, {
-        timerSeconds,
-        groupMode,
-        questionCount,
-        restaurantCategory: domain === 'restaurants' ? restaurantCategory : undefined,
-        starterRestaurantId,
-      });
+      const session = await createSession(domain, options);
       if (groupMode) {
         setInviteDetails(session);
         setShowInviteModal(true);
@@ -240,8 +234,9 @@ export default function HomeScreen() {
             <SwipeChoice key="mode" top={MODE_TOP} bottom={MODE_BOTTOM} onChoose={chooseMode} disabled={modalOpen} />
           </>
         ) : (
-          <FineTune
+          <BattleSettings
             domain={domain}
+            groupMode={groupMode}
             settings={settings}
             onChange={setSettings}
             onBack={goBack}
