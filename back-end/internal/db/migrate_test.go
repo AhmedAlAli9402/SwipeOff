@@ -138,7 +138,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 	if !columnExists(t, store, "decision_session", "max_battles") {
 		t.Fatal("decision_session.max_battles missing after migrate")
 	}
-	for _, c := range []string{"last_checked_at", "is_manually_curated", "is_selected"} {
+	for _, c := range []string{"last_checked_at", "is_manually_curated", "is_selected", "caption"} {
 		if !columnExists(t, store, "restaurant_image", c) {
 			t.Fatalf("restaurant_image.%s missing after migrate", c)
 		}
