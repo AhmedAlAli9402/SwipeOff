@@ -34,7 +34,9 @@ import {
 } from '@/lib/api';
 import { recallInitialBattle, recallMembership } from '@/lib/session-handoff';
 import { PickButton } from '@/components/PickButton';
+import { SwipeHintToast } from '@/components/SwipeHintToast';
 import { useArrowKeyPick } from '@/hooks/useArrowKeyPick';
+import { nudgeCard, useSwipeHint } from '@/hooks/useSwipeHint';
 import { ChoiceCard } from '@/components/battle/ChoiceCard';
 import { ConnectionBanner } from '@/components/battle/ConnectionBanner';
 import { GroupVoteScorePanel } from '@/components/battle/GroupVoteScorePanel';
@@ -673,6 +675,15 @@ export default function BattleScreen() {
   // users could not play. Everything below offers the same choice another way.
   const canPick = panResponder !== null && dismissedCard === null;
   useArrowKeyPick(canPick, () => removeCardAndSubmit('top', false), () => removeCardAndSubmit('bottom', false));
+  // Cards are chosen by swiping. A tap shakes the other card the way it would
+  // be swiped away and says so in the middle of the screen.
+  const [swipeHintVisible, showSwipeHint] = useSwipeHint();
+  const handleCardTap = (side: 'top' | 'bottom') => {
+    if (!canPick) return;
+    showSwipeHint();
+    if (side === 'top') nudgeCard(bottomCardTranslate, 1, reduceMotionRef.current);
+    else nudgeCard(topCardTranslate, -1, reduceMotionRef.current);
+  };
   const cardEntranceDistance = splitHeight > 0 ? splitHeight * 0.55 : 420;
   const topEntranceStart = -cardEntranceDistance;
   const bottomEntranceStart = cardEntranceDistance;
@@ -1307,10 +1318,10 @@ export default function BattleScreen() {
             ]}
           >
             <Pressable
-              onPress={canPick ? pick : undefined}
+              onPress={() => handleCardTap(side)}
               disabled={!canPick}
               // The hidden PickButton below is the accessible control; this
-              // is the pointer target.
+              // is the pointer target, and a tap only shows the swipe hint.
               accessible={false}
               style={[roundStyles.cardPressable, isMovieDomain && roundStyles.movieInner]}
             >
@@ -1374,6 +1385,7 @@ export default function BattleScreen() {
         <View pointerEvents="none" style={roundStyles.badgeSlot}>
           <CountdownBadge secondsLeft={countdown} totalSeconds={maxTime} />
         </View>
+        <SwipeHintToast visible={swipeHintVisible} />
       </View>
 
       {error && <Text style={roundStyles.errorText}>{error}</Text>}
@@ -1386,9 +1398,7 @@ export default function BattleScreen() {
             <Text style={styles.retryButtonText}>Pick again</Text>
           </TouchableOpacity>
         </View>
-      ) : (
-        <Text style={roundStyles.hint}>Tap the one you&apos;d rather — or swipe the other away</Text>
-      )}
+      ) : null}
       <ConnectionBanner state={isGroupMode ? connection : 'open'} onLeave={() => router.replace('/')} />
     </View>
   );
@@ -1500,11 +1510,6 @@ const makeRoundStyles = (t: ThemeTokens) => StyleSheet.create({
     marginLeft: -BADGE_SIZE / 2,
     zIndex: 10,
     elevation: 10,
-  },
-  hint: {
-    textAlign: 'center',
-    fontSize: 13,
-    color: t.inkMuted,
   },
   errorText: {
     textAlign: 'center',

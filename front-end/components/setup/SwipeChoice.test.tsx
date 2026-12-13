@@ -69,21 +69,22 @@ function finishAnimations() {
 }
 
 describe('SwipeChoice', () => {
-  it('tapping a card chooses that card', () => {
+  it('tapping a card does not choose it, and shows how to swipe', () => {
     const onChoose = jest.fn();
     render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={onChoose} />);
+    expect(screen.queryByText(/Swipe to choose/)).toBeNull();
     fireEvent.press(screen.getByTestId('swipe-choice-movies'));
+    fireEvent.press(screen.getByTestId('swipe-choice-restaurants'));
+    expect(screen.getByText(/Swipe to choose/)).toBeTruthy();
     finishAnimations();
-    expect(onChoose).toHaveBeenCalledTimes(1);
-    expect(onChoose).toHaveBeenCalledWith('movies');
+    expect(onChoose).not.toHaveBeenCalled();
   });
 
-  it('tapping the top card chooses it', () => {
-    const onChoose = jest.fn();
-    render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={onChoose} />);
-    fireEvent.press(screen.getByTestId('swipe-choice-restaurants'));
+  it('the hint goes away after a few seconds', () => {
+    render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={jest.fn()} />);
+    fireEvent.press(screen.getByTestId('swipe-choice-movies'));
     finishAnimations();
-    expect(onChoose).toHaveBeenCalledWith('restaurants');
+    expect(screen.queryByText(/Swipe to choose/)).toBeNull();
   });
 
   it('swiping the top card up keeps the bottom one', () => {
@@ -111,28 +112,28 @@ describe('SwipeChoice', () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 
-  it('chooses once even if tapped twice', () => {
+  it('chooses once even if swiped twice', () => {
     const onChoose = jest.fn();
     render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={onChoose} />);
-    fireEvent.press(screen.getByTestId('swipe-choice-movies'));
-    fireEvent.press(screen.getByTestId('swipe-choice-restaurants'));
+    swipe(-300);
+    swipe(300);
     finishAnimations();
     expect(onChoose).toHaveBeenCalledTimes(1);
     expect(onChoose).toHaveBeenCalledWith('movies');
   });
 
-  it('ignores taps while disabled', () => {
-    const onChoose = jest.fn();
-    render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={onChoose} disabled />);
+  it('shows no hint for taps while disabled', () => {
+    render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={jest.fn()} disabled />);
     fireEvent.press(screen.getByTestId('swipe-choice-movies'));
-    finishAnimations();
-    expect(onChoose).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Swipe to choose/)).toBeNull();
   });
 
-  it('labels each card as a button for screen readers', () => {
-    render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={jest.fn()} />);
-    expect(screen.getByTestId('swipe-choice-restaurants').props.accessibilityLabel).toBe('Choose Restaurants');
-    expect(screen.getByTestId('swipe-choice-movies').props.accessibilityLabel).toBe('Choose Movies');
+  it('keyboard and screen-reader users choose with the hidden button', () => {
+    const onChoose = jest.fn();
+    render(<SwipeChoice top={TOP} bottom={BOTTOM} onChoose={onChoose} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Choose Movies' }));
+    finishAnimations();
+    expect(onChoose).toHaveBeenCalledWith('movies');
   });
 });
 

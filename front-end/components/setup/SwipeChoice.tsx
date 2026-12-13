@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 
 import { PickButton } from '@/components/PickButton';
+import { SwipeHintToast } from '@/components/SwipeHintToast';
 import { useArrowKeyPick } from '@/hooks/useArrowKeyPick';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { nudgeCard, useSwipeHint } from '@/hooks/useSwipeHint';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { fonts, ThemeTokens } from '@/theme/tokens';
 
@@ -32,7 +34,7 @@ export type SwipeChoiceProps<K extends string> = {
   bottom: SwipeChoiceOption<K>;
   /** Called with the card the user KEEPS. */
   onChoose: (key: K) => void;
-  /** Ignores taps, swipes and keys, e.g. while a modal is open. */
+  /** Ignores swipes, taps and keys, e.g. while a modal is open. */
   disabled?: boolean;
 };
 
@@ -56,8 +58,10 @@ export function droppedSide(dy: number, vy: number, threshold: number): Side | n
   return null;
 }
 
-// Two cards, one above the other: swipe away the one you don't want, or tap
-// the one you do. Either way onChoose gets the kept card.
+// Two cards, one above the other: swipe away the one you don't want, and
+// onChoose gets the one you kept. Tapping a card does not choose it; it shows
+// how to swipe instead. Keyboard and screen-reader users choose with the arrow
+// keys or the hidden PickButton on each card.
 export function SwipeChoice<K extends string>({ top, bottom, onChoose, disabled = false }: SwipeChoiceProps<K>) {
   const styles = useThemedStyles(makeStyles);
   const { height: screenHeight } = useWindowDimensions();
@@ -67,6 +71,15 @@ export function SwipeChoice<K extends string>({ top, bottom, onChoose, disabled 
   const topY = useRef(new Animated.Value(0)).current;
   const bottomY = useRef(new Animated.Value(0)).current;
   const locked = useRef(false);
+  const [hintVisible, showHint] = useSwipeHint();
+
+  // A tap on one card: shake the other one the way it would be swiped away.
+  const tapped = useCallback((side: Side) => {
+    if (locked.current || disabled) return;
+    showHint();
+    if (side === 'top') nudgeCard(bottomY, 1, reduceMotion);
+    else nudgeCard(topY, -1, reduceMotion);
+  }, [bottomY, disabled, reduceMotion, showHint, topY]);
 
   const drop = useCallback((side: Side) => {
     if (locked.current || disabled) return;
@@ -119,6 +132,7 @@ export function SwipeChoice<K extends string>({ top, bottom, onChoose, disabled 
           translate={topY}
           tilt={!reduceMotion}
           disabled={disabled}
+          onTap={() => tapped('top')}
           onPick={() => drop('bottom')}
         />
         <ChoiceCard
@@ -127,13 +141,14 @@ export function SwipeChoice<K extends string>({ top, bottom, onChoose, disabled 
           translate={bottomY}
           tilt={!reduceMotion}
           disabled={disabled}
+          onTap={() => tapped('bottom')}
           onPick={() => drop('top')}
         />
         <View pointerEvents="none" style={styles.orBadge}>
           <Text style={styles.orText}>OR</Text>
         </View>
+        <SwipeHintToast visible={hintVisible} />
       </View>
-      <Text style={styles.hint}>Swipe away the one you don&apos;t want, or tap the one you do</Text>
     </View>
   );
 }
@@ -144,6 +159,7 @@ function ChoiceCard<K extends string>({
   translate,
   tilt,
   disabled,
+  onTap,
   onPick,
 }: {
   option: SwipeChoiceOption<K>;
@@ -151,6 +167,9 @@ function ChoiceCard<K extends string>({
   translate: Animated.Value;
   tilt: boolean;
   disabled: boolean;
+  /** A pointer tap: shows the swipe hint, never chooses. */
+  onTap: () => void;
+  /** Keyboard and screen-reader choice, through the hidden PickButton. */
   onPick: () => void;
 }) {
   const theme = useTheme();
@@ -169,29 +188,18 @@ function ChoiceCard<K extends string>({
       <Pressable
         testID={`swipe-choice-${option.key}`}
         disabled={disabled}
-        onPress={onPick}
-        accessibilityRole="button"
-        accessibilityLabel={`Choose ${option.title}`}
-        accessibilityHint={option.description}
-        style={({ pressed }) => [
-          styles.card,
-          ice ? styles.cardIce : styles.cardFire,
-          pressed && styles.cardPressed,
-        ]}
+        onPress={onTap}
+        // The hidden PickButton below is the accessible control; this is the
+        // pointer target, and a tap only shows the swipe hint.
+        accessible={false}
+        style={[styles.card, ice ? styles.cardIce : styles.cardFire]}
       >
-        <MaterialCommunityIcons name={option.icon} size={48} color={accent} />
+        <MaterialCommunityIcons name={option.icon} size={56} color={accent} />
         <Text style={[styles.title, { color: ice ? theme.iceTitle : theme.fireTitle }]} numberOfLines={1} adjustsFontSizeToFit>
           {option.title}
         </Text>
-        <Text style={styles.description} numberOfLines={2}>{option.description}</Text>
-        <View style={styles.swipeHint}>
-          <MaterialCommunityIcons name={ice ? 'arrow-up' : 'arrow-down'} size={14} color={accent} />
-          <Text style={[styles.swipeHintText, { color: accent }]}>
-            {ice ? 'Swipe up to drop' : 'Swipe down to drop'}
-          </Text>
-        </View>
       </Pressable>
-      {!disabled && <PickButton title={option.title} onPick={onPick} />}
+      {!disabled && <PickButton title={option.title} onPick={onPick} hint={option.description} />}
     </Animated.View>
   );
 }
@@ -233,30 +241,11 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     borderColor: t.fire,
     backgroundColor: t.fireTint,
   },
-  cardPressed: {
-    opacity: 0.88,
-  },
   title: {
     fontFamily: fonts.display,
     fontSize: 32,
     textAlign: 'center',
     marginTop: 4,
-  },
-  description: {
-    color: t.inkMuted,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  swipeHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 8,
-  },
-  swipeHintText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   orBadge: {
     position: 'absolute',
@@ -279,10 +268,5 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     fontFamily: fonts.display,
     fontSize: 16,
     color: t.ink,
-  },
-  hint: {
-    color: t.inkMuted,
-    fontSize: 13,
-    textAlign: 'center',
   },
 });
