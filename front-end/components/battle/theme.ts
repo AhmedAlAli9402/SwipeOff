@@ -27,8 +27,7 @@ export function sideText(side?: BattleSide | null, t: ThemeTokens = darkTokens) 
 
 /** Text on a button filled with the side's accent. */
 export function onSideAccent(side?: BattleSide | null, t: ThemeTokens = darkTokens) {
-  // Dark text fails on the light-mode teal (4.0:1); white passes (4.9:1).
-  return side !== 'right' && t.scheme === 'light' ? '#FFFFFF' : t.onFire;
+  return side === 'right' ? t.onFire : t.onIce;
 }
 
 export function winnerTitleColor(side?: BattleSide | null, t: ThemeTokens = darkTokens) {

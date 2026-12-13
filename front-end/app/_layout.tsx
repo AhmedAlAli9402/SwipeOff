@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { useEffect } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 
@@ -20,6 +21,10 @@ function ThemedStack() {
   const { ready: themeReady } = useThemePreference();
   const [fontsLoaded] = useFonts({
     FredokaOne_400Regular,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
   });
 
   // The app's choices are swipes. On web, a mouse drag over a card image or a
