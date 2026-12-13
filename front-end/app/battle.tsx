@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useContentWidth } from '@/theme/layout';
 import {
   ApiError,
   BattleCandidates,
@@ -89,7 +90,9 @@ function clampQuestionValue(raw: string | undefined): number | null {
 export default function BattleScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<BattleParams>();
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { height: screenHeight } = useWindowDimensions();
+  // The capped column's width on wide web windows, not the window's.
+  const screenWidth = useContentWidth();
 
   const sessionId = toSingle(params.sessionId);
   const domainParam = toSingle(params.domain);

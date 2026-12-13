@@ -1,11 +1,14 @@
 // Colours of the battle screen: ice (blue) is the top/left side, fire (red)
-// the bottom/right one.
-export const ICE_ACCENT = '#A8F6FF';
-export const FIRE_ACCENT = '#EF5544';
+// the bottom/right one. The base colours come from theme/tokens.ts; this file
+// is being folded into it as screens move to useTheme().
+import { darkTokens } from '@/theme/tokens';
+
+export const ICE_ACCENT = darkTokens.ice;
+export const FIRE_ACCENT = darkTokens.fire;
 export const ICE_GLOW = 'rgba(168, 246, 255, 0.58)';
 export const FIRE_GLOW = 'rgba(239, 85, 68, 0.55)';
 export const SECONDARY_ACCENT = ICE_ACCENT;
-export const SCREEN_BACKGROUND = '#0A0A0A';
+export const SCREEN_BACKGROUND = darkTokens.bg;
 export const PANEL_BASE = '#1A1A1A';
 export const PANEL_ALT = '#121212';
 export const SURFACE_GLOW = ICE_GLOW;
@@ -22,7 +25,7 @@ export function sideAccent(side?: BattleSide | null) {
 }
 
 export function winnerTitleColor(side?: BattleSide | null) {
-  return side === 'right' ? '#FFF3EA' : '#EAFBFF';
+  return side === 'right' ? darkTokens.fireTitle : darkTokens.iceTitle;
 }
 
 export function winnerBackgroundColors(side?: BattleSide | null): readonly [string, string] {

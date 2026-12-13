@@ -1,9 +1,22 @@
 import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one';
 import { useEffect } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 
+import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+import { ContentColumn } from '@/theme/layout';
+
 export default function Layout() {
+  return (
+    <ThemeProvider>
+      <ThemedStack />
+    </ThemeProvider>
+  );
+}
+
+function ThemedStack() {
+  const theme = useTheme();
   const [fontsLoaded] = useFonts({
     FredokaOne_400Regular,
   });
@@ -21,21 +34,25 @@ export default function Layout() {
 
   if (!fontsLoaded) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.bg }}>
+        <ActivityIndicator size="large" color={theme.ice} />
       </View>
     );
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerTitleStyle: { fontFamily: 'FredokaOne_400Regular' },
-      }}
-    >
-      <Stack.Screen name="battle" options={{ headerShown: false }} />
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="s/[code]" options={{ headerShown: false }} />
-    </Stack>
+    <ContentColumn>
+      <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerTitleStyle: { fontFamily: 'FredokaOne_400Regular' },
+          contentStyle: { backgroundColor: theme.bg },
+        }}
+      >
+        <Stack.Screen name="battle" options={{ headerShown: false }} />
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="s/[code]" options={{ headerShown: false }} />
+      </Stack>
+    </ContentColumn>
   );
 }
