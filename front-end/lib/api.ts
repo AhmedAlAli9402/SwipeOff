@@ -75,6 +75,8 @@ export interface RestaurantImage {
   order: number;
   sortOrder?: number;
   restaurantId?: string;
+  /** Dish name, when known. Absent rather than empty. */
+  caption?: string;
 }
 
 export interface RestaurantListItem {

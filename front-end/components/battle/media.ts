@@ -1,12 +1,18 @@
 import { Image } from 'expo-image';
 
-import { API_BASE_URL, ChoiceItem, getRestaurantImages } from '@/lib/api';
+import { API_BASE_URL, ChoiceItem, getRestaurantImages, RestaurantImage } from '@/lib/api';
 
-const RESTAURANT_GALLERY_CACHE: Record<string, string[]> = {};
+// A restaurant's gallery, with URLs already resolved. One request per
+// restaurant, shared by the preloader and the card.
+const RESTAURANT_GALLERY_CACHE: Record<string, RestaurantImage[]> = {};
 
-const RESTAURANT_GALLERY_PENDING_CACHE: Record<string, Promise<string[]>> = {};
+const RESTAURANT_GALLERY_PENDING_CACHE: Record<string, Promise<RestaurantImage[]>> = {};
 
-export async function loadRestaurantGalleryUris(restaurantId: string): Promise<string[]> {
+export function cachedRestaurantGallery(restaurantId: string): RestaurantImage[] | undefined {
+  return RESTAURANT_GALLERY_CACHE[restaurantId];
+}
+
+export async function loadRestaurantGallery(restaurantId: string): Promise<RestaurantImage[]> {
   const cached = RESTAURANT_GALLERY_CACHE[restaurantId];
   if (cached) {
     return cached;
@@ -18,11 +24,11 @@ export async function loadRestaurantGalleryUris(restaurantId: string): Promise<s
 
   const request = getRestaurantImages(restaurantId)
     .then((images) => {
-      const uris = images
-        .map((image) => resolveMediaUrl(image.url))
-        .filter((uri): uri is string => Boolean(uri));
-      RESTAURANT_GALLERY_CACHE[restaurantId] = uris;
-      return uris;
+      const resolved = images
+        .map((image) => ({ ...image, url: resolveMediaUrl(image.url) ?? '' }))
+        .filter((image) => Boolean(image.url));
+      RESTAURANT_GALLERY_CACHE[restaurantId] = resolved;
+      return resolved;
     })
     .catch(() => {
       RESTAURANT_GALLERY_CACHE[restaurantId] = [];
@@ -34,6 +40,11 @@ export async function loadRestaurantGalleryUris(restaurantId: string): Promise<s
 
   RESTAURANT_GALLERY_PENDING_CACHE[restaurantId] = request;
   return request;
+}
+
+export async function loadRestaurantGalleryUris(restaurantId: string): Promise<string[]> {
+  const images = await loadRestaurantGallery(restaurantId);
+  return images.map((image) => image.url);
 }
 
 export async function preloadRestaurantChoiceImages(choice: ChoiceItem): Promise<void> {
