@@ -6,15 +6,9 @@ import { MovieBattleCard } from '@/components/battle/MovieBattleCard';
 import { MovieCardContent } from '@/components/battle/MovieCardContent';
 import { RestaurantBattleCard } from '@/components/battle/RestaurantBattleCard';
 import { RestaurantCardContent } from '@/components/battle/RestaurantCardContent';
-import {
-  ICE_ACCENT,
-  ICE_GLOW,
-  FIRE_GLOW,
-  PANEL_BASE,
-  SURFACE_GLOW,
-  BattleSide,
-  sideAccent,
-} from '@/components/battle/theme';
+import { BattleSide, sideAccent } from '@/components/battle/theme';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeTokens } from '@/theme/tokens';
 
 type ChoiceCardLayout = 'battleTop' | 'battleBottom' | 'result';
 
@@ -27,6 +21,8 @@ type ChoiceCardProps = {
 };
 
 export function ChoiceCard({ choice, domain, highlight, highlightSide, layout = 'result' }: ChoiceCardProps) {
+  const theme = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const details = useMemo(() => describeChoice(choice), [choice]);
   const effectiveDomain: Domain = (domain ?? choice.domain) as Domain;
 
@@ -57,8 +53,8 @@ export function ChoiceCard({ choice, domain, highlight, highlightSide, layout = 
         styles.cardContainerMovie,
         highlight && styles.cardHighlight,
         highlight && highlightSide ? {
-          borderColor: sideAccent(highlightSide),
-          shadowColor: highlightSide === 'right' ? FIRE_GLOW : ICE_GLOW,
+          borderColor: sideAccent(highlightSide, theme),
+          shadowColor: sideAccent(highlightSide, theme),
         } : null,
       ]}
       >
@@ -76,8 +72,8 @@ export function ChoiceCard({ choice, domain, highlight, highlightSide, layout = 
       styles.cardContainer,
       highlight && styles.cardHighlight,
       highlight && highlightSide ? {
-        borderColor: sideAccent(highlightSide),
-        shadowColor: highlightSide === 'right' ? FIRE_GLOW : ICE_GLOW,
+        borderColor: sideAccent(highlightSide, theme),
+        shadowColor: sideAccent(highlightSide, theme),
       } : null,
     ]}>
       <RestaurantCardContent
@@ -132,13 +128,13 @@ function describeChoice(choice: ChoiceItem): string[] {
   return details;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   cardContainer: {
     flex: 1,
     width: '100%',
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: PANEL_BASE,
+    backgroundColor: t.surface,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 18,
@@ -149,10 +145,10 @@ const styles = StyleSheet.create({
   },
   cardHighlight: {
     borderWidth: 2,
-    borderColor: ICE_ACCENT,
+    borderColor: t.ice,
     borderRadius: 20,
-    shadowColor: SURFACE_GLOW,
-    shadowOpacity: 0.6,
+    shadowColor: t.ice,
+    shadowOpacity: t.scheme === 'dark' ? 0.6 : 0.18,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 10 },
     elevation: 14,

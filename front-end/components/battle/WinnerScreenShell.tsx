@@ -3,14 +3,12 @@ import { StyleSheet, View } from 'react-native';
 import type { ReactNode } from 'react';
 
 import {
-  ICE_ACCENT,
-  FIRE_ACCENT,
   BattleSide,
-  WINNER_ICE_SOFT,
-  WINNER_FIRE_SOFT,
   sideAccent,
   winnerBackgroundColors,
+  winnerGlow,
 } from '@/components/battle/theme';
+import { useTheme } from '@/theme/ThemeProvider';
 
 export function WinnerScreenShell({
   side,
@@ -19,13 +17,15 @@ export function WinnerScreenShell({
   side: BattleSide | null;
   children: ReactNode;
 }) {
-  const accent = sideAccent(side);
+  const theme = useTheme();
+  const accent = sideAccent(side, theme);
   const isFire = side === 'right';
+  const glow = winnerGlow(side, theme);
   return (
     <View style={styles.winnerShell}>
       <LinearGradient
         pointerEvents="none"
-        colors={winnerBackgroundColors(side)}
+        colors={winnerBackgroundColors(side, theme)}
         start={{ x: 0.5, y: isFire ? 1 : 0 }}
         end={{ x: 0.5, y: isFire ? 0 : 1 }}
         style={styles.winnerBackground}
@@ -35,6 +35,7 @@ export function WinnerScreenShell({
         style={[
           styles.winnerAmbientGlow,
           isFire ? styles.winnerAmbientGlowFire : styles.winnerAmbientGlowIce,
+          { backgroundColor: glow, shadowColor: accent },
         ]}
       />
       <View pointerEvents="none" style={[styles.winnerEdgeGlow, { borderColor: accent, shadowColor: accent }]} />
@@ -64,16 +65,12 @@ const styles = StyleSheet.create({
   },
   winnerAmbientGlowIce: {
     top: -80,
-    backgroundColor: WINNER_ICE_SOFT,
-    shadowColor: ICE_ACCENT,
     shadowOpacity: 0.9,
     shadowRadius: 44,
     shadowOffset: { width: 0, height: 0 },
   },
   winnerAmbientGlowFire: {
     bottom: -90,
-    backgroundColor: WINNER_FIRE_SOFT,
-    shadowColor: FIRE_ACCENT,
     shadowOpacity: 0.9,
     shadowRadius: 44,
     shadowOffset: { width: 0, height: 0 },

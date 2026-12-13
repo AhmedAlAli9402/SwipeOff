@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { InlineTrailerVideo, type InlineTrailerHandle } from '@/components/InlineTrailerVideo';
 import { resolveMediaUrl } from '@/components/battle/media';
-import { sharedStyles } from '@/components/battle/styles';
+import { makeResultCardStyles } from '@/components/battle/styles';
+import { useThemedStyles } from '@/theme/ThemeProvider';
 import { SECONDARY_ACCENT } from '@/components/battle/theme';
 import {
   resolveTrailerSource,
@@ -22,6 +23,7 @@ import {
 import { CardContentProps } from '@/components/battle/types';
 
 export function MovieCardContent({ choice, details, highlight }: CardContentProps) {
+  const cardStyles = useThemedStyles(makeResultCardStyles);
   const mediaPrimary = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
   const [imageFailed, setImageFailed] = useState(false);
   const trailerSource = useMemo(() => resolveTrailerSource(choice.mediaTrailer ?? undefined), [choice.mediaTrailer]);
@@ -248,10 +250,10 @@ export function MovieCardContent({ choice, details, highlight }: CardContentProp
 
     if (showFallback) {
       return (
-        <View style={sharedStyles.cardFallbackSurface}>
-          <Text style={[sharedStyles.cardTitle, sharedStyles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+        <View style={cardStyles.cardFallbackSurface}>
+          <Text style={[cardStyles.cardTitle, cardStyles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
           {details.map((line) => (
-            <Text key={line} style={[sharedStyles.cardDetail, sharedStyles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+            <Text key={line} style={[cardStyles.cardDetail, cardStyles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
           ))}
         </View>
       );
@@ -261,7 +263,7 @@ export function MovieCardContent({ choice, details, highlight }: CardContentProp
       <Image
         key={imageKey}
         source={{ uri: mediaPrimary }}
-        style={sharedStyles.cardImage}
+        style={cardStyles.cardImage}
         contentFit="contain"
         // Matches the memory-disk prefetch above. "none" made every render
         // refetch, discarding the preload and paying Google for each view.
@@ -276,7 +278,7 @@ export function MovieCardContent({ choice, details, highlight }: CardContentProp
 
   return (
     <>
-      <View style={sharedStyles.cardImageWrapper}>
+      <View style={cardStyles.cardImageWrapper}>
         {renderPosterContent()}
         {trailerSource ? (
           trailerActive ? (
@@ -327,12 +329,12 @@ export function MovieCardContent({ choice, details, highlight }: CardContentProp
           </View>
         ) : null}
       </View>
-      <View style={sharedStyles.cardMeta}>
-        <Text style={sharedStyles.cardTitle} numberOfLines={2}>{choice.title}</Text>
+      <View style={cardStyles.cardMeta}>
+        <Text style={cardStyles.cardTitle} numberOfLines={2}>{choice.title}</Text>
         {details.length > 0 ? (
-          <View style={sharedStyles.cardDetailGroup}>
+          <View style={cardStyles.cardDetailGroup}>
             {details.map((line) => (
-              <Text key={line} style={sharedStyles.cardDetail} numberOfLines={1}>{line}</Text>
+              <Text key={line} style={cardStyles.cardDetail} numberOfLines={1}>{line}</Text>
             ))}
           </View>
         ) : null}

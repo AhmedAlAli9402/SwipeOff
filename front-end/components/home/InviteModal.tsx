@@ -12,8 +12,9 @@ import { useEffect, useState } from 'react';
 
 import { QrCode } from '@/components/QrCode';
 import { getSessionMembers, SessionMember } from '@/lib/api';
-import { sharedStyles } from '@/components/home/styles';
-import { TEXT_PRIMARY, FIRE_ACCENT } from '@/components/home/theme';
+import { makeSharedStyles } from '@/components/home/styles';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeTokens } from '@/theme/tokens';
 
 export function InviteModal({
   visible,
@@ -38,6 +39,9 @@ export function InviteModal({
   onShareLink: () => Promise<void> | void;
   onEnterRoom: () => Promise<void> | void;
 }) {
+  const theme = useTheme();
+  const sharedStyles = useThemedStyles(makeSharedStyles);
+  const styles = useThemedStyles(makeStyles);
   const [members, setMembers] = useState<SessionMember[]>([]);
 
   useEffect(() => {
@@ -110,7 +114,7 @@ export function InviteModal({
               value={hostName}
               onChangeText={setHostName}
               placeholder="Your display name"
-              placeholderTextColor="rgba(255,255,255,0.45)"
+              placeholderTextColor={theme.inkSubtle}
               style={sharedStyles.modalInput}
             />
             <TouchableOpacity
@@ -119,7 +123,7 @@ export function InviteModal({
               disabled={joiningRoom}
             >
               {joiningRoom ? (
-                <ActivityIndicator color={TEXT_PRIMARY} />
+                <ActivityIndicator color={theme.onFire} />
               ) : (
                 <Text style={sharedStyles.modalButtonText}>Enter room</Text>
               )}
@@ -138,7 +142,7 @@ export function InviteModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   qrContainer: {
     alignItems: 'center',
     marginBottom: 20,
@@ -149,13 +153,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(168,246,255,0.34)',
+    borderColor: t.line,
   },
   inviteCodeBadge: {
     alignSelf: 'center',
-    backgroundColor: 'rgba(239, 85, 68, 0.22)',
+    backgroundColor: t.fireTint,
     borderWidth: 1.5,
-    borderColor: 'rgba(239, 85, 68, 0.55)',
+    borderColor: t.fire,
     paddingHorizontal: 28,
     paddingVertical: 12,
     borderRadius: 18,
@@ -165,7 +169,7 @@ const styles = StyleSheet.create({
   inviteCodeLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 11,
-    color: FIRE_ACCENT,
+    color: t.fireText,
     letterSpacing: 1.4,
     textTransform: 'uppercase',
     marginBottom: 2,
@@ -173,9 +177,9 @@ const styles = StyleSheet.create({
   inviteCodeValue: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 28,
-    color: FIRE_ACCENT,
+    color: t.fireText,
     letterSpacing: 5,
-    textShadowColor: 'rgba(239,85,68,0.5)',
+    textShadowColor: t.scheme === 'dark' ? 'rgba(239,85,68,0.5)' : 'transparent',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 10,
   },
@@ -185,13 +189,13 @@ const styles = StyleSheet.create({
   },
   modalDivider: {
     height: 1,
-    backgroundColor: 'rgba(168,246,255,0.2)',
+    backgroundColor: t.line,
     marginVertical: 20,
   },
   playersHeader: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 12,
-    color: 'rgba(168,246,255,0.7)',
+    color: t.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 1.2,
     marginBottom: 10,
@@ -203,9 +207,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   playerChip: {
-    backgroundColor: 'rgba(239,85,68,0.22)',
+    backgroundColor: t.fireTint,
     borderWidth: 1.5,
-    borderColor: 'rgba(239,85,68,0.5)',
+    borderColor: t.fire,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -213,7 +217,7 @@ const styles = StyleSheet.create({
   playerChipText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 13,
-    color: FIRE_ACCENT,
+    color: t.fireText,
   },
   modalCancelLink: {
     alignSelf: 'center',
@@ -223,6 +227,6 @@ const styles = StyleSheet.create({
   modalCancelText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: 'rgba(255,255,255,0.4)',
+    color: t.inkMuted,
   },
 });

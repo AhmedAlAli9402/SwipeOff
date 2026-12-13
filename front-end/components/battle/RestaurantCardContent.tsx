@@ -3,10 +3,12 @@ import { Text, View } from 'react-native';
 import { useEffect, useMemo, useState } from 'react';
 
 import { resolveMediaUrl } from '@/components/battle/media';
-import { sharedStyles } from '@/components/battle/styles';
+import { makeResultCardStyles } from '@/components/battle/styles';
+import { useThemedStyles } from '@/theme/ThemeProvider';
 import { CardContentProps } from '@/components/battle/types';
 
 export function RestaurantCardContent({ choice, details }: CardContentProps) {
+  const cardStyles = useThemedStyles(makeResultCardStyles);
   const mediaPrimary = useMemo(() => resolveMediaUrl(choice.mediaPrimary), [choice.mediaPrimary]);
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -22,10 +24,10 @@ export function RestaurantCardContent({ choice, details }: CardContentProps) {
 
   if (showFallback) {
     return (
-      <View style={sharedStyles.cardFallbackSurface}>
-        <Text style={[sharedStyles.cardTitle, sharedStyles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
+      <View style={cardStyles.cardFallbackSurface}>
+        <Text style={[cardStyles.cardTitle, cardStyles.cardFallbackTitle]} numberOfLines={2}>{choice.title}</Text>
         {details.map((line) => (
-          <Text key={line} style={[sharedStyles.cardDetail, sharedStyles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
+          <Text key={line} style={[cardStyles.cardDetail, cardStyles.cardFallbackDetail]} numberOfLines={1}>{line}</Text>
         ))}
       </View>
     );
@@ -33,11 +35,11 @@ export function RestaurantCardContent({ choice, details }: CardContentProps) {
 
   return (
     <>
-      <View style={sharedStyles.cardImageWrapper}>
+      <View style={cardStyles.cardImageWrapper}>
         <Image
           key={imageKey}
           source={{ uri: mediaPrimary }}
-          style={sharedStyles.cardImage}
+          style={cardStyles.cardImage}
           contentFit="contain"
           // Matches the memory-disk prefetch above. "none" made every render
           // refetch, discarding the preload and paying Google for each view.
@@ -48,12 +50,12 @@ export function RestaurantCardContent({ choice, details }: CardContentProps) {
           onError={() => setImageFailed(true)}
         />
       </View>
-      <View style={sharedStyles.cardMeta}>
-        <Text style={sharedStyles.cardTitle} numberOfLines={2}>{choice.title}</Text>
+      <View style={cardStyles.cardMeta}>
+        <Text style={cardStyles.cardTitle} numberOfLines={2}>{choice.title}</Text>
         {details.length > 0 ? (
-          <View style={sharedStyles.cardDetailGroup}>
+          <View style={cardStyles.cardDetailGroup}>
             {details.map((line) => (
-              <Text key={line} style={sharedStyles.cardDetail} numberOfLines={1}>{line}</Text>
+              <Text key={line} style={cardStyles.cardDetail} numberOfLines={1}>{line}</Text>
             ))}
           </View>
         ) : null}

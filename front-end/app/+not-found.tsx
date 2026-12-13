@@ -1,11 +1,12 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-const FIRE_ACCENT = '#EF5544';
-const SCREEN_BACKGROUND = '#0A0A0A';
-const TEXT_PRIMARY = '#FFFFFF';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeTokens } from '@/theme/tokens';
+
 
 export default function NotFoundScreen() {
+  const styles = useThemedStyles(makeStyles);
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -19,16 +20,16 @@ export default function NotFoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   container: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
-    backgroundColor: SCREEN_BACKGROUND,
+    backgroundColor: t.bg,
   },
   title: {
-    color: TEXT_PRIMARY,
+    color: t.ink,
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 24,
     textAlign: 'center',
@@ -36,7 +37,7 @@ const styles = StyleSheet.create({
   link: {
     marginTop: 15,
     paddingVertical: 15,
-    color: FIRE_ACCENT,
+    color: t.fireText,
     fontWeight: '700',
     fontSize: 16,
   },

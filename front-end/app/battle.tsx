@@ -41,11 +41,10 @@ import { GroupVoteScorePanel } from '@/components/battle/GroupVoteScorePanel';
 import { WinnerScreenShell } from '@/components/battle/WinnerScreenShell';
 import { preloadRestaurantChoiceImages } from '@/components/battle/media';
 import {
-  ICE_ACCENT,
-  FIRE_ACCENT,
-  SCREEN_BACKGROUND,
   BattleSide,
+  onSideAccent,
   sideAccent,
+  sideText,
   winnerTitleColor,
 } from '@/components/battle/theme';
 
@@ -93,6 +92,7 @@ export default function BattleScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<BattleParams>();
   const theme = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const roundStyles = useThemedStyles(makeRoundStyles);
   const reduceMotion = useReducedMotion();
   // Read when a round starts, so toggling it does not restart the round.
@@ -690,7 +690,7 @@ export default function BattleScreen() {
         <Text style={[styles.tallyText, styles.tallyTextFire]} numberOfLines={1}>{fireLabel}: {tally.rightVotes}</Text>
       </View>
     );
-  }, [isGroupMode, tally.leftVotes, tally.rightVotes, tally.total]);
+  }, [isGroupMode, styles, tally.leftVotes, tally.rightVotes, tally.total]);
 
   const applyIncomingLimit = useCallback((value: unknown) => {
     if (typeof value === 'number') {
@@ -1105,8 +1105,9 @@ export default function BattleScreen() {
   }
 
   if (finalChoice) {
-    const accent = sideAccent(winnerSide);
-    const titleColor = winnerTitleColor(winnerSide);
+    const accent = sideAccent(winnerSide, theme);
+    const accentText = sideText(winnerSide, theme);
+    const titleColor = winnerTitleColor(winnerSide, theme);
     return (
       <WinnerScreenShell side={winnerSide}>
         <ScrollView
@@ -1115,11 +1116,11 @@ export default function BattleScreen() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <Text style={[styles.winnerEyebrow, { color: accent, borderColor: accent }]}>
+          <Text style={[styles.winnerEyebrow, { color: accentText, borderColor: accent }]}>
             WINNER
           </Text>
           <Text
-            style={[styles.finalTitle, { color: titleColor, textShadowColor: accent }]}
+            style={[styles.finalTitle, { color: titleColor, textShadowColor: theme.scheme === 'dark' ? accent : 'transparent' }]}
             numberOfLines={2}
           >
             {finalChoice.title}
@@ -1149,7 +1150,7 @@ export default function BattleScreen() {
             onPress={() => router.replace('/')}
             activeOpacity={0.82}
           >
-            <Text style={styles.backButtonText}>Start a new battle</Text>
+            <Text style={[styles.backButtonText, { color: onSideAccent(winnerSide, theme) }]}>Start a new battle</Text>
           </TouchableOpacity>
         </ScrollView>
       </WinnerScreenShell>
@@ -1157,8 +1158,9 @@ export default function BattleScreen() {
   }
 
   if (!currentBattle && resolvedWinner) {
-    const accent = sideAccent(winnerSide);
-    const titleColor = winnerTitleColor(winnerSide);
+    const accent = sideAccent(winnerSide, theme);
+    const accentText = sideText(winnerSide, theme);
+    const titleColor = winnerTitleColor(winnerSide, theme);
     return (
       <WinnerScreenShell side={winnerSide}>
         <ScrollView
@@ -1167,11 +1169,11 @@ export default function BattleScreen() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <Text style={[styles.winnerEyebrow, { color: accent, borderColor: accent }]}>
+          <Text style={[styles.winnerEyebrow, { color: accentText, borderColor: accent }]}>
             LEADING
           </Text>
           <Text
-            style={[styles.finalTitle, { color: titleColor, textShadowColor: accent }]}
+            style={[styles.finalTitle, { color: titleColor, textShadowColor: theme.scheme === 'dark' ? accent : 'transparent' }]}
             numberOfLines={2}
           >
             {resolvedWinner.title}
@@ -1206,7 +1208,9 @@ export default function BattleScreen() {
       return (
         <View style={styles.centeredContainer}>
           <LinearGradient
-            colors={['rgba(12,52,84,0.8)', 'rgba(10,10,10,0.96)', 'rgba(72,12,12,0.72)']}
+            colors={theme.scheme === 'dark'
+              ? ['rgba(12,52,84,0.8)', 'rgba(10,10,10,0.96)', 'rgba(72,12,12,0.72)']
+              : [theme.iceTint, theme.bg, theme.fireTint]}
             style={StyleSheet.absoluteFill}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
@@ -1236,7 +1240,7 @@ export default function BattleScreen() {
             </View>
           )}
 
-          <ActivityIndicator size="large" color={ICE_ACCENT} style={{ marginTop: 28 }} />
+          <ActivityIndicator size="large" color={theme.ice} style={{ marginTop: 28 }} />
           <TouchableOpacity style={[styles.backButton, { marginTop: 24 }]} onPress={() => router.replace('/')}>
             <Text style={styles.backButtonText}>Leave session</Text>
           </TouchableOpacity>
@@ -1249,7 +1253,7 @@ export default function BattleScreen() {
     return (
       <View style={styles.centeredContainer}>
         <Text style={styles.fallbackText}>Waiting for the next battle to load…</Text>
-        <ActivityIndicator size="large" color={ICE_ACCENT} style={{ marginTop: 18 }} />
+        <ActivityIndicator size="large" color={theme.ice} style={{ marginTop: 18 }} />
         {error && <Text style={[styles.fallbackText, { marginTop: 24 }]}>{error}</Text>}
       </View>
     );
@@ -1525,7 +1529,7 @@ function orientBattleWithSticky(
   return battle;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   retryRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -1536,13 +1540,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 999,
-    backgroundColor: ICE_ACCENT,
+    backgroundColor: t.fire,
   },
   retryButtonSecondary: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.surface,
+    borderWidth: 1,
+    borderColor: t.line,
   },
   retryButtonText: {
-    color: '#06080D',
+    color: t.onFire,
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
   },
@@ -1551,21 +1557,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: SCREEN_BACKGROUND,
+    backgroundColor: t.bg,
   },
   fallbackTitle: {
     fontSize: 26,
-    color: ICE_ACCENT,
+    color: t.ice,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
     marginBottom: 10,
-    textShadowColor: 'rgba(168,246,255,0.5)',
+    textShadowColor: t.scheme === 'dark' ? 'rgba(168,246,255,0.5)' : 'transparent',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 12,
   },
   fallbackText: {
     fontSize: 18,
-    color: 'rgba(255,255,255,0.8)',
+    color: t.inkMuted,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
   },
@@ -1577,7 +1583,7 @@ const styles = StyleSheet.create({
   waitingBlockLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 11,
-    color: 'rgba(168,246,255,0.65)',
+    color: t.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 1.4,
     marginBottom: 10,
@@ -1589,9 +1595,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   waitingChip: {
-    backgroundColor: 'rgba(168,246,255,0.18)',
+    backgroundColor: t.iceTint,
     borderWidth: 1,
-    borderColor: 'rgba(168,246,255,0.45)',
+    borderColor: t.ice,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -1599,12 +1605,13 @@ const styles = StyleSheet.create({
   waitingChipText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: ICE_ACCENT,
+    // Light ice on its own tint is 4.4:1; the darker title ice passes.
+    color: t.scheme === 'light' ? t.iceTitle : t.ice,
   },
   waitingPlayerChip: {
-    backgroundColor: 'rgba(239,85,68,0.22)',
+    backgroundColor: t.fireTint,
     borderWidth: 1,
-    borderColor: 'rgba(239,85,68,0.5)',
+    borderColor: t.fire,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -1612,12 +1619,12 @@ const styles = StyleSheet.create({
   waitingPlayerChipText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: FIRE_ACCENT,
+    color: t.fireText,
   },
   waitingHint: {
     marginTop: 12,
     fontSize: 16,
-    color: 'rgba(168,246,255,0.75)',
+    color: t.inkMuted,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
   },
@@ -1642,7 +1649,7 @@ const styles = StyleSheet.create({
   },
   finalTitle: {
     fontSize: 34,
-    color: '#FFFFFF',
+    color: t.ink,
     fontFamily: 'FredokaOne_400Regular',
     marginBottom: 18,
     textAlign: 'center',
@@ -1669,15 +1676,17 @@ const styles = StyleSheet.create({
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 13,
     letterSpacing: 1.2,
-    color: 'rgba(255,255,255,0.55)',
+    color: t.inkMuted,
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: t.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: t.line,
     overflow: 'hidden',
   },
+  // Fire by default; the winner screen fills it with the winning side's
+  // colour. (Without a fill its dark text could not be seen.)
   backButton: {
     marginTop: 22,
     width: '100%',
@@ -1685,14 +1694,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     borderRadius: 16,
     alignItems: 'center',
-    shadowOpacity: 0.55,
+    backgroundColor: t.fire,
+    shadowColor: t.fire,
+    shadowOpacity: t.scheme === 'dark' ? 0.55 : 0.2,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
     elevation: 14,
   },
   backButtonText: {
     fontSize: 17,
-    color: SCREEN_BACKGROUND,
+    color: t.onFire,
     fontFamily: 'FredokaOne_400Regular',
     letterSpacing: 0.4,
   },
@@ -1706,12 +1717,12 @@ const styles = StyleSheet.create({
   tallyText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: 'rgba(255,255,255,0.85)',
+    color: t.ink,
   },
   tallyTextIce: {
-    color: ICE_ACCENT,
+    color: t.ice,
   },
   tallyTextFire: {
-    color: FIRE_ACCENT,
+    color: t.fireText,
   },
 });
