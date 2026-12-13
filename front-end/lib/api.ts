@@ -143,7 +143,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-type CreateSessionOptions = {
+export type CreateSessionOptions = {
   userId?: string;
   timerSeconds?: number;
   groupMode?: boolean;

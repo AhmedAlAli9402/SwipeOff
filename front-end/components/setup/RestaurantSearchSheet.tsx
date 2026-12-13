@@ -187,8 +187,8 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   title: {
-    fontFamily: fonts.display,
-    fontSize: 20,
+    fontFamily: fonts.semibold,
+    fontSize: 18,
     color: t.ink,
   },
   close: {
@@ -202,9 +202,9 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     height: 48,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: t.line,
+    borderColor: t.controlBorder,
     backgroundColor: t.surface,
     paddingHorizontal: 14,
     marginTop: 4,
@@ -219,6 +219,7 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   searchInput: {
     flex: 1,
     height: '100%',
+    fontFamily: fonts.regular,
     fontSize: 15,
     color: t.ink,
   },
@@ -244,11 +245,12 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     minWidth: 0,
   },
   rowName: {
+    fontFamily: fonts.semibold,
     fontSize: 16,
-    fontWeight: '600',
     color: t.ink,
   },
   rowMeta: {
+    fontFamily: fonts.regular,
     fontSize: 13,
     color: t.inkMuted,
     marginTop: 2,
@@ -259,12 +261,14 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     gap: 10,
   },
   empty: {
+    fontFamily: fonts.regular,
     fontSize: 14,
     color: t.inkMuted,
   },
   error: {
+    fontFamily: fonts.regular,
     fontSize: 14,
-    color: t.fireText,
+    color: t.error,
     textAlign: 'center',
   },
   retry: {
@@ -273,10 +277,10 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: t.line,
+    borderColor: t.controlBorder,
   },
   retryText: {
     color: t.ink,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
   },
 });

@@ -1,5 +1,5 @@
 import Slider from '@react-native-community/slider';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { fonts, ThemeTokens } from '@/theme/tokens';
@@ -24,8 +24,27 @@ type Props = {
   maxLabel: string;
 };
 
-// Label and live value on one line, the slider under it, then the meaning of
-// either end.
+/**
+ * The web slider draws its own thumb and track and takes these props (they
+ * are not in the library's types): a 26px ice thumb with a 3px surface ring
+ * and a 1px control-border outline, on a 6px track. Native keeps the platform
+ * slider.
+ */
+function webSliderProps(t: ThemeTokens): object {
+  if (Platform.OS !== 'web') return {};
+  return {
+    thumbSize: 26,
+    trackHeight: 6,
+    thumbStyle: {
+      borderWidth: 3,
+      borderColor: t.surface,
+      boxShadow: `0 0 0 1px ${t.controlBorder}`,
+      overflow: 'visible',
+    },
+  };
+}
+
+// Label and live value on one line, the slider under it, then the two ends.
 export function ValueSlider({
   label,
   value,
@@ -45,7 +64,9 @@ export function ValueSlider({
     <View>
       <View style={styles.headRow}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.value} accessibilityLiveRegion="polite">{shown}</Text>
+        {/* The slider itself announces its value; a live region here would
+            repeat every step while dragging. */}
+        <Text style={styles.value}>{shown}</Text>
       </View>
       <View style={styles.sliderBox}>
         <Slider
@@ -56,8 +77,9 @@ export function ValueSlider({
           value={value}
           onValueChange={(next) => onChange(clampSliderValue(next, min, max, step))}
           minimumTrackTintColor={theme.ice}
-          maximumTrackTintColor={theme.line}
+          maximumTrackTintColor={theme.track}
           thumbTintColor={theme.ice}
+          {...webSliderProps(theme)}
           accessibilityLabel={label}
           accessibilityValue={{ min, max, now: value, text: shown }}
         />
@@ -77,12 +99,12 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   label: {
+    fontFamily: fonts.medium,
     fontSize: 15,
-    fontWeight: '500',
     color: t.ink,
   },
   value: {
-    fontFamily: fonts.display,
+    fontFamily: fonts.semibold,
     fontSize: 22,
     color: t.ice,
   },
@@ -100,6 +122,7 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   end: {
+    fontFamily: fonts.regular,
     fontSize: 12,
     color: t.inkSubtle,
   },
