@@ -1,22 +1,91 @@
-import { createContext, ReactNode, useContext, useMemo } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { ThemeTokens, tokensFor } from '@/theme/tokens';
 
-const ThemeContext = createContext<ThemeTokens>(tokensFor('dark'));
+/** 'system' follows the device; the others override it. */
+export type ThemePreference = 'system' | 'light' | 'dark';
 
-// Follows the OS colour scheme. app.json sets "userInterfaceStyle": "automatic",
-// so iOS and Android report the real scheme; on web it comes from
-// prefers-color-scheme. There is no in-app override yet: the project has no
-// persistent storage to keep one in.
+export const THEME_PREFERENCE_KEY = 'swipeoff.themePreference';
+
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return value === 'system' || value === 'light' || value === 'dark';
+}
+
+/** The scheme to draw: the user's choice, or the device's when it is 'system'. */
+export function resolveScheme(preference: ThemePreference, device: string | null | undefined): 'light' | 'dark' {
+  if (preference !== 'system') return preference;
+  return device === 'light' ? 'light' : 'dark';
+}
+
+type PreferenceContextValue = {
+  preference: ThemePreference;
+  setPreference: (preference: ThemePreference) => void;
+  /** False until the saved choice has been read, so nothing flashes. */
+  ready: boolean;
+};
+
+const ThemeContext = createContext<ThemeTokens>(tokensFor('dark'));
+const PreferenceContext = createContext<PreferenceContextValue>({
+  preference: 'system',
+  setPreference: () => {},
+  ready: true,
+});
+
+// Follows the device's colour scheme (app.json sets "userInterfaceStyle":
+// "automatic"; on web it is prefers-color-scheme) unless the user picked Light
+// or Dark, which is kept on the device.
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const scheme = useColorScheme();
-  const tokens = useMemo(() => tokensFor(scheme === 'light' ? 'light' : 'dark'), [scheme]);
-  return <ThemeContext.Provider value={tokens}>{children}</ThemeContext.Provider>;
+  const device = useColorScheme();
+  const [preference, setPreferenceState] = useState<ThemePreference>('system');
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(THEME_PREFERENCE_KEY)
+      .then((saved) => {
+        if (!cancelled && isThemePreference(saved)) setPreferenceState(saved);
+      })
+      .catch(() => {
+        // Unreadable storage: follow the device.
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setPreference = useCallback((next: ThemePreference) => {
+    setPreferenceState(next);
+    AsyncStorage.setItem(THEME_PREFERENCE_KEY, next).catch(() => {
+      // Not saved: it still applies until the app closes.
+    });
+  }, []);
+
+  const scheme = resolveScheme(preference, device);
+  const tokens = useMemo(() => tokensFor(scheme), [scheme]);
+  const preferenceValue = useMemo(
+    () => ({ preference, setPreference, ready }),
+    [preference, ready, setPreference],
+  );
+
+  return (
+    <PreferenceContext.Provider value={preferenceValue}>
+      <ThemeContext.Provider value={tokens}>{children}</ThemeContext.Provider>
+    </PreferenceContext.Provider>
+  );
 }
 
 export function useTheme(): ThemeTokens {
   return useContext(ThemeContext);
+}
+
+/** The user's Light / Dark / Match device choice and the way to change it. */
+export function useThemePreference(): PreferenceContextValue {
+  return useContext(PreferenceContext);
 }
 
 /**

@@ -9,6 +9,7 @@ import { ApiError, createSession, Domain, joinSession, SessionResponse } from '@
 import { InviteModal } from '@/components/home/InviteModal';
 import { JoinModal } from '@/components/home/JoinModal';
 import { StepHeader } from '@/components/setup/StepHeader';
+import { ThemeMenu } from '@/components/setup/ThemeMenu';
 import { SwipeChoice, SwipeChoiceOption } from '@/components/setup/SwipeChoice';
 import {
   canStart,
@@ -74,6 +75,7 @@ export default function HomeScreen() {
   const inviteUrl = inviteDetails?.inviteUrl ?? '';
 
   const [showJoinModal, setShowJoinModal] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinDisplayName, setJoinDisplayName] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -210,7 +212,7 @@ export default function HomeScreen() {
     }
   }, [domain, hostName, inviteDetails, router, settings.questionCount, settings.timerSeconds]);
 
-  const modalOpen = showInviteModal || showJoinModal;
+  const modalOpen = showInviteModal || showJoinModal || showThemeMenu;
   const openJoin = useCallback(() => {
     setJoinError(null);
     setShowJoinModal(true);
@@ -229,7 +231,7 @@ export default function HomeScreen() {
       >
         {step === 1 ? (
           <>
-            <StepHeader step={1} onJoinWithCode={openJoin} />
+            <StepHeader step={1} onJoinWithCode={openJoin} onOpenTheme={() => setShowThemeMenu(true)} />
             <SwipeChoice key="domain" top={DOMAIN_TOP} bottom={DOMAIN_BOTTOM} onChoose={chooseDomain} disabled={modalOpen} />
           </>
         ) : step === 2 ? (
@@ -268,6 +270,7 @@ export default function HomeScreen() {
         onEnterRoom={handleEnterRoom}
       />
 
+      <ThemeMenu visible={showThemeMenu} onClose={() => setShowThemeMenu(false)} />
       <JoinModal
         visible={showJoinModal}
         joinCode={joinCode}

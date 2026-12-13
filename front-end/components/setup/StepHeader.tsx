@@ -1,33 +1,55 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { themeIcon, themeLabel } from '@/components/setup/ThemeMenu';
+import { useTheme, useThemedStyles, useThemePreference } from '@/theme/ThemeProvider';
 import { fonts, ThemeTokens } from '@/theme/tokens';
 
 export const SETUP_STEP_COUNT = 3;
+
+/** Below this window width the join pill says just "Join", so the row fits. */
+const FULL_JOIN_LABEL_WIDTH = 390;
 
 type Props = {
   /** 1-based step number. */
   step: number;
   onBack?: () => void;
   onJoinWithCode?: () => void;
+  /** Opens the Light / Dark / Match device menu (step 1 only). */
+  onOpenTheme?: () => void;
 };
 
-// One 44px row: wordmark or Back on the left, step dots in the middle, the
-// "Join with code" pill or a spacer on the right. No headline: the cards say
-// what the step is.
-export function StepHeader({ step, onBack, onJoinWithCode }: Props) {
+// One 44px row: wordmark and the appearance button, or Back, on the left; step
+// dots in the middle; the "Join with code" pill or a spacer on the right. No
+// headline: the cards say what the step is.
+export function StepHeader({ step, onBack, onJoinWithCode, onOpenTheme }: Props) {
   const theme = useTheme();
+  const { preference } = useThemePreference();
+  const { width } = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
   const first = step === 1;
 
   return (
     <View style={styles.row}>
       {first ? (
-        <Text style={styles.wordmark} accessibilityRole="header" accessibilityLabel="SwipeOff">
-          <Text style={{ color: theme.ice }}>Swipe</Text>
-          <Text style={{ color: theme.fireText }}>Off</Text>
-        </Text>
+        <View style={styles.left}>
+          <Text style={styles.wordmark} accessibilityRole="header" accessibilityLabel="SwipeOff">
+            <Text style={{ color: theme.ice }}>Swipe</Text>
+            <Text style={{ color: theme.fireText }}>Off</Text>
+          </Text>
+          {onOpenTheme ? (
+            <Pressable
+              onPress={onOpenTheme}
+              accessibilityRole="button"
+              accessibilityLabel={`Appearance: ${themeLabel(preference)}`}
+              hitSlop={4}
+              testID="theme-button"
+              style={({ pressed }) => [styles.themeButton, pressed && styles.pressed]}
+            >
+              <MaterialCommunityIcons name={themeIcon(preference)} size={18} color={theme.ink} />
+            </Pressable>
+          ) : null}
+        </View>
       ) : (
         <Pressable
           onPress={onBack}
@@ -70,7 +92,7 @@ export function StepHeader({ step, onBack, onJoinWithCode }: Props) {
           style={({ pressed }) => [styles.joinPill, pressed && styles.pressed]}
         >
           <MaterialCommunityIcons name="qrcode-scan" size={16} color={theme.ice} />
-          <Text style={styles.joinText}>Join with code</Text>
+          <Text style={styles.joinText}>{width < FULL_JOIN_LABEL_WIDTH ? 'Join' : 'Join with code'}</Text>
         </Pressable>
       ) : (
         <View style={styles.spacer} />
@@ -85,6 +107,21 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  left: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  themeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: t.line,
+    backgroundColor: t.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   wordmark: {
     fontFamily: fonts.display,
@@ -102,11 +139,11 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
-  // Centred on the row whatever the widths on either side.
+  // Centred in the space between the two sides, which are about the same
+  // width on every step, so the dots never run into them.
   dots: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
+    flex: 1,
+    marginHorizontal: 8,
     justifyContent: 'center',
     flexDirection: 'row',
     alignItems: 'center',

@@ -4,7 +4,7 @@ import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one'
 import { useEffect } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 
-import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+import { ThemeProvider, useTheme, useThemePreference } from '@/theme/ThemeProvider';
 import { ContentColumn } from '@/theme/layout';
 
 export default function Layout() {
@@ -17,6 +17,7 @@ export default function Layout() {
 
 function ThemedStack() {
   const theme = useTheme();
+  const { ready: themeReady } = useThemePreference();
   const [fontsLoaded] = useFonts({
     FredokaOne_400Regular,
   });
@@ -32,7 +33,9 @@ function ThemedStack() {
     return () => document.removeEventListener('dragstart', preventDrag);
   }, []);
 
-  if (!fontsLoaded) {
+  // Wait for the saved appearance too, so the app does not open in the
+  // device's scheme and then switch.
+  if (!fontsLoaded || !themeReady) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.bg }}>
         <ActivityIndicator size="large" color={theme.ice} />
