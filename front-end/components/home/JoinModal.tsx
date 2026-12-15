@@ -8,8 +8,9 @@ import {
   View,
 } from 'react-native';
 
-import { sharedStyles } from '@/components/home/styles';
-import { TEXT_PRIMARY, TEXT_MUTED } from '@/components/home/theme';
+import { makeSharedStyles } from '@/components/home/styles';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeTokens } from '@/theme/tokens';
 
 type JoinModalProps = {
   visible: boolean;
@@ -34,6 +35,9 @@ export function JoinModal({
   isJoining,
   error,
 }: JoinModalProps) {
+  const theme = useTheme();
+  const sharedStyles = useThemedStyles(makeSharedStyles);
+  const styles = useThemedStyles(makeStyles);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
       <View style={sharedStyles.modalBackdrop}>
@@ -46,25 +50,25 @@ export function JoinModal({
             autoCorrect={false}
             autoCapitalize="none"
             placeholder="Invite code"
-            placeholderTextColor="rgba(255,255,255,0.45)"
+            placeholderTextColor={theme.inkSubtle}
             style={sharedStyles.modalInput}
           />
           <TextInput
             value={joinName}
             onChangeText={onChangeName}
             placeholder="Your display name"
-            placeholderTextColor="rgba(255,255,255,0.45)"
+            placeholderTextColor={theme.inkSubtle}
             style={sharedStyles.modalInput}
           />
           {error ? <Text style={sharedStyles.errorText}>{error}</Text> : null}
           <TouchableOpacity style={[sharedStyles.modalButton, sharedStyles.modalButtonPrimary]} onPress={onJoin} disabled={isJoining}>
             {isJoining ? (
-              <ActivityIndicator color={TEXT_PRIMARY} />
+              <ActivityIndicator color={theme.onFire} />
             ) : (
               <Text style={sharedStyles.modalButtonText}>Join</Text>
             )}
           </TouchableOpacity>
-          <TouchableOpacity style={[sharedStyles.modalButton, sharedStyles.modalButtonSecondary, { marginTop: 16 }]} onPress={onRequestClose} disabled={isJoining}>
+          <TouchableOpacity style={[sharedStyles.modalButton, sharedStyles.modalButtonSecondary, { marginTop: 12 }]} onPress={onRequestClose} disabled={isJoining}>
             <Text style={sharedStyles.modalButtonTextSecondary}>Cancel</Text>
           </TouchableOpacity>
         </View>
@@ -73,11 +77,11 @@ export function JoinModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   modalSubtitle: {
-    fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: TEXT_MUTED,
+    lineHeight: 20,
+    color: t.inkMuted,
     textAlign: 'center',
     marginBottom: 20,
   },

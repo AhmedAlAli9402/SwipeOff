@@ -582,9 +582,16 @@ func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var out []map[string]any
+	_ = json.NewEncoder(w).Encode(publicRestaurantImages(images))
+}
+
+// publicRestaurantImages shapes images for GET /restaurants/{id}/images. The
+// caption is included only when there is one: the app types it as an optional
+// string, so a missing caption is left out rather than sent as null or "".
+func publicRestaurantImages(images []db.AdminRestaurantImage) []map[string]any {
+	out := make([]map[string]any, 0, len(images))
 	for _, img := range images {
-		out = append(out, map[string]any{
+		m := map[string]any{
 			"id":           img.ID,
 			"url":          img.URL,
 			"isPrimary":    img.IsPrimary,
@@ -592,12 +599,23 @@ func (s *Server) getRestaurantImages(w http.ResponseWriter, r *http.Request) {
 			"order":        img.SortOrder,
 			"sortOrder":    img.SortOrder,
 			"restaurantId": img.RestaurantID,
-		})
+		}
+		if c := captionOf(img); c != "" {
+			m["caption"] = c
+		}
+		out = append(out, m)
 	}
-	if out == nil {
-		out = []map[string]any{}
+	return out
+}
+
+func captionOf(img db.AdminRestaurantImage) string {
+	if img.Caption == nil {
+		return ""
 	}
-	_ = json.NewEncoder(w).Encode(out)
+	if c := db.NormalizeCaption(*img.Caption); c != nil {
+		return *c
+	}
+	return ""
 }
 
 func validGooglePhotoName(name string) bool {

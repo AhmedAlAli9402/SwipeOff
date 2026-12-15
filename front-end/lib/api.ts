@@ -75,6 +75,8 @@ export interface RestaurantImage {
   order: number;
   sortOrder?: number;
   restaurantId?: string;
+  /** Dish name, when known. Absent rather than empty. */
+  caption?: string;
 }
 
 export interface RestaurantListItem {
@@ -141,7 +143,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-type CreateSessionOptions = {
+export type CreateSessionOptions = {
   userId?: string;
   timerSeconds?: number;
   groupMode?: boolean;

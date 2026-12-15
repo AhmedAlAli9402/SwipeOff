@@ -16,11 +16,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"leftOrRight/internal/db"
 	"leftOrRight/internal/googlebudget"
 	"leftOrRight/internal/importer"
 )
@@ -177,6 +179,19 @@ type addImageReq struct {
 	IsPrimary  bool   `json:"isPrimary"`
 	IsSelected bool   `json:"isSelected"`
 	SortOrder  int    `json:"sortOrder"`
+	// Caption is optional: omitted (or null) leaves the stored caption as it
+	// is, "" clears it. Clients written before captions existed send neither.
+	Caption *string `json:"caption"`
+}
+
+// validCaption rejects a caption longer than db.MaxCaptionLength characters
+// once normalised.
+func (req addImageReq) validCaption() bool {
+	if req.Caption == nil {
+		return true
+	}
+	c := db.NormalizeCaption(*req.Caption)
+	return c == nil || utf8.RuneCountInString(*c) <= db.MaxCaptionLength
 }
 
 func (s *Server) adminAddRestaurantImage(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +205,11 @@ func (s *Server) adminAddRestaurantImage(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "url required", 400)
 		return
 	}
-	img, err := s.store.AdminAddRestaurantImage(r.Context(), restaurantID, req.URL, req.IsPrimary, req.IsSelected, req.SortOrder)
+	if !req.validCaption() {
+		http.Error(w, fmt.Sprintf("caption must be at most %d characters", db.MaxCaptionLength), 400)
+		return
+	}
+	img, err := s.store.AdminAddRestaurantImage(r.Context(), restaurantID, req.URL, req.IsPrimary, req.IsSelected, req.SortOrder, req.Caption)
 	if err != nil {
 		serverError(w, r, "adminAddRestaurantImage", err)
 		return
@@ -206,7 +225,11 @@ func (s *Server) adminUpdateRestaurantImage(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "invalid body", 400)
 		return
 	}
-	if err := s.store.AdminUpdateRestaurantImage(r.Context(), imageID, req.URL, req.IsPrimary, req.IsSelected, req.SortOrder); err != nil {
+	if !req.validCaption() {
+		http.Error(w, fmt.Sprintf("caption must be at most %d characters", db.MaxCaptionLength), 400)
+		return
+	}
+	if err := s.store.AdminUpdateRestaurantImage(r.Context(), imageID, req.URL, req.IsPrimary, req.IsSelected, req.SortOrder, req.Caption); err != nil {
 		serverError(w, r, "adminUpdateRestaurantImage", err)
 		return
 	}

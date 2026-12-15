@@ -8,6 +8,9 @@
 // damaged, and /admin/fix-images cannot see the fault because it only inspects
 // the rows that still exist.
 //
+// It also captions the bundled seed dish images (assets/images/restaurants/<dir>/
+// <Dish--Name>.jpg) that have no caption yet, from their file names.
+//
 // Reports what it would change and exits, unless -apply is passed:
 //
 //	cd back-end
@@ -56,7 +59,26 @@ func main() {
 	}
 
 	log.Printf("\n%s", report)
-	if !*apply && report.Repaired > 0 {
-		log.Printf("\nthis was a dry run; re-run with -apply to write these %d repairs", report.Repaired)
+
+	// Caption bundled seed dish images that have none yet, from their file
+	// names. Never overwrites a caption that is already set.
+	tx, err := store.Pool.Begin(ctx)
+	if err != nil {
+		log.Fatalf("caption backfill: begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	captioned, err := db.BackfillSeedCaptions(ctx, tx, *apply)
+	if err != nil {
+		log.Fatalf("caption backfill failed (no captions were written): %v", err)
+	}
+	if *apply {
+		if err := tx.Commit(ctx); err != nil {
+			log.Fatalf("caption backfill: commit: %v", err)
+		}
+	}
+	log.Printf("seed dish images without a caption: %d", captioned)
+
+	if !*apply && (report.Repaired > 0 || captioned > 0) {
+		log.Printf("\nthis was a dry run; re-run with -apply to write these %d repairs and %d captions", report.Repaired, captioned)
 	}
 }

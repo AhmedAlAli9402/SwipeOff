@@ -1,113 +1,74 @@
 import { StyleSheet } from 'react-native';
 
-import { TEXT_PRIMARY, TEXT_MUTED, ICE_ACCENT, FIRE_ACCENT } from '@/components/home/theme';
+import type { ThemeTokens } from '@/theme/tokens';
 
-// Wheel picker geometry, shared by the pickers' layout code and styles.
-export const NUMBER_PICKER_VISIBLE_ROWS = 8;
-export const NUMBER_PICKER_ITEM_HEIGHT = 80;
-export const NUMBER_PICKER_HIGHLIGHT_OFFSET = -8;
-
-export const sharedStyles = StyleSheet.create({
-  pickerContainer: {
-    alignItems: 'center',
-    width: '100%',
-  },
-  pickerLabel: {
-    color: ICE_ACCENT,
-    fontFamily: 'FredokaOne_400Regular',
-    fontSize: 14,
-    marginBottom: 16,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  pickerWheel: {
-    width: '100%',
-    maxWidth: 220,
-    height: NUMBER_PICKER_VISIBLE_ROWS * NUMBER_PICKER_ITEM_HEIGHT * 1.5,
-    position: 'relative',
-  },
-  pickerHighlight: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: (NUMBER_PICKER_VISIBLE_ROWS / 2) * NUMBER_PICKER_ITEM_HEIGHT - (NUMBER_PICKER_ITEM_HEIGHT / 2) + NUMBER_PICKER_HIGHLIGHT_OFFSET,
-    height: NUMBER_PICKER_ITEM_HEIGHT,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: 'rgba(216,251,255,0.88)',
-    backgroundColor: 'rgba(168,246,255,0.18)',
-    shadowColor: ICE_ACCENT,
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  pickerItemSelected: {
-    transform: [{ scale: 1.04 }],
-  },
+// The Join and Invite modals' shared look.
+export const makeSharedStyles = (t: ThemeTokens) => StyleSheet.create({
   errorText: {
-    color: FIRE_ACCENT,
+    color: t.fireText,
     fontSize: 14,
-    fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
-    marginTop: 16,
+    marginTop: 4,
+    marginBottom: 12,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: t.scrim,
     justifyContent: 'center',
-    padding: 24,
+    padding: 20,
   },
   modalCard: {
-    backgroundColor: 'rgba(10,28,44,0.98)',
-    borderRadius: 20,
-    paddingHorizontal: 24,
-    paddingVertical: 32,
-    minHeight: 390,
-    borderWidth: 1.5,
-    borderColor: 'rgba(168,246,255,0.38)',
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    backgroundColor: t.surface,
+    borderRadius: 26,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    borderWidth: 1,
+    borderColor: t.line,
   },
   modalTitle: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 22,
-    color: ICE_ACCENT,
+    color: t.ink,
     textAlign: 'center',
     marginBottom: 12,
   },
   modalInput: {
+    height: 48,
     borderWidth: 1,
-    borderColor: 'rgba(168,246,255,0.24)',
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderColor: t.line,
+    borderRadius: 16,
     paddingHorizontal: 16,
-    fontFamily: 'FredokaOne_400Regular',
     fontSize: 16,
-    color: TEXT_PRIMARY,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    marginBottom: 16,
+    color: t.ink,
+    backgroundColor: t.bg,
+    marginBottom: 12,
   },
   modalButton: {
-    flex: 1,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   modalButtonPrimary: {
-    backgroundColor: FIRE_ACCENT,
-    marginLeft: 12,
+    backgroundColor: t.fire,
   },
   modalButtonSecondary: {
-    backgroundColor: 'rgba(168,246,255,0.08)',
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: 'rgba(168,246,255,0.28)',
+    borderColor: t.line,
   },
   modalButtonText: {
     fontFamily: 'FredokaOne_400Regular',
-    fontSize: 15,
-    color: TEXT_PRIMARY,
+    fontSize: 16,
+    color: t.onFire,
   },
   modalButtonTextSecondary: {
     fontFamily: 'FredokaOne_400Regular',
-    fontSize: 15,
-    color: TEXT_MUTED,
+    fontSize: 16,
+    color: t.ink,
   },
 });

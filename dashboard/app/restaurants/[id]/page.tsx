@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import {
   getRestaurant, updateRestaurant,
   listRestaurantImages, addRestaurantImage, updateRestaurantImage, deleteRestaurantImage, fetchRestaurantImages,
-  Restaurant, RestaurantImage, imageUrl,
+  Restaurant, RestaurantImage, imageUrl, MAX_CAPTION_LENGTH,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +29,14 @@ export default function RestaurantDetailPage() {
   const [addingImage, setAddingImage] = useState(false)
   const [fetchingImages, setFetchingImages] = useState(false)
   const [draggingImageId, setDraggingImageId] = useState<string | null>(null)
+  // Caption edits in progress, keyed by image id. An image with no entry shows
+  // its saved caption.
+  const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({})
+  // The card whose caption is being edited is not draggable, so selecting text
+  // in the field does not start a drag.
+  const [editingCaptionId, setEditingCaptionId] = useState<string | null>(null)
+  // Set when Escape abandons an edit, so the blur that follows does not save it.
+  const discardCaptionFor = useRef<string | null>(null)
 
   useEffect(() => {
     getRestaurant(id).then(r => {
@@ -119,6 +127,36 @@ export default function RestaurantDetailPage() {
         sortOrder: img.sortOrder,
       })
       setImages(prev => prev.map(i => i.id === img.id ? { ...i, isSelected: nextSelected } : i))
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const clearCaptionDraft = (imageId: string) => {
+    setCaptionDrafts(prev => {
+      const next = { ...prev }
+      delete next[imageId]
+      return next
+    })
+  }
+
+  const handleSaveCaption = async (img: RestaurantImage, draft: string) => {
+    // Same normalisation as the API, so an unchanged caption is not re-sent.
+    const caption = draft.trim().replace(/\s+/g, ' ')
+    if (caption === (img.caption ?? '')) {
+      clearCaptionDraft(img.id)
+      return
+    }
+    try {
+      await updateRestaurantImage(img.id, {
+        url: img.url,
+        isPrimary: img.isPrimary,
+        isSelected: img.isSelected,
+        sortOrder: img.sortOrder,
+        caption,
+      })
+      setImages(prev => prev.map(i => i.id === img.id ? { ...i, caption: caption || undefined } : i))
+      clearCaptionDraft(img.id)
     } catch (e: unknown) {
       alert(e instanceof Error ? e.message : String(e))
     }
@@ -217,7 +255,7 @@ export default function RestaurantDetailPage() {
   const renderImageCard = (img: RestaurantImage) => (
     <div
       key={img.id}
-      draggable
+      draggable={editingCaptionId !== img.id}
       onDragStart={() => setDraggingImageId(img.id)}
       onDragEnd={() => setDraggingImageId(null)}
       onDragOver={e => e.preventDefault()}
@@ -237,7 +275,7 @@ export default function RestaurantDetailPage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={imageUrl(img.url)}
-          alt=""
+          alt={img.caption ?? ''}
           className="h-full w-full object-cover"
           onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
         />
@@ -255,6 +293,36 @@ export default function RestaurantDetailPage() {
         <div className="pointer-events-none absolute inset-x-2 bottom-2 rounded bg-black/70 px-2 py-1 text-center text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
           Drag to reorder or move
         </div>
+      </div>
+      <div className="px-2 pt-2">
+        <Input
+          aria-label="Dish caption"
+          placeholder="Dish name (optional)"
+          maxLength={MAX_CAPTION_LENGTH}
+          value={captionDrafts[img.id] ?? img.caption ?? ''}
+          onChange={e => {
+            const value = e.target.value
+            setCaptionDrafts(prev => ({ ...prev, [img.id]: value }))
+          }}
+          onFocus={() => setEditingCaptionId(img.id)}
+          onBlur={e => {
+            setEditingCaptionId(null)
+            if (discardCaptionFor.current === img.id) {
+              discardCaptionFor.current = null
+              return
+            }
+            handleSaveCaption(img, e.currentTarget.value)
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Escape') {
+              discardCaptionFor.current = img.id
+              clearCaptionDraft(img.id)
+              e.currentTarget.blur()
+            }
+          }}
+          className="h-7 text-xs"
+        />
       </div>
       <div className="grid grid-cols-3 gap-1 p-2">
         <Button

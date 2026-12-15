@@ -9,6 +9,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+
+	"leftOrRight/internal/db"
 )
 
 func loadEnv() error {
@@ -82,6 +84,29 @@ func main() {
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, string(script)); err != nil {
 		log.Fatalf("seed %s: %v (nothing was written)", sqlFile, err)
+	}
+
+	// Name the bundled dish photos after their files (KFC/Chicken--Fillet.jpg
+	// -> "Chicken Fillet"). Only fills captions that are empty. The column comes
+	// from migration 0005, which the API applies on startup; on a database that
+	// has not had it yet, seed without captions rather than fail.
+	var hasCaption bool
+	if err := tx.QueryRow(ctx, `
+		select exists (
+			select 1 from information_schema.columns
+			where table_schema = current_schema()
+			  and table_name = 'restaurant_image' and column_name = 'caption'
+		)`).Scan(&hasCaption); err != nil {
+		log.Fatalf("check for restaurant_image.caption: %v (nothing was written)", err)
+	}
+	if hasCaption {
+		n, err := db.BackfillSeedCaptions(ctx, tx, true)
+		if err != nil {
+			log.Fatalf("caption seed images: %v (nothing was written)", err)
+		}
+		fmt.Printf("Captioned %d seed dish images.\n", n)
+	} else {
+		log.Println("Warning: restaurant_image.caption does not exist yet (start the API once to migrate); seed images left uncaptioned. Run `go run ./repair -apply` afterwards to caption them.")
 	}
 	if err := tx.Commit(ctx); err != nil {
 		log.Fatalf("commit: %v", err)
