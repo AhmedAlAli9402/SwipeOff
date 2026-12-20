@@ -53,7 +53,24 @@ export interface RestaurantImage {
   isPrimary: boolean
   isSelected: boolean
   sortOrder: number
+  /** The dish shown. Absent when the image has none; never an empty string. */
+  caption?: string
 }
+
+/**
+ * Fields sent when adding or updating an image. `caption` is optional: leave it
+ * out to keep the stored caption, send '' to clear it.
+ */
+export interface RestaurantImageInput {
+  url: string
+  isPrimary: boolean
+  isSelected: boolean
+  sortOrder: number
+  caption?: string
+}
+
+/** Longest caption the API accepts, in characters. */
+export const MAX_CAPTION_LENGTH = 120
 
 export interface Movie {
   id: string
@@ -141,13 +158,13 @@ export async function listRestaurantImages(restaurantId: string, signal?: AbortS
   return res.json()
 }
 
-export async function addRestaurantImage(restaurantId: string, data: { url: string; isPrimary: boolean; isSelected: boolean; sortOrder: number }): Promise<RestaurantImage> {
+export async function addRestaurantImage(restaurantId: string, data: RestaurantImageInput): Promise<RestaurantImage> {
   const res = await apiFetch(`/admin/restaurants/${restaurantId}/images`, { method: 'POST', body: JSON.stringify(data) })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
 
-export async function updateRestaurantImage(imageId: string, data: { url: string; isPrimary: boolean; isSelected: boolean; sortOrder: number }): Promise<void> {
+export async function updateRestaurantImage(imageId: string, data: RestaurantImageInput): Promise<void> {
   const res = await apiFetch(`/admin/restaurants/images/${imageId}`, { method: 'PUT', body: JSON.stringify(data) })
   if (!res.ok) throw new Error(await res.text())
 }

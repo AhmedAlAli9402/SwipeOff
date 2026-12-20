@@ -1,6 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { ICE_ACCENT, FIRE_ACCENT, BattleSide } from '@/components/battle/theme';
+import { BattleSide } from '@/components/battle/theme';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeTokens } from '@/theme/tokens';
 
 export function GroupVoteScorePanel({
   leftTitle,
@@ -13,6 +15,7 @@ export function GroupVoteScorePanel({
   tally: { leftVotes: number; rightVotes: number; total: number };
   userVoteSide: BattleSide | null;
 }) {
+  const styles = useThemedStyles(makeStyles);
   const userPickedLeft = userVoteSide === 'left';
   const userPickedRight = userVoteSide === 'right';
   return (
@@ -50,7 +53,7 @@ export function GroupVoteScorePanel({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   groupVotePanel: {
     flex: 1,
     alignItems: 'center',
@@ -61,7 +64,7 @@ const styles = StyleSheet.create({
   groupVotePanelLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 12,
-    color: 'rgba(255,255,255,0.45)',
+    color: t.inkMuted,
     letterSpacing: 2,
     textTransform: 'uppercase',
     marginBottom: 2,
@@ -78,14 +81,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   groupVoteRestIce: {
-    color: ICE_ACCENT,
-    textShadowColor: 'rgba(168,246,255,0.35)',
+    color: t.ice,
+    textShadowColor: t.scheme === 'dark' ? 'rgba(168,246,255,0.35)' : 'transparent',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 6,
   },
   groupVoteRestFire: {
-    color: FIRE_ACCENT,
-    textShadowColor: 'rgba(239,85,68,0.35)',
+    color: t.fireText,
+    textShadowColor: t.scheme === 'dark' ? 'rgba(239,85,68,0.35)' : 'transparent',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 6,
   },
@@ -99,20 +102,20 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   groupVoteCountIce: {
-    color: ICE_ACCENT,
+    color: t.ice,
   },
   groupVoteCountFire: {
-    color: FIRE_ACCENT,
+    color: t.fireText,
   },
   groupVoteDivider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: t.line,
     width: '100%',
   },
   groupVoteHint: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 12,
-    color: 'rgba(255,255,255,0.4)',
+    color: t.inkMuted,
     marginTop: 4,
     letterSpacing: 0.5,
   },

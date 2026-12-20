@@ -44,6 +44,9 @@ type AdminRestaurantImage struct {
 	IsPrimary    bool   `json:"isPrimary"`
 	IsSelected   bool   `json:"isSelected"`
 	SortOrder    int    `json:"sortOrder"`
+	// Caption names the dish shown, when known. Nil (and so absent from the
+	// JSON) for images nobody has captioned, never an empty string.
+	Caption *string `json:"caption,omitempty"`
 }
 
 type AdminStats struct {
@@ -230,7 +233,7 @@ func (s *Store) AdminDeleteRestaurant(ctx context.Context, id string) error {
 
 func (s *Store) AdminListRestaurantImages(ctx context.Context, restaurantID string) ([]AdminRestaurantImage, error) {
 	rows, err := s.Pool.Query(ctx, `
-		select id, restaurant_id, url, is_primary, is_selected, sort_order
+		select id, restaurant_id, url, is_primary, is_selected, sort_order, nullif(btrim(caption), '')
 		from restaurant_image
 		where restaurant_id = $1
 		order by is_primary desc, sort_order asc
@@ -243,7 +246,7 @@ func (s *Store) AdminListRestaurantImages(ctx context.Context, restaurantID stri
 	var out []AdminRestaurantImage
 	for rows.Next() {
 		var img AdminRestaurantImage
-		if err := rows.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder); err != nil {
+		if err := rows.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder, &img.Caption); err != nil {
 			return nil, err
 		}
 		out = append(out, img)
@@ -262,7 +265,7 @@ func (s *Store) ListSelectedRestaurantImages(ctx context.Context, restaurantID s
 		limit = 7
 	}
 	rows, err := s.Pool.Query(ctx, `
-		select id, restaurant_id, url, is_primary, is_selected, sort_order
+		select id, restaurant_id, url, is_primary, is_selected, sort_order, nullif(btrim(caption), '')
 		from restaurant_image
 		where restaurant_id = $1 and is_selected = true
 		order by is_primary desc, sort_order asc
@@ -276,7 +279,7 @@ func (s *Store) ListSelectedRestaurantImages(ctx context.Context, restaurantID s
 	var out []AdminRestaurantImage
 	for rows.Next() {
 		var img AdminRestaurantImage
-		if err := rows.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder); err != nil {
+		if err := rows.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder, &img.Caption); err != nil {
 			return nil, err
 		}
 		out = append(out, img)
@@ -290,8 +293,12 @@ func (s *Store) ListSelectedRestaurantImages(ctx context.Context, restaurantID s
 	return out, nil
 }
 
-func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url string, isPrimary bool, isSelected bool, sortOrder int) (AdminRestaurantImage, error) {
+// AdminAddRestaurantImage adds an image, or updates the flags of the one already
+// stored at that URL. caption follows the AdminUpdateRestaurantImage rules: nil
+// leaves an existing caption alone, a pointer to "" clears it.
+func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url string, isPrimary bool, isSelected bool, sortOrder int, caption *string) (AdminRestaurantImage, error) {
 	var img AdminRestaurantImage
+	setCaption, newCaption := captionUpdate(caption)
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return img, err
@@ -299,10 +306,10 @@ func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url s
 	defer tx.Rollback(ctx)
 
 	existing := tx.QueryRow(ctx, `
-		select id, restaurant_id, url, is_primary, is_selected, sort_order
+		select id, restaurant_id, url, is_primary, is_selected, sort_order, nullif(btrim(caption), '')
 		from restaurant_image where restaurant_id=$1 and url=$2 limit 1
 	`, restaurantID, url)
-	if err := existing.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder); err == nil {
+	if err := existing.Scan(&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder, &img.Caption); err == nil {
 		if isPrimary {
 			isSelected = true
 		}
@@ -324,14 +331,18 @@ func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url s
 			}
 		}
 		if _, err := tx.Exec(ctx, `
-			update restaurant_image set is_primary = $2, is_selected = $3, sort_order = $4
+			update restaurant_image set is_primary = $2, is_selected = $3, sort_order = $4,
+			       caption = case when $5::boolean then $6::text else caption end
 			where id = $1
-		`, img.ID, isPrimary, isSelected, sortOrder); err != nil {
+		`, img.ID, isPrimary, isSelected, sortOrder, setCaption, newCaption); err != nil {
 			return img, err
 		}
 		img.IsPrimary = isPrimary
 		img.IsSelected = isSelected
 		img.SortOrder = sortOrder
+		if setCaption {
+			img.Caption = newCaption
+		}
 		return img, tx.Commit(ctx)
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return img, err
@@ -354,11 +365,11 @@ func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url s
 	}
 
 	err = tx.QueryRow(ctx, `
-		insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order)
-		values ($1, $2, $3, $4, $5)
-		returning id, restaurant_id, url, is_primary, is_selected, sort_order
-	`, restaurantID, url, isPrimary, isSelected, sortOrder).Scan(
-		&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder,
+		insert into restaurant_image (restaurant_id, url, is_primary, is_selected, sort_order, caption)
+		values ($1, $2, $3, $4, $5, $6)
+		returning id, restaurant_id, url, is_primary, is_selected, sort_order, caption
+	`, restaurantID, url, isPrimary, isSelected, sortOrder, newCaption).Scan(
+		&img.ID, &img.RestaurantID, &img.URL, &img.IsPrimary, &img.IsSelected, &img.SortOrder, &img.Caption,
 	)
 	if err != nil {
 		return img, err
@@ -371,7 +382,12 @@ func (s *Store) AdminAddRestaurantImage(ctx context.Context, restaurantID, url s
 	return img, tx.Commit(ctx)
 }
 
-func (s *Store) AdminUpdateRestaurantImage(ctx context.Context, id, url string, isPrimary bool, isSelected bool, sortOrder int) error {
+// AdminUpdateRestaurantImage rewrites an image's URL and flags. caption is
+// optional so that callers which predate captions keep working: nil leaves the
+// stored caption untouched, a pointer to a blank string clears it, anything
+// else replaces it (trimmed, inner whitespace collapsed).
+func (s *Store) AdminUpdateRestaurantImage(ctx context.Context, id, url string, isPrimary bool, isSelected bool, sortOrder int, caption *string) error {
+	setCaption, newCaption := captionUpdate(caption)
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -408,9 +424,10 @@ func (s *Store) AdminUpdateRestaurantImage(ctx context.Context, id, url string, 
 	}
 
 	tag, err := tx.Exec(ctx, `
-		update restaurant_image set url = $2, is_primary = $3, is_selected = $4, sort_order = $5
+		update restaurant_image set url = $2, is_primary = $3, is_selected = $4, sort_order = $5,
+		       caption = case when $6::boolean then $7::text else caption end
 		where id = $1
-	`, id, url, isPrimary, isSelected, sortOrder)
+	`, id, url, isPrimary, isSelected, sortOrder, setCaption, newCaption)
 	if err != nil {
 		return err
 	}

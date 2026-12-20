@@ -17,6 +17,7 @@ import {
 } from 'react-native-webview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useContentWidth } from '@/theme/layout';
 import { InlineTrailerVideo, type InlineTrailerHandle } from '@/components/InlineTrailerVideo';
 import { resolveMediaUrl } from '@/components/battle/media';
 import { sharedStyles } from '@/components/battle/styles';
@@ -85,7 +86,9 @@ export function MovieBattleCard({ choice, details, layout }: BattleCardProps) {
   const inlineTrailerRef = useRef<InlineTrailerHandle | null>(null);
   const webViewRef = useRef<WebViewType | null>(null);
   const trailerErrorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { height: screenHeight } = useWindowDimensions();
+  // The capped column's width on wide web windows, not the window's.
+  const screenWidth = useContentWidth();
   const youtubeHtml = useMemo(() => {
     if (trailerSource?.type === 'web' && trailerSource.provider === 'youtube' && trailerSource.videoId) {
       return buildYouTubePlayerHtml(trailerSource.videoId);

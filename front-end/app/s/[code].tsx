@@ -13,16 +13,14 @@ import {
 
 import { ApiError, joinSession } from '@/lib/api';
 import { rememberInitialBattle, rememberMembership } from '@/lib/session-handoff';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeTokens } from '@/theme/tokens';
 
-const ICE_ACCENT = '#A8F6FF';
-const FIRE_ACCENT = '#EF5544';
-const SCREEN_BACKGROUND = '#0A0A0A';
-const PANEL_BASE = '#121212';
-const TEXT_PRIMARY = '#FFFFFF';
-const TEXT_MUTED = 'rgba(255, 255, 255, 0.72)';
 
 export default function JoinByCodeScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const params = useLocalSearchParams<{ code?: string }>();
   const inviteCode = (params.code || '').toString();
 
@@ -78,14 +76,14 @@ export default function JoinByCodeScreen() {
           onChangeText={setDisplayName}
           style={styles.input}
           placeholder="Your display name"
-          placeholderTextColor="#888"
+          placeholderTextColor={theme.inkSubtle}
         />
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
         <TouchableOpacity style={styles.joinButton} onPress={handleJoin} disabled={isJoining}>
           {isJoining ? (
-            <ActivityIndicator color={SCREEN_BACKGROUND} />
+            <ActivityIndicator color={theme.onFire} />
           ) : (
             <Text style={styles.joinButtonText}>Join Battle</Text>
           )}
@@ -95,21 +93,21 @@ export default function JoinByCodeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: ThemeTokens) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: SCREEN_BACKGROUND,
+    backgroundColor: t.bg,
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: PANEL_BASE,
+    backgroundColor: t.surface,
     borderRadius: 20,
     padding: 24,
     borderWidth: 1,
-    borderColor: 'rgba(168, 246, 255, 0.24)',
-    shadowColor: ICE_ACCENT,
-    shadowOpacity: 0.18,
+    borderColor: t.line,
+    shadowColor: t.scheme === 'dark' ? t.ice : '#101418',
+    shadowOpacity: t.scheme === 'dark' ? 0.18 : 0.08,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
@@ -117,44 +115,44 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 26,
-    color: ICE_ACCENT,
+    color: t.ice,
     textAlign: 'center',
     marginBottom: 20,
   },
   inviteLabel: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: TEXT_MUTED,
+    color: t.inkMuted,
     textAlign: 'center',
   },
   inviteCode: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 24,
-    color: FIRE_ACCENT,
+    color: t.fireText,
     textAlign: 'center',
     marginBottom: 24,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: t.bg,
     borderWidth: 1,
-    borderColor: 'rgba(168, 246, 255, 0.24)',
+    borderColor: t.line,
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 18,
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 16,
-    color: TEXT_PRIMARY,
+    color: t.ink,
     marginBottom: 16,
   },
   errorText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 14,
-    color: FIRE_ACCENT,
+    color: t.fireText,
     textAlign: 'center',
     marginBottom: 12,
   },
   joinButton: {
-    backgroundColor: FIRE_ACCENT,
+    backgroundColor: t.fire,
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
@@ -162,6 +160,6 @@ const styles = StyleSheet.create({
   joinButtonText: {
     fontFamily: 'FredokaOne_400Regular',
     fontSize: 18,
-    color: SCREEN_BACKGROUND,
+    color: t.onFire,
   },
 });

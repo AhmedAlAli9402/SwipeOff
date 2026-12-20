@@ -1,7 +1,9 @@
 import { StyleSheet } from 'react-native';
 
 import { ICE_ACCENT, FIRE_ACCENT, SCREEN_BACKGROUND } from '@/components/battle/theme';
+import type { ThemeTokens } from '@/theme/tokens';
 
+// Badges and dividers drawn over movie photos: the same in both schemes.
 export const sharedStyles = StyleSheet.create({
   optionBadge: {
     flexDirection: 'row',
@@ -46,11 +48,15 @@ export const sharedStyles = StyleSheet.create({
   optionDividerBottom: {
     bottom: 0,
   },
+});
+
+// The result card on the winner screen.
+export const makeResultCardStyles = (t: ThemeTokens) => StyleSheet.create({
   cardImageWrapper: {
     width: '100%',
     maxWidth: 320,
     aspectRatio: 1,
-    backgroundColor: '#111',
+    backgroundColor: t.bg,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 18,
@@ -69,7 +75,7 @@ export const sharedStyles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 24,
-    color: '#FFF',
+    color: t.ink,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
   },
@@ -79,7 +85,7 @@ export const sharedStyles = StyleSheet.create({
   },
   cardDetail: {
     fontSize: 14,
-    color: 'rgba(224, 224, 224, 0.9)',
+    color: t.inkMuted,
     fontFamily: 'FredokaOne_400Regular',
     textAlign: 'center',
     marginTop: 6,
@@ -90,9 +96,9 @@ export const sharedStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   cardFallbackTitle: {
-    color: '#FFF',
+    color: t.ink,
   },
   cardFallbackDetail: {
-    color: 'rgba(255,255,255,0.7)',
+    color: t.inkMuted,
   },
 });
