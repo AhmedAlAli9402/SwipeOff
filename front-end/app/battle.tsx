@@ -43,12 +43,29 @@ import { GroupVoteScorePanel } from '@/components/battle/GroupVoteScorePanel';
 import { WinnerScreenShell } from '@/components/battle/WinnerScreenShell';
 import { preloadRestaurantChoiceImages } from '@/components/battle/media';
 import {
+  createSerialQueue,
+  orientNextBattle,
+  predictNextBattle,
+  sameBattle,
+  StoredPreview,
+  SupersededError,
+} from '@/components/battle/optimisticNext';
+import {
   BattleSide,
   onSideAccent,
   sideAccent,
   sideText,
   winnerTitleColor,
 } from '@/components/battle/theme';
+
+// What to tell the player when a choice could not be saved. fetch rejects
+// with a TypeError when the request never got an answer; its message ("Failed
+// to fetch", "Network request failed") means nothing to a player.
+function pickErrorMessage(error: unknown): string {
+  if (error instanceof TypeError) return "Couldn't reach the server. Check your connection.";
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return 'Failed to submit your choice.';
+}
 
 // Multiplayer socket reconnects: the delay doubles from the base up to the cap.
 const WS_RECONNECT_BASE_MS = 500;
@@ -156,6 +173,12 @@ export default function BattleScreen() {
   const currentBattleRef = useRef<BattleCandidates | null>(initialBattle);
   const lastBattleRef = useRef<BattleCandidates | null>(initialBattle);
   const choiceCacheRef = useRef<Record<string, ChoiceItem>>({});
+  // The latest /preview-next answer, with the pair it was for: the next
+  // battle shown straight after a swipe in solo play.
+  const previewRef = useRef<StoredPreview | null>(null);
+  // Saves solo battles one at a time, in order, for as long as this screen
+  // is open.
+  const [finishQueue] = useState(createSerialQueue);
   const waitingForHostRef = useRef(waitingForHost);
   const isHostMemberRef = useRef(isHostMember);
   const hasBattleBegunRef = useRef(hasBattleBegun);
@@ -323,9 +346,16 @@ export default function BattleScreen() {
       };
     }
 
-    previewNextBattles(sessionId, currentBattle.left.itemId, currentBattle.right.itemId)
+    const { itemId: leftId } = currentBattle.left;
+    const { itemId: rightId } = currentBattle.right;
+    // After any battle still being saved: the preview reads the session's
+    // battle count and history, which must include it, and the server keys
+    // the prediction it remembers on that count.
+    finishQueue.idle()
+      .then(() => (cancelled ? null : previewNextBattles(sessionId, leftId, rightId)))
       .then((preview) => {
-        if (cancelled) return;
+        if (cancelled || !preview) return;
+        previewRef.current = { leftId, rightId, preview };
         const nextChoices = [
           preview.ifLeftWins?.right,
           preview.ifRightWins?.right,
@@ -342,7 +372,7 @@ export default function BattleScreen() {
     return () => {
       cancelled = true;
     };
-  }, [currentBattle, domain, sessionId]);
+  }, [currentBattle, domain, sessionId, finishQueue]);
 
   useEffect(() => {
     if (finalChoice) {
@@ -455,7 +485,7 @@ export default function BattleScreen() {
     setLastWinnerId(winner.itemId);
     lastWinnerIdRef.current = winner.itemId;
     setError(null);
-    setIsLoading(true);
+    setFailedPick(null);
     const selectedSide: BattleSide = winner.itemId === currentBattle.left.itemId ? 'left' : 'right';
     setWinnerSide(selectedSide);
     stickyWinnerRef.current = {
@@ -480,27 +510,82 @@ export default function BattleScreen() {
     ]).start();
 
     const snapshot = currentBattle;
+    const playedBefore = battlesPlayed;
+    const forceDone = Boolean(questionLimit && playedBefore + 1 >= questionLimit);
+    const payload = {
+      sessionId,
+      domain,
+      leftId: snapshot.left.itemId,
+      rightId: snapshot.right.itemId,
+      winnerId: winner.itemId,
+      timeMs: Math.max(0, Math.round(Date.now() - roundStartRef.current)),
+      autoTimeout,
+      forceDone,
+    };
+    // Battles are saved one at a time and in order, since each next pick
+    // depends on the last; a swipe can now come before the previous one is
+    // saved.
+    const send = () => finishQueue.run(() => finishBattle(payload));
 
-    try {
-      const forceDone = Boolean(questionLimit && battlesPlayed + 1 >= questionLimit);
+    const showNext = (next: BattleCandidates, winnerId: string) => {
+      if (domain === 'restaurants') {
+        void preloadRestaurantChoiceImages(next.left).catch(() => {});
+        void preloadRestaurantChoiceImages(next.right).catch(() => {});
+      }
+      setCurrentBattle(orientNextBattle(next, snapshot, winnerId));
+    };
 
-      const response = await finishBattle({
-        sessionId,
-        domain,
-        leftId: snapshot.left.itemId,
-        rightId: snapshot.right.itemId,
-        winnerId: winner.itemId,
-        timeMs: Math.max(0, Math.round(Date.now() - roundStartRef.current)),
-        autoTimeout,
-        forceDone,
+    // The battle /preview-next predicted, whose photos are already loaded. Not
+    // on the last battle, which ends the session instead.
+    const predicted = forceDone ? null : predictNextBattle(previewRef.current, snapshot, winner.itemId);
+    if (predicted) {
+      // Show it now and save this battle in the background. The server serves
+      // the same challenger, so this is normally all that happens; otherwise
+      // its answer corrects the screen, or a failure puts this battle back.
+      setResolvedWinner(mergeChoiceDetails(winner));
+      setBattlesPlayed(playedBefore + 1);
+      setCurrentBattle(predicted);
+      send().then((response) => {
+        // Only correct the battle still showing: a later swipe has its own
+        // answer coming.
+        if (currentBattleRef.current !== predicted) return;
+        if (response.winner) {
+          setResolvedWinner(mergeChoiceDetails(response.winner));
+        }
+        if (response.done && response.winner) {
+          setFinalChoice(mergeChoiceDetails(response.winner));
+          resetCardTransformsImmediate();
+          setCurrentBattle(null);
+        } else if (response.nextBattle) {
+          const served = orientNextBattle(response.nextBattle, snapshot, winner.itemId);
+          if (!sameBattle(served, predicted)) {
+            showNext(response.nextBattle, response.winner?.itemId ?? winner.itemId);
+          }
+        }
+      }, (error) => {
+        // Swipes made after this one went nowhere either; they were dropped.
+        if (error instanceof SupersededError) return;
+        // Back to the battle that was not saved, as a fresh round: a new
+        // object, so the round starts over (timer, cards, selection lock)
+        // even when the failure arrives before the predicted battle was
+        // drawn. Try again resends the same choice; a swipe makes a new one.
+        setBattlesPlayed(playedBefore);
+        setCurrentBattle({ left: snapshot.left, right: snapshot.right });
+        setError(pickErrorMessage(error));
+        setFailedPick({ winner, autoTimeout });
       });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const response = await send();
 
       const finalCandidate = mergeChoiceDetails(response.winner ?? winner);
       setResolvedWinner(finalCandidate);
-      const reachedLimit = forceDone;
-      setBattlesPlayed((prev) => prev + 1);
+      setBattlesPlayed(playedBefore + 1);
 
-      if (reachedLimit) {
+      if (forceDone) {
         setFinalChoice(finalCandidate);
         resetCardTransformsImmediate();
         setCurrentBattle(null);
@@ -515,35 +600,16 @@ export default function BattleScreen() {
         resetCardTransformsImmediate();
         setCurrentBattle(null);
       } else if (response.nextBattle) {
-        const next = response.nextBattle;
-        const incomingWinnerId = response.winner?.itemId ?? winner.itemId;
-        const preserveWinnerOnRight = snapshot.right.itemId === incomingWinnerId;
-
-        if (domain === 'restaurants') {
-          void preloadRestaurantChoiceImages(next.left).catch(() => {});
-          void preloadRestaurantChoiceImages(next.right).catch(() => {});
-        }
-
-        if (preserveWinnerOnRight) {
-          setCurrentBattle({ left: next.right, right: next.left });
-        } else {
-          setCurrentBattle(next);
-        }
+        showNext(response.nextBattle, response.winner?.itemId ?? winner.itemId);
       } else {
         setFinalChoice(mergeChoiceDetails(winner));
         resetCardTransformsImmediate();
         setCurrentBattle(null);
       }
     } catch (error) {
-      // fetch rejects with a TypeError when the request never got an answer;
-      // its message ("Failed to fetch", "Network request failed") means
-      // nothing to a player.
-      const message = error instanceof TypeError
-        ? "Couldn't reach the server. Check your connection."
-        : error instanceof ApiError || error instanceof Error
-          ? error.message
-          : 'Failed to submit your choice.';
-      setError(message);
+      // An earlier swipe failed and has already put its battle back.
+      if (error instanceof SupersededError) return;
+      setError(pickErrorMessage(error));
       // The chosen card has already flown off. Keep the selection lock so the
       // round timer cannot auto-pick behind the error; the player either
       // resends this pick or puts both cards back.
@@ -551,7 +617,7 @@ export default function BattleScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember, battlesPlayed, mergeChoiceDetails, resetCardTransformsImmediate, releaseSelectionLock]);
+  }, [currentBattle, sessionId, domain, pulseAnim, isGroupMode, hasVoted, questionLimit, updateCountdownFromDeadline, waitingForHost, isHostMember, battlesPlayed, mergeChoiceDetails, resetCardTransformsImmediate, releaseSelectionLock, finishQueue]);
 
   const resetCardTransforms = useCallback(() => {
     Animated.parallel([
