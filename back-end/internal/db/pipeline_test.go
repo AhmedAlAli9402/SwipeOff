@@ -206,6 +206,10 @@ func TestBattleRoundTrips(t *testing.T) {
 		{"CommitBattle without one", 2, func() error { _, err := store.CommitBattle(ctx, vote, keep, winner, nil); return err }},
 		{"RecordBattle", 1, func() error { return store.RecordBattle(ctx, vote) }},
 		{"LoadPickData", 1, func() error { _, err := store.LoadPickData(ctx, ses.ID, types.DomainRestaurants, winner); return err }},
+		{"LoadPreviewPickData", 1, func() error {
+			_, err := store.LoadPreviewPickData(ctx, ses.ID, types.DomainRestaurants, vote.LeftID, vote.RightID)
+			return err
+		}},
 		{"SessionForBattle", 1, func() error { _, _, err := store.SessionForBattle(ctx, ses.ID); return err }},
 	}
 	for _, tc := range cases {

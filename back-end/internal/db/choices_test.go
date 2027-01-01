@@ -222,3 +222,56 @@ func TestPickDataCuisineHistory(t *testing.T) {
 		t.Fatalf("seen: got %v, want two restaurants", data.SeenCuisines)
 	}
 }
+
+// A preview reads ahead of its battle, so it counts the pair on screen as the
+// latest battle: the same recent window the real pick sees once the battle is
+// recorded, and neither side of the pair offered as a challenger.
+func TestLoadPreviewPickDataCountsThePairOnScreen(t *testing.T) {
+	store := migratedStore(t)
+	ctx := context.Background()
+	indian := seedCuisineRestaurant(t, store, "indian", "$", "Indian")
+	burger := seedCuisineRestaurant(t, store, "burger", "$", "Burgers")
+	pizza := seedCuisineRestaurant(t, store, "pizza", "$", "Pizza")
+	sushi := seedCuisineRestaurant(t, store, "sushi", "$", "Sushi")
+	thai := seedCuisineRestaurant(t, store, "thai", "$", "Thai")
+	session := seedSession(t, store).ID
+
+	// Four past battles: the oldest with the Indian place, then three
+	// burger-vs-pizza ones. Sushi against Thai is on screen.
+	if _, err := store.Pool.Exec(ctx, `
+		insert into battle_vote (session_id, domain, left_item_id, right_item_id, winner_item_id, decided_at)
+		select $1::uuid, 'restaurants'::decision_domain, $2::uuid, $3::uuid, $2::uuid, now() - interval '1 hour'
+		union all
+		select $1::uuid, 'restaurants'::decision_domain, $3::uuid, $4::uuid, $4::uuid, now() - make_interval(mins => g)
+		from generate_series(1, 3) g
+	`, session, indian, burger, pizza); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{indian, burger, pizza, sushi, thai} {
+		if err := store.MarkSeen(ctx, session, types.DomainRestaurants, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	extra := seedCuisineRestaurant(t, store, "extra", "$", "Mexican")
+
+	data, err := store.LoadPreviewPickData(ctx, session, types.DomainRestaurants, sushi, thai)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := choiceIDs(data.Candidates); len(ids) != 1 || ids[0] != extra {
+		t.Fatalf("candidates = %v, want only the unseen %s", ids, extra)
+	}
+	if len(data.RecentCuisines) != 8 {
+		t.Fatalf("recent: got %d entries, want the pair plus both sides of the three latest battles", len(data.RecentCuisines))
+	}
+	counts := map[string]int{}
+	for _, cuisines := range data.RecentCuisines {
+		counts[cuisines[0]]++
+	}
+	if counts["Indian"] != 0 {
+		t.Fatal("the fourth battle back must drop out of the window the pair joins")
+	}
+	if counts["Sushi"] != 1 || counts["Thai"] != 1 || counts["Burgers"] != 3 || counts["Pizza"] != 3 {
+		t.Fatalf("recent cuisines = %v, want the pair once and the three latest battles", counts)
+	}
+}

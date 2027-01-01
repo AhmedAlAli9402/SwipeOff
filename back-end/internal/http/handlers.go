@@ -54,6 +54,10 @@ type Server struct {
 	refillPhotos func(ctx context.Context, restaurantID, placeID string) (int, error)
 	// photoRefills limits refillPhotos to one call per restaurant per window.
 	photoRefills *recentSet
+	// nextPicks holds the challengers /preview-next predicted, so resolving
+	// the battle serves the one whose photos the app already loaded. Nil
+	// always picks afresh.
+	nextPicks *nextPickCache
 }
 
 // wsUpgrader is built per-server so it can consult the configured origins.
@@ -98,6 +102,7 @@ func New(store *db.Store) *Server {
 		deadPhotos:    newRecentSet(deadPhotoMemory),
 		missingPhotos: newRecentSet(missingPhotoMemory),
 		photoRefills:  newRecentSet(photoRefillMemory),
+		nextPicks:     newNextPickCache(nextPickTTL, nextPickMax),
 		upgrader:      newWSUpgrader(origins),
 	}
 	if store != nil {
@@ -533,23 +538,38 @@ func (s *Server) getSessionPreviewNext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// One sample serves both outcomes. The pair on screen is already marked
-	// seen; leaving both out keeps it so even if it was not.
-	data, err := s.store.LoadPickData(ctx, sessionID, ses.Domain, leftID, rightID)
+	// seen; leaving both out keeps it so even if it was not. The pair also
+	// counts as the latest battle, as it will for the real pick.
+	data, err := s.store.LoadPreviewPickData(ctx, sessionID, ses.Domain, leftID, rightID)
 	if err != nil {
 		serverError(w, r, "previewNext LoadPickData", err)
 		return
 	}
-	// The real pick happens after this battle is counted.
+	// The real pick happens after this battle is counted and learned from, so
+	// each outcome is previewed the same way: on the next count, with the
+	// preference updated for that winner.
 	next := ses
 	next.BattlesCount++
 
 	out := map[string]any{}
-	if challenger, ok := selectNextChallenger(next, *left, pref, data); ok {
-		out["ifLeftWins"] = types.BattleCandidates{Left: *left, Right: challenger}
+	picks := map[string]previewedPick{}
+	outcomes := []struct {
+		key           string
+		winner, loser *types.ChoiceItem
+	}{
+		{"ifLeftWins", left, right},
+		{"ifRightWins", right, left},
 	}
-	if challenger, ok := selectNextChallenger(next, *right, pref, data); ok {
-		out["ifRightWins"] = types.BattleCandidates{Left: *right, Right: challenger}
+	for _, o := range outcomes {
+		learned := logic.UpdatePreferences(clonePref(pref), ses.Domain, *o.winner, *o.loser)
+		if challenger, ok := selectNextChallenger(next, *o.winner, learned, data); ok {
+			out[o.key] = types.BattleCandidates{Left: *o.winner, Right: challenger}
+			picks[o.winner.ItemID] = previewedPick{loserID: o.loser.ItemID, challenger: challenger}
+		}
 	}
+	// Remembered so the battle's resolution serves these same challengers,
+	// whose photos the app preloads from this response.
+	s.nextPicks.Put(sessionID, next.BattlesCount, picks)
 	_ = json.NewEncoder(w).Encode(out)
 }
 
@@ -1120,7 +1140,14 @@ func (s *Server) resolveBattle(ctx context.Context, req types.BattleFinishInput)
 	_, err = s.store.CommitBattle(ctx, vote, func(p *types.SessionPref) *types.SessionPref {
 		return logic.UpdatePreferences(p, req.Domain, *winner, *loser)
 	}, req.WinnerID, func(ses types.Session, pref *types.SessionPref, data db.PickData) string {
-		challenger, ok := selectNextChallenger(ses, *winner, pref, data)
+		// The challenger /preview-next predicted for this outcome, if it did:
+		// the app has already loaded its photos. The key's battle count is
+		// the one the preview counted to, so a battle committed in between
+		// makes it miss rather than serve a stale pick. Otherwise, pick now.
+		challenger, ok := s.nextPicks.Take(ses.ID, ses.BattlesCount, winner.ItemID, loser.ItemID)
+		if !ok {
+			challenger, ok = selectNextChallenger(ses, *winner, pref, data)
+		}
 		if !ok {
 			return ""
 		}

@@ -162,6 +162,12 @@ func scanCuisines(out *[][]string) func(pgx.Rows) error {
 // batch runs. Queued after a battle's writes, inside its transaction, they see
 // that battle already counted and its winner already seen.
 func queuePickReads(b *pgx.Batch, sessionID string, domain types.Domain, excludeIDs []string, out *PickData) error {
+	return queuePickReadsRecent(b, sessionID, domain, excludeIDs, recentDiversityBattles, out)
+}
+
+// queuePickReadsRecent is queuePickReads with the number of past battles that
+// count as recent passed in.
+func queuePickReadsRecent(b *pgx.Batch, sessionID string, domain types.Domain, excludeIDs []string, recentBattles int, out *PickData) error {
 	sql, err := unseenChoicesSQL(domain)
 	if err != nil {
 		return err
@@ -170,10 +176,30 @@ func queuePickReads(b *pgx.Batch, sessionID string, domain types.Domain, exclude
 	exclude := append([]string{}, excludeIDs...)
 	b.Queue(sql, exclude, sessionID, PickCandidates, string(domain)).Query(scanChoices(&out.Candidates))
 	if domain == types.DomainRestaurants {
-		b.Queue(recentCuisinesSQL, sessionID, recentDiversityBattles).Query(scanCuisines(&out.RecentCuisines))
+		b.Queue(recentCuisinesSQL, sessionID, recentBattles).Query(scanCuisines(&out.RecentCuisines))
 		b.Queue(seenCuisinesSQL, sessionID).Query(scanCuisines(&out.SeenCuisines))
 	}
 	return nil
+}
+
+// LoadPreviewPickData reads what the pick after the battle on screen (leftID
+// against rightID) will need, before that battle is decided, in one round
+// trip. It differs from LoadPickData in counting the battle on screen as the
+// most recent one, which the real pick sees once the battle is recorded: the
+// pair takes one of the recent battle slots, and the oldest drops out.
+func (s *Store) LoadPreviewPickData(ctx context.Context, sessionID string, domain types.Domain, leftID, rightID string) (PickData, error) {
+	var data PickData
+	b := &pgx.Batch{}
+	pair := []string{leftID, rightID}
+	if err := queuePickReadsRecent(b, sessionID, domain, pair, recentDiversityBattles-1, &data); err != nil {
+		return data, err
+	}
+	if domain == types.DomainRestaurants {
+		b.Queue(`select cuisines from restaurant where id = any($1::uuid[])`, pair).
+			Query(scanCuisines(&data.RecentCuisines))
+	}
+	err := s.Pool.SendBatch(ctx, b).Close()
+	return data, err
 }
 
 // LoadPickData reads what a pick needs in one round trip, outside any battle.
