@@ -18,7 +18,7 @@ func bothOutcomes() map[string]previewedPick {
 
 func TestNextPickServesThePredictionOnce(t *testing.T) {
 	c := newNextPickCache(time.Minute, 10)
-	c.Put("s", 3, bothOutcomes())
+	c.Put("s", 3, "L", "R", bothOutcomes())
 
 	got, ok := c.Take("s", 3, "R", "L")
 	if !ok || got.ItemID != "right-next" {
@@ -46,7 +46,7 @@ func TestNextPickMisses(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newNextPickCache(time.Minute, 10)
-			c.Put("s", 3, bothOutcomes())
+			c.Put("s", 3, "L", "R", bothOutcomes())
 			if got, ok := c.Take(tc.session, tc.battles, tc.winner, tc.loser); ok {
 				t.Fatalf("got %q for %s; want a miss", got.ItemID, tc.wantMissMessage)
 			}
@@ -54,9 +54,35 @@ func TestNextPickMisses(t *testing.T) {
 	}
 }
 
+// A preview of a battle the player already swiped away can land after the
+// battle that replaced it has been counted, sharing its count. It must not
+// displace the prediction for the battle on screen.
+func TestNextPickStalePreviewOfAnotherPairDoesNotDisplace(t *testing.T) {
+	c := newNextPickCache(time.Minute, 10)
+	c.Put("s", 3, "L", "C", map[string]previewedPick{
+		"L": {loserID: "C", challenger: item("on-screen-next")},
+	})
+	// The stale preview: the pair before, L against R, arriving late.
+	c.Put("s", 3, "L", "R", bothOutcomes())
+
+	got, ok := c.Take("s", 3, "L", "C")
+	if !ok || got.ItemID != "on-screen-next" {
+		t.Fatalf("Take = %q, %v; want the on-screen battle's prediction", got.ItemID, ok)
+	}
+}
+
+// Which side each item was on does not matter to the pair.
+func TestNextPickPairIgnoresSides(t *testing.T) {
+	c := newNextPickCache(time.Minute, 10)
+	c.Put("s", 3, "R", "L", bothOutcomes())
+	if got, ok := c.Take("s", 3, "L", "R"); !ok || got.ItemID != "left-next" {
+		t.Fatalf("Take = %q, %v; want left-next", got.ItemID, ok)
+	}
+}
+
 func TestNextPickExpires(t *testing.T) {
 	c := newNextPickCache(-time.Second, 10) // already expired when stored
-	c.Put("s", 3, bothOutcomes())
+	c.Put("s", 3, "L", "R", bothOutcomes())
 	if _, ok := c.Take("s", 3, "L", "R"); ok {
 		t.Fatal("expired prediction: want a miss")
 	}
@@ -66,7 +92,7 @@ func TestNextPickExpires(t *testing.T) {
 func TestNextPickRefusesTheWinnerOrLoserAsChallenger(t *testing.T) {
 	for _, id := range []string{"L", "R", ""} {
 		c := newNextPickCache(time.Minute, 10)
-		c.Put("s", 3, map[string]previewedPick{"L": {loserID: "R", challenger: item(id)}})
+		c.Put("s", 3, "L", "R", map[string]previewedPick{"L": {loserID: "R", challenger: item(id)}})
 		if _, ok := c.Take("s", 3, "L", "R"); ok {
 			t.Fatalf("challenger %q: want a miss", id)
 		}
@@ -75,8 +101,8 @@ func TestNextPickRefusesTheWinnerOrLoserAsChallenger(t *testing.T) {
 
 func TestNextPickLatestPreviewWins(t *testing.T) {
 	c := newNextPickCache(time.Minute, 10)
-	c.Put("s", 3, bothOutcomes())
-	c.Put("s", 3, map[string]previewedPick{"L": {loserID: "R", challenger: item("newer")}})
+	c.Put("s", 3, "L", "R", bothOutcomes())
+	c.Put("s", 3, "L", "R", map[string]previewedPick{"L": {loserID: "R", challenger: item("newer")}})
 	if got, ok := c.Take("s", 3, "L", "R"); !ok || got.ItemID != "newer" {
 		t.Fatalf("Take = %q, %v; want the newer prediction", got.ItemID, ok)
 	}
@@ -84,9 +110,9 @@ func TestNextPickLatestPreviewWins(t *testing.T) {
 
 func TestNextPickBoundsItsSize(t *testing.T) {
 	c := newNextPickCache(time.Minute, 2)
-	c.Put("a", 1, bothOutcomes())
-	c.Put("b", 1, bothOutcomes())
-	c.Put("c", 1, bothOutcomes()) // full of live entries: not stored
+	c.Put("a", 1, "L", "R", bothOutcomes())
+	c.Put("b", 1, "L", "R", bothOutcomes())
+	c.Put("c", 1, "L", "R", bothOutcomes()) // full of live entries: not stored
 	if len(c.entries) != 2 {
 		t.Fatalf("entries = %d, want 2", len(c.entries))
 	}
@@ -96,10 +122,10 @@ func TestNextPickBoundsItsSize(t *testing.T) {
 
 	// Expired entries make room.
 	c = newNextPickCache(-time.Second, 2)
-	c.Put("a", 1, bothOutcomes())
-	c.Put("b", 1, bothOutcomes())
+	c.Put("a", 1, "L", "R", bothOutcomes())
+	c.Put("b", 1, "L", "R", bothOutcomes())
 	c.ttl = time.Minute
-	c.Put("c", 1, bothOutcomes())
+	c.Put("c", 1, "L", "R", bothOutcomes())
 	if _, ok := c.Take("c", 1, "L", "R"); !ok {
 		t.Fatal("expired entries should have been dropped to store the new one")
 	}
@@ -107,7 +133,7 @@ func TestNextPickBoundsItsSize(t *testing.T) {
 
 func TestNextPickNilCacheIsANoOp(t *testing.T) {
 	var c *nextPickCache
-	c.Put("s", 3, bothOutcomes())
+	c.Put("s", 3, "L", "R", bothOutcomes())
 	if _, ok := c.Take("s", 3, "L", "R"); ok {
 		t.Fatal("nil cache: want a miss")
 	}

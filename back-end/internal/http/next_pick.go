@@ -23,12 +23,28 @@ type nextPickCache struct {
 	entries map[nextPickKey]nextPickEntry
 }
 
-// nextPickKey names one battle of one session: the session's battle count as
-// the pick sees it, after the battle on screen is counted. A battle committed
-// in between changes the count, which retires the entry.
+// nextPickKey names one battle of one session: the pair on screen, and the
+// session's battle count as the pick sees it, after that battle is counted. A
+// battle committed in between changes the count, which retires the entry.
+//
+// The pair is part of the key because two previews can share a count: a
+// player who swipes before the previous battle is saved leaves a preview of
+// the battle they already swiped in flight, and it lands after the battle
+// that replaced it has been counted. Keyed on the count alone, that stale
+// preview overwrote the one for the battle on screen, the pick missed, and
+// the app had to swap the card it was already showing.
 type nextPickKey struct {
 	session string
 	battles int
+	pair    string
+}
+
+// pairKey names a pair regardless of which side each item is on.
+func pairKey(a, b string) string {
+	if b < a {
+		a, b = b, a
+	}
+	return a + "|" + b
 }
 
 type nextPickEntry struct {
@@ -46,7 +62,8 @@ const (
 	// nextPickTTL is how long a prediction stays usable. Longer than any
 	// sensible round, short enough that a stale entry never outlives its use.
 	nextPickTTL = 10 * time.Minute
-	// nextPickMax bounds memory: one entry per active session.
+	// nextPickMax bounds memory: normally one entry per active session, a
+	// second briefly when a stale preview lands.
 	nextPickMax = 10000
 )
 
@@ -54,14 +71,15 @@ func newNextPickCache(ttl time.Duration, max int) *nextPickCache {
 	return &nextPickCache{ttl: ttl, max: max, entries: make(map[nextPickKey]nextPickEntry)}
 }
 
-// Put records the predictions for the battle that brings session to battles.
-// It replaces any earlier prediction for the same battle.
-func (c *nextPickCache) Put(session string, battles int, picks map[string]previewedPick) {
+// Put records the predictions for the battle between leftID and rightID that
+// brings session to battles. It replaces any earlier prediction for the same
+// battle, and leaves those for other pairs alone.
+func (c *nextPickCache) Put(session string, battles int, leftID, rightID string, picks map[string]previewedPick) {
 	if c == nil || session == "" || len(picks) == 0 {
 		return
 	}
 	now := time.Now()
-	key := nextPickKey{session: session, battles: battles}
+	key := nextPickKey{session: session, battles: battles, pair: pairKey(leftID, rightID)}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -84,7 +102,7 @@ func (c *nextPickCache) Take(session string, battles int, winnerID, loserID stri
 	if c == nil {
 		return types.ChoiceItem{}, false
 	}
-	key := nextPickKey{session: session, battles: battles}
+	key := nextPickKey{session: session, battles: battles, pair: pairKey(winnerID, loserID)}
 
 	c.mu.Lock()
 	entry, ok := c.entries[key]
