@@ -569,7 +569,7 @@ func (s *Server) getSessionPreviewNext(w http.ResponseWriter, r *http.Request) {
 	}
 	// Remembered so the battle's resolution serves these same challengers,
 	// whose photos the app preloads from this response.
-	s.nextPicks.Put(sessionID, next.BattlesCount, picks)
+	s.nextPicks.Put(sessionID, next.BattlesCount, leftID, rightID, picks)
 	_ = json.NewEncoder(w).Encode(out)
 }
 

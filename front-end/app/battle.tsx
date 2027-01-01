@@ -351,8 +351,10 @@ export default function BattleScreen() {
     // After any battle still being saved: the preview reads the session's
     // battle count and history, which must include it, and the server keys
     // the prediction it remembers on that count.
+    // Not once this battle has been swiped: the preview could no longer be
+    // used, and asking for it only spends requests.
     finishQueue.idle()
-      .then(() => (cancelled ? null : previewNextBattles(sessionId, leftId, rightId)))
+      .then(() => (cancelled || selectionInFlightRef.current ? null : previewNextBattles(sessionId, leftId, rightId)))
       .then((preview) => {
         if (cancelled || !preview) return;
         previewRef.current = { leftId, rightId, preview };
